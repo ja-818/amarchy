@@ -157,16 +157,26 @@ pub fn proxy(win: &tauri::WebviewWindow, url: Option<&str>) {
 /// Whether its window is on an Omarchy desktop: Hyprland's session, with
 /// Omarchy's look in place (its current theme, where Omarchy 4 keeps it).
 /// There the window is one of the desktop's: see-through (what its page leaves
-/// unpainted shows the desktop behind it), faded as its terminals are
-/// (omarchy/hypr/amarchy.lua); wearing the desktop's look live, its page
-/// paints no wallpaper and nothing under it, so the desktop's own wallpaper
-/// shows through its panes and cards as a browser shows the app's (app.css,
-/// html.on-omarchy).
+/// unpainted shows the desktop behind it), as see-through as Omarchy's
+/// windows are (glass.rs: its page's panes, its text solid); wearing the
+/// desktop's look live, its page paints no wallpaper and nothing under it, so
+/// the desktop's own wallpaper shows through its panes and cards as a browser
+/// shows the app's (app.css, html.on-omarchy).
 pub fn omarchy() -> bool {
     #[cfg(target_os = "linux")]
     return linux::omarchy();
     #[cfg(not(target_os = "linux"))]
     false
+}
+
+/// A script every page the window loads after runs first (before its own
+/// first element): this one in place of the one given before (glass.rs, the
+/// mode Omarchy's windows are in now, over what the window was made with).
+pub fn page_script(win: &tauri::WebviewWindow, js: String) {
+    #[cfg(target_os = "linux")]
+    linux::page_script(win, js);
+    #[cfg(not(target_os = "linux"))]
+    let _ = (win, js);
 }
 
 /// A see-through window, about to be made: its page draws every frame
@@ -287,7 +297,8 @@ mod linux {
         let renderer = RENDERER.get().cloned().flatten();
         log::info!("graphics: {}; GL: {}", graphics(), renderer.as_ref().map(|r| r.as_deref().unwrap_or("unknown")).unwrap_or("not asked"));
         if omarchy() {
-            log::info!("on an Omarchy desktop: the window is see-through as its terminals are, its look live drawn without a wallpaper of its own");
+            log::info!("on an Omarchy desktop: the window is see-through as its windows are, its look live drawn without a wallpaper of its own");
+            log::info!("{}", crate::glass::now().said());
         }
         if let Some(why) = super::safe_rendering() {
             log::info!("drawing the safe way (no GPU compositing) since {why}; AMARCHY_DESKTOP_GPU=1 tries the GPU again");
@@ -320,6 +331,29 @@ mod linux {
         let state = [std::env::var_os("XDG_STATE_HOME").filter(|s| !s.is_empty()).map(std::path::PathBuf::from),
                      std::env::var_os("HOME").map(|h| Path::new(&h).join(".local/state"))];
         state.into_iter().flatten().any(|s| s.join("omarchy/current/theme").is_dir())
+    }
+
+    thread_local! {
+        /// The page script given last (page_script), and whose web view has it.
+        static PAGE_SCRIPT: RefCell<Option<(webkit2gtk::UserContentManager, webkit2gtk::UserScript)>> = const { RefCell::new(None) };
+    }
+
+    pub fn page_script(win: &tauri::WebviewWindow, js: String) {
+        let _ = win.with_webview(move |wv| {
+            use webkit2gtk::{UserContentInjectedFrames, UserContentManagerExt, UserScript, UserScriptInjectionTime, WebViewExt};
+            let Some(ucm) = wv.inner().user_content_manager() else { return };
+            let script = UserScript::new(&js, UserContentInjectedFrames::TopFrame, UserScriptInjectionTime::Start, &[], &[]);
+            PAGE_SCRIPT.with(|kept| {
+                let mut kept = kept.borrow_mut();
+                if let Some((had, was)) = kept.take() {
+                    if had == ucm {
+                        ucm.remove_script(&was);
+                    }
+                }
+                ucm.add_script(&script);
+                *kept = Some((ucm, script));
+            });
+        });
     }
 
     pub fn proxy(win: &tauri::WebviewWindow, url: Option<&str>) {

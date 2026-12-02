@@ -2878,6 +2878,10 @@ async function openLook() {
       // desktop's own wallpaper is behind the window (theme.css, app.css).
       desktopApp && desktopApp.omarchy && worn.key === "omarchy-live" && wall() === "theme"
         ? h("p", {}, "In this window, your desktop's own wallpaper, seen through it.") : null,
+      // How see-through this window is: as Omarchy's windows (desktop/src/glass.rs).
+      desktopApp && desktopApp.omarchy && window.amarchyDesktopGlass
+        ? h("p", { class: "look-glass" }, `Omarchy's windows are ${{ opaque: "Opaque", glassy: "Glassy" }[window.amarchyDesktopGlass.mode] || "Transparent"} ` +
+            "(Appearance › Windows › Window Opacity): this one too.") : null,
       h("p", {}, (worn.backgrounds || []).length
         ? `${worn.name}'s are Omarchy's own, downloaded to your host from Omarchy's repository. Your own: ` +
           (info.own ? "the picture you chose." : "choose a picture.")

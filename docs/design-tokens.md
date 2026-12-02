@@ -60,7 +60,7 @@ in `app/ui.css`: see [components.md](components.md).
 
 | Token | Made from | Used for |
 | --- | --- | --- |
-| `--surface-glass` | `--surface` at 88% | The app over your wallpaper, edge to edge |
+| `--surface-glass` | `--surface` at 88% (in the desktop app on an Omarchy desktop, in its Opaque and Glassy: at `--omarchy-glass`) | The app over your wallpaper, edge to edge |
 | `--on-hue` | `--surface` | Text on a fill of a hue (the tick on `--success`, the count on `--danger`): each hue is readable on the surface, so the surface reads on it |
 | `--link` | `--accent-text` | Links, actions in words (`[ browse ]`) |
 | `--focus-ring` | `--accent` | The keyboard's focus outline |
@@ -111,7 +111,13 @@ theme.css gives the look's wallpaper as `--wallpaper` (a phone's) and
 unless set). In the desktop app's see-through window on an Omarchy desktop
 (`html.on-omarchy`), wearing Omarchy (live) with its own wallpaper, theme.css
 sets all three to none and transparent: the desktop's own wallpaper shows
-through the panes instead.
+through the panes instead. How see-through there is Omarchy's: the window
+marks `<html>` with its window mode (`data-omarchy-windows`: `opaque`,
+`transparent`, `glassy`) and, in Opaque and Glassy, how much of it the panes
+cover (`--omarchy-glass`, 1 or the terminals' alpha); app.css then sets
+`--term-alpha` (the wide layout's panes and terminals) and `--surface-glass`
+(the phone layout's) from it, and in Opaque the ground under it all solid.
+Transparent leaves the app's own glass.
 
 ## The terminals
 

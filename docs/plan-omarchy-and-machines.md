@@ -342,8 +342,12 @@ and tell the other tracks.
   is Omarchy (live) with its own wallpaper, takes the wallpaper and the ground
   under it away there (`html.on-omarchy { --wallpaper: none; ...;
   --wallpaper-ground: transparent; }`): the desktop's own wallpaper shows
-  through the app's panes, and Hyprland fades the window as the terminals
-  (`omarchy/hypr/amarchy.lua`).
+  through the app's panes. How see-through, as Omarchy's windows are now
+  (Opaque, Transparent, Glassy): the window tells the page the mode
+  (`<html data-omarchy-windows>`, and `--omarchy-glass` in Opaque and Glassy:
+  `desktop/src/glass.rs`, followed live through Hyprland's reloads) and the
+  page's panes take it (`app.css`), so Hyprland fades none of the window
+  (`omarchy/hypr/amarchy.lua`) and its text stays solid.
 - **Its notifications**: every notification an app server sends the phones
   (a chat that needs you or is done, another machine's chat, an agent's task,
   `amarchy notify`, Settings' test) is also kept for the desktop apps, and

@@ -1013,9 +1013,11 @@ journal.
 see-through. Wearing **Omarchy (live)**, it paints no wallpaper of its own:
 your desktop's own shows through its panes and cards, as a browser shows the
 app's wallpaper, lined up with the rest of the screen (Settings › Look says
-so). Hyprland fades it as your terminals, in each of Omarchy's window modes
-(Appearance › Windows › Window Opacity: Transparent, Opaque, Glassy). For a solid window, Omarchy's Opaque mode, or its
-transparency key on the window itself.
+so). It's as see-through as your Omarchy windows, in each of Omarchy's
+window modes (Appearance › Windows › Window Opacity): Opaque, solid; Transparent,
+a little; Glassy, as your terminals (with the blur behind). Its panes take the
+glass the way a terminal's background does, so its text stays solid, and a
+switch of mode changes it at once.
 
 **Which chats**: the board the desktop app shows. This machine's own amarchy
 when it has chats (or merges your other machines' in); else the first machine

@@ -10,7 +10,8 @@
 #     the left goes to the right, once; an update that changes it has the
 #     running shell reload its plugins (it doesn't see through the link)
 #   - the key, Super+Shift+R unless `amarchy key` says another (or off), and
-#     the desktop app's window see-through as Omarchy's terminals are:
+#     the desktop app's window faded by none of Omarchy's window modes (its
+#     page is as see-through as they say, its text solid: glass.rs):
 #     omarchy/hypr/amarchy.lua, loaded from ~/.config/hypr/hyprland.lua by a
 #     line ending in "-- amarchy"
 #   - Amarchy in the Omarchy menu (Super+Space), a block of its own in

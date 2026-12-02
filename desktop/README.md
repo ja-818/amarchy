@@ -15,6 +15,7 @@ opened, what it opens").
 | `src/target.rs` | What it opens (the contract's order), through amarchy's CLI; this machine's amarchy with the local key (its cookie asked for natively, never in an address) |
 | `src/links.rs` | `amarchy://chat/<machine>/<id>`, and the app's route to it |
 | `src/platform.rs` | Linux: the app id `amarchy`, NVIDIA, the PulseAudio guard, WebKitGTK's settings (the microphone), its load failures, its page's process ending and why (drawing the safe way only after crashes with no sign why), its page's errors in its log, what draws its GL (no GPU: its page painted on the CPU, the page told, `--graphics`), whether it's on an Omarchy desktop (the page told, `amarchyDesktop.omarchy`: the window see-through, its look live showing the desktop's own wallpaper through it; every frame drawn whole when asked, `AMARCHY_DESKTOP_WHOLE_FRAMES=1`, WebKit's settings set as they're made) |
+| `src/glass.rs` | On an Omarchy desktop, as see-through as Omarchy's windows are now (Opaque: solid; Transparent: the app's own glass; Glassy: as its terminals, from what Glassy wrote into the theme's terminal files, else its fade of every window): the page told (`<html data-omarchy-windows>`, `--omarchy-glass`) before its first paint, and again at once when Omarchy switches mode (Hyprland's event socket, `configreloaded`), its panes taking the glass so its text stays solid |
 | `src/sound.rs` | What its page can play: GStreamer asked at start; without its plugins, no media in the page (one would end it), its sounds played by the app (`pw-play`), said once, and a start again once they're installed |
 | `src/notify.rs` | Its notifications: it follows `GET /api/notices` of what it opens (the contract's "Its notifications"), shows each natively with its buttons, does what a button says as the page would, opens the chat on a click, rings the chat's chime |
 | `src/tray.rs` | The tray: Open, Reload, Its log, Quit, and how many need you |
@@ -123,7 +124,9 @@ python3 test/shell-test.py                          # the real window under Xvfb
                                                     # Tailscale node (its sign-in, through its proxy),
                                                     # on an Omarchy desktop (see-through: the desktop through
                                                     # it, under picom when it's installed; drawn whole a
-                                                    # moment after a big change, every frame when asked), how it draws
+                                                    # moment after a big change, every frame when asked; as
+                                                    # see-through as Omarchy's windows, a switch followed live:
+                                                    # `python3 test/shell-test.py omarchy` alone), how it draws
                                                     # (no GPU: painted on the CPU, light at work, held keys
                                                     # in as pressed), its stderr (a pipe nobody reads)
 python3 test/sound-test.py                          # GStreamer without its plugins (Julian's M5; its core

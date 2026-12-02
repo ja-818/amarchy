@@ -6,6 +6,7 @@
 // microphone answered, and notifications with the window closed.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod glass;
 mod journal;
 mod links;
 mod notify;
@@ -273,6 +274,10 @@ fn main() {
             test_hooks(handle.clone());
             find(&handle);
             notify::follow(&handle);
+            // On Omarchy: as see-through as its windows are, as they change (glass.rs).
+            if platform::omarchy() {
+                glass::follow(&handle);
+            }
             watchdog(&handle);
             // What its page can't play here (sound.rs): said once, and
             // watched for until it can.
@@ -372,7 +377,7 @@ fn window(app: &AppHandle, hidden: bool) -> tauri::Result<WebviewWindow> {
     }
     let win = win
         .visible(false)
-        .initialization_script(init_script(omarchy, platform::gpu()))
+        .initialization_script(init_script(omarchy.then(glass::now).as_ref(), platform::gpu()))
         .on_navigation(move |u| {
             if own_page(u) || matches!(u.scheme(), "about" | "blob" | "data") {
                 return true;
@@ -411,11 +416,14 @@ fn window(app: &AppHandle, hidden: bool) -> tauri::Result<WebviewWindow> {
 
 /// What every page in the window knows before its own scripts run: that it's
 /// the desktop app (window.amarchyDesktop), whether the window is on an
-/// Omarchy desktop (platform::omarchy), and whether it has a GPU to draw with
-/// (platform::gpu: without one, what moves on the page steps half as often).
-/// On Omarchy <html> is marked on-omarchy from the start, before the page is
-/// first drawn, so a wallpaper it wouldn't draw (app.css) never flashes.
-fn init_script(omarchy: bool, gpu: bool) -> String {
+/// Omarchy desktop (platform::omarchy: then glass, Omarchy's window mode),
+/// and whether it has a GPU to draw with (platform::gpu: without one, what
+/// moves on the page steps half as often). On Omarchy <html> is marked
+/// on-omarchy from the start, before the page is first drawn, so a wallpaper
+/// it wouldn't draw (app.css) never flashes, and with the mode (glass.rs), so
+/// it's as see-through as Omarchy's windows from its first frame.
+fn init_script(glass: Option<&glass::Glass>, gpu: bool) -> String {
+    let omarchy = glass.is_some();
     let mut js = format!(
         "window.amarchyDesktop = Object.freeze({{ version: {:?}, platform: {:?}, omarchy: {omarchy}, gpu: {gpu} }});",
         env!("CARGO_PKG_VERSION"),
@@ -426,6 +434,9 @@ fn init_script(omarchy: bool, gpu: bool) -> String {
             "(() => { const on = () => { const r = document.documentElement; if (r) r.classList.add('on-omarchy'); return !!r; }; \
                if (!on()) new MutationObserver((_, o) => { if (on()) o.disconnect(); }).observe(document, { childList: true }); })();",
         );
+    }
+    if let Some(g) = glass {
+        js.push_str(&glass::script(g));
     }
     js
 }
@@ -919,6 +930,10 @@ fn page_loaded(app: &AppHandle, url: &Url) {
         return;
     }
     keep_background(app);
+    // Omarchy's window mode read again (a switch whose reload it missed).
+    if platform::omarchy() {
+        glass::check(app);
+    }
     if app.state::<Shell>().said.lock().unwrap().is_some() {
         say(app);
     }
@@ -1071,6 +1086,12 @@ fn test_hooks(app: AppHandle) {
                     ("visible", Some(w)) => serde_json::json!(w.is_visible().unwrap_or(false)),
                     // How its page draws: {"policy": WebKit's ("never": no compositing), "cpu_painting"}.
                     ("drawing", Some(w)) => platform::drawing(w),
+                    // Omarchy's window mode as the window wears it (glass.rs).
+                    ("glass", _) => {
+                        let g = glass::now();
+                        let alpha = g.alpha.map(|a| (f64::from(a) * 1000.0).round() / 1000.0);
+                        serde_json::json!({ "mode": g.mode.name(), "alpha": alpha, "from": g.from })
+                    }
                     ("size", Some(w)) => {
                         let s = w.inner_size().unwrap_or_default();
                         serde_json::json!([s.width, s.height])
@@ -1126,9 +1147,12 @@ mod tests {
 
     #[test]
     fn page_told() {
-        let off = init_script(false, true);
+        let off = init_script(None, true);
         assert!(off.contains("omarchy: false") && !off.contains("on-omarchy") && off.contains("gpu: true"));
-        let on = init_script(true, false);
+        assert!(!off.contains("omarchyWindows"));
+        let glassy = glass::Glass { mode: glass::Mode::Glassy, alpha: Some(0.65), from: String::new() };
+        let on = init_script(Some(&glassy), false);
         assert!(on.contains("omarchy: true") && on.contains("classList.add('on-omarchy')") && on.contains("gpu: false"));
+        assert!(on.contains("r.dataset.omarchyWindows = g.mode") && on.contains("mode: \"glassy\", alpha: 0.65"));
     }
 }

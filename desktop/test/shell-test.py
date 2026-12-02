@@ -6,11 +6,13 @@
 # handed to the running one, closing to the tray and coming back, the page
 # knowing it's the app (and on an Omarchy desktop: see-through, the desktop's
 # wallpaper through it when it wears the desktop's look live, its whole
-# window drawn again a moment after a big change, every frame when asked), what it may and may not do (the microphone yes,
+# window drawn again a moment after a big change, every frame when asked,
+# as see-through as Omarchy's windows are in each mode, followed live), what it may and may not do (the microphone yes,
 # notifications and the shell's own commands no), links out in your browser (a
 # chat's Preview by click and key, a link in a reply), its window size kept.
 #
 #   python3 desktop/test/shell-test.py          exits 0 when every check passed
+#   python3 desktop/test/shell-test.py omarchy  only what's on an Omarchy desktop
 #
 # Needs the app built for tests (cargo build --features test-hooks, in
 # desktop/), Xvfb, xdotool, dbus-daemon (and picom, to see a see-through window
@@ -649,14 +651,186 @@ def omarchy_desktop(remote):
             bg = w.js("getComputedStyle(document.body, '::before').backgroundImage")
             check(w.js("window.amarchyDesktop.omarchy") is False and "url(" in bg,
                   f"off Omarchy, Omarchy (live) draws its wallpaper ({bg[:80]})")
+            check(w.js("!document.documentElement.dataset.omarchyWindows && !window.amarchyDesktopGlass") is True,
+                  "and isn't told any Omarchy window mode")
             w.shot(SHOTS / "omarchy-live-elsewhere.png")
             w.js("lookWorn(await api('/api/look', {theme: 'tokyo-night'})); return 1;")
     finally:
         shutil.rmtree(live, ignore_errors=True)       # the rest of the tests in amarchy's own look
 
 
+class FakeHypr:
+    """Hyprland's event socket, made up ($XDG_RUNTIME_DIR/hypr/<its
+    signature>/.socket2.sock): the window listens on it for Hyprland's
+    reloads (glass.rs); say() says what Hyprland says, to every one
+    listening."""
+
+    def __init__(self, run_dir, sig="test"):
+        self.path = Path(run_dir, "hypr", sig, ".socket2.sock")
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.unlink(missing_ok=True)
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.bind(str(self.path))
+        self.sock.listen(4)
+        self.conns = []
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    def _accept(self):
+        while True:
+            try:
+                c, _ = self.sock.accept()
+            except OSError:
+                return
+            self.conns.append(c)
+
+    def listened(self, timeout=15):
+        return wait_for(lambda: bool(self.conns), timeout=timeout)
+
+    def say(self, *lines):
+        for c in self.conns:
+            try:
+                c.sendall("".join(f"{x}\n" for x in lines).encode())
+            except OSError:
+                pass
+
+    def close(self):
+        for c in self.conns:
+            c.close()
+        self.sock.close()
+        self.path.unlink(missing_ok=True)
+
+
+def omarchy_glass(remote):
+    """On an Omarchy desktop, as see-through as Omarchy's windows are now
+    (desktop/src/glass.rs, app.css): its panes take the glass, its text
+    solid. Glassy as its terminals are (what an Omarchy before November 2026
+    writes into the theme's terminal files: 0.65), told to the page before
+    it's drawn; Omarchy switching mode (its toggle, then Hyprland reloaded)
+    followed at once, its log saying so; a page loaded after wears the new
+    one from its first paint; Opaque solid, the window and all; Glassy as
+    Omarchy has it now (every window faded 0.75, the terminals solid);
+    Transparent, the app's own glass; Hyprland gone and back, found again,
+    with the mode it switched to meanwhile. The desktop behind (blue, under
+    picom) shows through Glassy plainly, Opaque not at all."""
+    print("on an Omarchy desktop: as see-through as its windows")
+    live = Path(remote.home) / ".local/state/amarchy/app/custom/omarchy-live"
+    live.mkdir(parents=True, exist_ok=True)
+    tool = ["magick"] if shutil.which("magick") else ["convert"]
+    for f in ("wallpaper.png", "wallpaper-wide.png"):       # (the desktop's own: not drawn on Omarchy, it's behind)
+        subprocess.run([*tool, "-size", "64x64", "xc:#ff8800", str(live / f)], check=True)
+    (live / "theme.json").write_text(json.dumps({
+        "name": "Omarchy (live)", "mode": "light", "vars": {"surface": "#f6eacf", "text": "#22301a", "accent": "#d8a020"},
+        "terminal": {}, "wallpaper": {"phone": "wallpaper.png", "wide": "wallpaper-wide.png"}, "font": None, "from": "Kokirish Light on desk",
+        "omarchy": {"theme": "Kokirish Light", "machine": "desk"}}))
+    home = Path(tempfile.mkdtemp(prefix="desktop-home-"))
+    theme = home / ".local/state/omarchy/current/theme"
+    toggles = home / ".local/state/omarchy/toggles/hypr"
+    theme.mkdir(parents=True)
+    toggles.mkdir(parents=True)
+    glass = "# omarchy-glass begin\n{}\n# omarchy-glass end\n"
+    (theme / "alacritty.toml").write_text("[window]\n" + glass.format("opacity = 0.65") + "padding.x = 14\n")
+    (theme / "foot.ini").write_text("[colors-dark]\n" + glass.format("alpha=0.65\nblur=yes") + "background=f6eacf\n")
+    (toggles / "window-glassy.lua").write_text('require("default.hypr.glass")()\no.window("org\\\\.gnome\\\\.Nautilus", { opacity = "0.75 0.75" })\n')
+    run = Path(tempfile.mkdtemp(prefix="rt-"))
+    hypr = FakeHypr(run)
+    told = ("[document.documentElement.dataset.omarchyWindows || '', document.documentElement.style.getPropertyValue('--omarchy-glass'), "
+            "getComputedStyle(document.documentElement).getPropertyValue('--term-alpha').trim(), (window.amarchyDesktopGlass || {}).mode || '']")
+    logf = home / ".local/state/amarchy/desktop/desktop.log"
+    try:
+        with Shell(remote.url, home=str(home), env={**env_for(fake_cli(str(home))), "HYPRLAND_INSTANCE_SIGNATURE": "test",
+                                                     "XDG_RUNTIME_DIR": str(run)}, size=(1280, 800)) as w:
+            on_app(w)
+            w.js("lookWorn(await api('/api/look', {theme: 'omarchy-live', wallpaper: 'theme'})); return 1;")
+            w.wait("getComputedStyle(document.documentElement).getPropertyValue('--surface').trim() === '#f6eacf'")
+            g = w.do("glass")
+            check(g == {"mode": "glassy", "alpha": 0.65, "from": "as Glassy's alacritty.toml"}, f"Glassy: as Omarchy's terminals (what Glassy wrote into the theme's) ({g})")
+            got = w.js(told)
+            check(got == ["glassy", "0.65", "0.65", "glassy"], f"the page told so: its panes cover 0.65 ({got})")
+            check("Omarchy's windows are glassy: its panes 35% see-through (as Glassy's alacritty.toml), their text solid" in logf.read_text(),
+                  "its log says so")
+            check(hypr.listened(), "it listens to Hyprland's events")
+            w.js("openLook(); 1")
+            said = w.wait("(document.querySelector('.sheet .look-glass') || {}).textContent || ''")
+            check(said == "Omarchy's windows are Glassy (Appearance › Windows › Window Opacity): this one too.",
+                  f"Settings → Look says so, and where to change it ({said})")
+            w.key("Escape")
+            stop = desktop_behind(w, "#3050ff")
+            if stop:
+                time.sleep(3)       # (past keep_background)
+            glassy_tint = tint(w.shot(SHOTS / "omarchy-glassy.png"), "300x60+700+700") if stop else None
+
+            # Opaque, as Omarchy switches: its toggle, then Hyprland reloaded.
+            (toggles / "window-opaque.lua").write_text("o.window({ tag = \"transparent-window\" }, { opacity = \"1 1\" })\n")
+            (toggles / "window-glassy.lua").unlink()
+            hypr.say("activewindow>>foot,~", "configreloaded>>")
+            check(bool(w.wait(f"(({told}) + '') === 'opaque,1,1,opaque'", timeout=10)), f"switched to Opaque: the page at once, solid ({w.js(told)})")
+            check(bool(wait_for(lambda: "Omarchy's windows are opaque: its panes solid" in logf.read_text(), timeout=5)), "its log says so")
+            if stop:
+                time.sleep(1)
+                opaque_tint = tint(w.shot(SHOTS / "omarchy-opaque.png"), "300x60+700+700")
+                check(glassy_tint > 0.1 and opaque_tint < -0.1,
+                      f"the desktop behind (blue) through Glassy plainly, through Opaque not at all: the theme's own cream ({glassy_tint:.3f}, {opaque_tint:.3f})")
+                stop()
+            else:
+                print("  (no picom here: the desktop through the window not looked at)")
+
+            # A page loaded after: Opaque from its first paint (the window's own page script; nothing told it again).
+            lines = logf.read_text().count("Omarchy's windows are")
+            w.js("location.reload(); 1")
+            time.sleep(1)
+            on_app(w)
+            got = w.js(told)
+            check(got == ["opaque", "1", "1", "opaque"] and logf.read_text().count("Omarchy's windows are") == lines,
+                  f"a page loaded after: Opaque from its start, not told again ({got})")
+
+            # Glassy as Omarchy has it now: every window faded by its rule, the terminals solid.
+            (toggles / "window-opaque.lua").unlink()
+            (toggles / "window-glassy.lua").write_text('require("default.hypr.glass")()\no.window(".*", { opacity = "0.75 0.75" })\n')
+            (theme / "alacritty.toml").write_text("[window]\npadding.x = 14\n")
+            (theme / "foot.ini").write_text("[colors-dark]\n" + glass.format("blur=yes") + "background=f6eacf\n")
+            hypr.say("configreloaded>>")
+            check(bool(w.wait(f"(({told}) + '') === 'glassy,0.75,0.75,glassy'", timeout=10)),
+                  f"Glassy as Omarchy has it now: as it fades every window, 0.75 ({w.js(told)})")
+            g = w.do("glass")
+            check(g.get("from") == "as Glassy fades every window", f"from Glassy's own rule ({g})")
+
+            # Transparent, Omarchy's default: the app's own glass.
+            (toggles / "window-glassy.lua").unlink()
+            hypr.say("configreloaded>>")
+            check(bool(w.wait(f"(({told}) + '').startsWith('transparent,,')", timeout=10)), f"Transparent: the page told so ({w.js(told)})")
+            own = w.js(told)[2]
+            check(own not in ("", "0.75", "0.65", "1") and float(own) > 0.85, f"its panes the app's own glass, a little see-through ({own})")
+
+            # Hyprland gone and back: found again, with what was switched meanwhile.
+            hypr.close()
+            time.sleep(0.5)
+            (toggles / "window-glassy.lua").write_text('o.window(".*", { opacity = "0.75 0.75" })\n')
+            hypr = FakeHypr(run)
+            check(hypr.listened(timeout=20), "Hyprland back: it listens again")
+            check(bool(w.wait(f"(({told}) + '') === 'glassy,0.75,0.75,glassy'", timeout=10)), f"and wears what was switched meanwhile ({w.js(told)})")
+            w.js("lookWorn(await api('/api/look', {theme: 'tokyo-night'})); return 1;")
+            w.do("close")
+            time.sleep(0.5)
+    finally:
+        hypr.close()
+        shutil.rmtree(live, ignore_errors=True)
+
+
 def main():
     need("Xvfb", "xdotool", "dbus-daemon", "import")
+    if sys.argv[1:] == ["omarchy"]:     # only what's on an Omarchy desktop
+        remote = Server()
+        try:
+            omarchy_desktop(remote)
+            omarchy_glass(remote)
+        finally:
+            remote.stop()
+        print(f"screenshots: {SHOTS}")
+        if failed:
+            print(f"{len(failed)} failed")
+            sys.exit(1)
+        print("all passed")
+        return
     remote = Server()
     try:
         # ---- --url: that one. The page knows it's the app; the app's
@@ -1228,6 +1402,7 @@ def main():
 
         # ---- the window's size, kept.
         omarchy_desktop(remote)
+        omarchy_glass(remote)
 
         print("its window")
         home = tempfile.mkdtemp(prefix="desktop-home-")
