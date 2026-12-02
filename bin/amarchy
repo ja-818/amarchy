@@ -26396,7 +26396,9 @@ def cmd_key(args):
 # Omarchy's theme-set hook, and a systemd path unit (amarchy-omarchy-look.path,
 # installed by omarchy/install.sh) for the wallpaper, the font, the theme's
 # name and your shell.toml and looknfeel.lua. Made the same as last time and
-# sent everywhere already, it does nothing.
+# sent everywhere already, it does nothing: the same files, and the same
+# tokens this amarchy makes from them (an update whose look code makes them
+# otherwise has it made again and sent: install.sh runs it).
 #
 # It goes only this way, never with the sync of your other themes
 # (themes_value): two ways would race, and an older one could be taken over
@@ -26481,9 +26483,13 @@ def omarchy_font():
             "files": files}
 
 
-def omarchy_live_make():
-    """"Omarchy (live)" as this desktop's Omarchy theme is now: {"theme": its
-    theme.json, "files": {name: bytes}, "sig"}, or a string saying why not."""
+def omarchy_live_tokens():
+    """The app's tokens from this desktop's Omarchy theme as it is now (its
+    colors.toml, its shell.toml and yours over it, the corners): (vars, mode),
+    or a string saying why not. Cheap (no picture cut, no font read), so the
+    check that it's made as it is already (omarchy_live_locked) makes them
+    too: an amarchy whose look code changed makes it again, though Omarchy's
+    files didn't."""
     import tomllib
     theme_dir = OMARCHY_CURRENT / "theme"
     try:
@@ -26498,7 +26504,16 @@ def omarchy_live_make():
             shell = toml_merge(shell, tomllib.loads(f.read_text()))
         except (OSError, tomllib.TOMLDecodeError):
             pass
-    variables, mode = app_look_vars(colors, shell or look_shell(colors, {}), omarchy_rounding(theme_dir))
+    return app_look_vars(colors, shell or look_shell(colors, {}), omarchy_rounding(theme_dir))
+
+
+def omarchy_live_make():
+    """"Omarchy (live)" as this desktop's Omarchy theme is now: {"theme": its
+    theme.json, "files": {name: bytes}, "sig"}, or a string saying why not."""
+    tokens = omarchy_live_tokens()
+    if isinstance(tokens, str):
+        return tokens
+    variables, mode = tokens
     try:
         name = (OMARCHY_CURRENT / "theme.name").read_text().strip()[:40]
     except OSError:
@@ -26606,7 +26621,8 @@ def omarchy_live_due(name):
 
 def omarchy_live_inputs():
     """What "Omarchy (live)" is made from, as a signature that changes with
-    any of it (cheap: no picture cut, no font read)."""
+    any of it (cheap: no picture cut, no font read). Its tokens aren't in it:
+    omarchy_live_locked makes them and compares them with the ones kept."""
     h = hashlib.sha1()
     theme_dir = OMARCHY_CURRENT / "theme"
     for f in (theme_dir / "colors.toml", theme_dir / "shell.toml", theme_dir / "hyprland.lua",
@@ -26625,6 +26641,7 @@ def omarchy_live_inputs():
         h.update(sh("fc-match", "monospace", "-f", "%{family}|%{file}").stdout.encode())
     h.update(str(omarchy_rounding(theme_dir)).encode())
     h.update(machine_label().encode())
+    h.update(f"{LOOK_PHONE}|{LOOK_WIDE}|{LOOK_QUALITY}".encode())      # how the wallpaper is cut: an amarchy that cuts it otherwise makes it again
     return h.hexdigest()
 
 
@@ -26649,7 +26666,16 @@ def omarchy_live_locked(force):
     inputs = omarchy_live_inputs()
     paired = machines_read()
     sent = last.get("sent") if isinstance(last.get("sent"), dict) else {}
-    if (not force and inputs == last.get("inputs") and (CUSTOM / OMARCHY_LIVE / "theme.json").is_file()
+    try:
+        kept = json.loads((CUSTOM / OMARCHY_LIVE / "theme.json").read_text())
+    except (OSError, ValueError):
+        kept = None
+    tokens = omarchy_live_tokens()
+    # Kept with the tokens this amarchy makes from it: one made by an amarchy before (its look code since
+    # changed: a color worked out another way) is made again and sent, though Omarchy's files are the same.
+    same = isinstance(kept, dict) and isinstance(tokens, tuple) and kept.get("vars") == tokens[0] \
+        and kept.get("mode") == tokens[1]
+    if (not force and inputs == last.get("inputs") and same
             and all(sent.get(m["name"]) == last.get("sig") for m in paired)):
         return [], True     # made and sent as it is already
     for _ in range(3):
@@ -26660,11 +26686,14 @@ def omarchy_live_locked(force):
         if now == inputs:
             break
         inputs = now        # it changed while it was made (a theme switch under way): again
-    if last.get("sig") != made["sig"]:
+    # What's kept here isn't it (not there, or made with other tokens): kept again, and sent everywhere again.
+    stale = not (isinstance(kept, dict) and kept.get("vars") == made["theme"]["vars"]
+                 and kept.get("mode") == made["theme"]["mode"])
+    if last.get("sig") != made["sig"] or stale:
         sent = {}
     tried = last.get("tried") if isinstance(last.get("tried"), dict) else {}
     out, ok = [], True
-    if force or last.get("sig") != made["sig"] or not (CUSTOM / OMARCHY_LIVE / "theme.json").is_file():
+    if force or last.get("sig") != made["sig"] or stale:
         why = look_custom_put(OMARCHY_LIVE, made["theme"], made["files"])
         if why:
             return [f"couldn't keep it here: {why}"], False
