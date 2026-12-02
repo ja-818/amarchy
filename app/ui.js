@@ -1,6 +1,6 @@
 // ---- amarchy's components: what every screen is built from
 //
-// The phone and the computer are one app: the same home (Agents beside
+// The phone and the computer are one app: the same home (Agents |
 // Projects), the same cards, the same words and actions, only the layout
 // adapting to the width. So whatever draws something here draws it with these, never
 // markup or styles of its own for the same thing; a component that doesn't
@@ -21,7 +21,7 @@
 //   point (a reply's sections): a tap opens one, the rest stay heads.
 // - uiBrief: what something comes to, and a few rows label by label (a
 //   reply's briefing). uiActions: what's yours to do, a line each.
-// - uiTabs: one of a few (a board's columns on a phone), each with what's your move.
+// - uiTabs: one of a few (the home's Agents | Projects, a board's columns on a phone), each with what's your move.
 // - uiFilter: shows only some of what's there, on or off, with how many.
 // - uiSearch: the search box.
 // - uiTool: a tool's icon button in a bar.
@@ -64,7 +64,7 @@
 //   old left on screen.
 //
 // The two bars (the board's, an open chat's) are one bar (.ui-bar), as
-// Omarchy's: where you are on the left (the Ⓐ; Back),
+// Omarchy's: where you are on the left (the Ⓐ and Agents | Projects; Back),
 // what you look at in the middle (the search; the chat's name), and on the
 // right icons in slots of one size, no box, and one outlined action.
 //
@@ -939,12 +939,14 @@ function composerPlaceholder(s) { return isAgent(s) ? `Message ${s.assistant_nam
 // one height, neutral: Back (‹); its project (or your assistant's
 // picture) and its name (a tap: rename); where it stands (its tone a dot);
 // ⋯ (its menu: the Terminal, Changes and Details, its name, its
-// priority…); its Preview (in a tab); an agent's Board; Complete, last.
-// Returns the children, for the head to hold.
+// priority…); its Preview (in a tab); an agent's Board (board: {on,
+// toggle()}: its board beside the chat, lit while it shows; else it opens
+// in the home's place); Complete, last. Returns the children, for the head
+// to hold.
 // Your assistant's or an agent's: its picture and name, what it's up to
 // under the name (uiPresence: typing…), as a messaging app's head has them,
 // and no state box.
-function uiChatHead(s, { back, rename, complete, more, backTitle = "Back" } = {}) {
+function uiChatHead(s, { back, rename, complete, more, backTitle = "Back", board = null } = {}) {
   const main = isAgent(s);
   const now = main ? uiPresence(s) : null;
   return [
@@ -961,22 +963,25 @@ function uiChatHead(s, { back, rename, complete, more, backTitle = "Back" } = {}
       h("button", { class: "control ui-action more", type: "button", title: "This chat: its terminal, changes, details…", "aria-label": "This chat",
                     "aria-haspopup": "menu", onclick: more }, glyph("more")),
       uiPreview(s, { head: true }),
-      main ? uiBoardButton(s) : null,
+      main ? uiBoardButton(s, board) : null,
       main || !complete ? null : h("button", { class: "control ui-action complete", type: "button", title: "Complete mission: it reached its goal, close it (Ctrl+Alt+W)",
                                                "aria-label": "Complete mission", onclick: complete }, glyph("check"), h("span", { class: "label" }, "Complete"))),
   ];
 }
 
-// An agent's boards, on its chat's bar (boards.js boardsPick): Board (its
-// one) or Boards (a dropdown of them), with how many cards wait on you
-// there. Back from it: the chat again.
-function uiBoardButton(s) {
+// An agent's boards, on its chat's bar, with how many cards wait on you
+// there: beside the chat (board: {on, toggle()}: the side panel's Board, the
+// phone's Chat | Board; lit while it shows), else open in the home's place
+// (boards.js boardsPick: Boards, a dropdown, for several; Back: the chat).
+function uiBoardButton(s, board = null) {
   const bs = typeof boardsOf === "function" ? boardsOf(s) : [];
   if (!bs.length) return null;
   const yours = bs.reduce((n, b) => n + boardsYoursOf(b), 0);
-  return h("button", { class: "control ui-action head-board", type: "button", "aria-haspopup": bs.length > 1 ? "menu" : null,
-                       title: bs.length > 1 ? `${s.assistant_name || "Its"} boards` : `${bs[0].title}: ${s.assistant_name || "its"} board`,
-                       onclick: (e) => boardsPick(s, e.currentTarget) },
+  const on = !!(board && board.on);
+  return h("button", { class: `control ui-action head-board${on ? " on" : ""}`, type: "button", "aria-pressed": board ? String(on) : null,
+                       "aria-haspopup": !board && bs.length > 1 ? "menu" : null,
+                       title: on ? "Back to the chat" : bs.length > 1 ? `${s.assistant_name || "Its"} boards` : `${bs[0].title}: ${s.assistant_name || "its"} board`,
+                       onclick: (e) => (board ? board.toggle() : boardsPick(s, e.currentTarget)) },
     glyph("board"), h("span", { class: "label" }, bs.length > 1 ? "Boards" : "Board"), yours ? h("span", { class: "tab-count" }, String(yours)) : null);
 }
 

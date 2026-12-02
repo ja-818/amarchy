@@ -1,7 +1,7 @@
 // ---- Today: the home, what to do now, without reading a chat
 //
 // The app's home, the same on the phone and on a computer (the board:
-// tasks.js), in two parts (docs/plan-agents-and-projects.md):
+// tasks.js), two tabs (docs/plan-agents-and-projects.md):
 //
 // - Agents: your assistant and your agents, as a messaging app lists its
 //   chats, each with what it needs from you under it: what it asks you,
@@ -11,9 +11,9 @@
 // - Projects: every other chat, under its project, in your order; For
 //   later folded at the end.
 //
-// On a computer side by side, on the phone one under the other. What needs
-// you sits on the card of whoever needs it: no tab of its own to open.
-// Needs you shows only that, and counts it.
+// What needs you sits on the card of whoever needs it, never on a tab of
+// its own: each tab counts what's your move in it, and Needs you there
+// shows only that.
 //
 // At work: a chat working, or one whose turn ended while something it
 // started still runs ("Running · the e2e tests": a test run, a helper; its
@@ -170,13 +170,12 @@ function todayTasks(v) {
   return typeof boardsCount === "function" ? boardsCount(v) : 0;
 }
 
-// ---- the home: Agents beside Projects (docs/plan-agents-and-projects.md)
+// ---- the home: Agents | Projects (docs/plan-agents-and-projects.md)
 //
 // What needs you sits on the card of whoever needs it: your agents' cards
 // (a post to approve, a commitment due) under the agent that keeps them,
-// an agent's missions under it, every other chat under its project. No tab
-// to remember to open: on a computer the two side by side, on the phone one
-// under the other.
+// an agent's missions under it, every other chat under its project. Two
+// tabs, Agents and Projects, each with what's your move in it on its tab.
 
 // The agent whose mission a chat is (its key), while that agent is on the
 // board: the one that started it, or whose folder it's in (bin/amarchy
@@ -251,11 +250,13 @@ function todayMergedAll(s) {
   return !!(s.merged && !s.merged.since && !isAgent(s));
 }
 
-// What's your move, everywhere on the home: a chat asking you, blocked, or
-// done and not seen; a card of yours on an agent's board; a commitment due
-// now, someone to chase. Needs you's count, the app's icon and its title
-// (manage.js markWaiting, with the messages you haven't read).
-function todayCount(v) {
+// What's your move: on Agents (an agent asking you, a mission of an
+// agent's asking you, blocked or finished unseen, a card of yours on an
+// agent's board, a commitment due now not Done yet, someone to chase), on
+// Projects (every other chat asking you, blocked or finished unseen), or
+// both (null: the app's icon and its title, manage.js markWaiting, with the
+// messages you haven't read). Each tab's own count, and Needs you's there.
+function todayCount(v, only = null) {
   if (!v) return 0;
   const p = todayParts(v);
   // (A commitment you said is Done, Sent until your assistant ticks the
@@ -263,8 +264,11 @@ function todayCount(v) {
   // Not a chat on a machine that's off: nothing answers it until it's back.
   // Its card still shows, dimmed.)
   const open = (l) => !todayLoopDone(v, l);
-  return [...p.asks, ...p.blocked, ...p.fresh].filter((s) => !uiMachineOff(s)).length + p.tasks
-    + p.dueNow.filter(open).length + p.chaseNow.filter(open).length;
+  const chats = [...p.asks, ...p.blocked, ...p.fresh].filter((s) => !uiMachineOff(s));
+  const theirs = (s) => isAgent(s) || !!homeOwner(s);
+  const agents = chats.filter(theirs).length + p.tasks + p.dueNow.filter(open).length + p.chaseNow.filter(open).length;
+  const projects = chats.filter((s) => !theirs(s)).length;
+  return only === "agents" ? agents : only === "projects" ? projects : agents + projects;
 }
 
 // ---- doing
@@ -994,11 +998,11 @@ function missionsSheet() {
     list.length ? uiSection("missions-done", "Merged today", { count: list.length }, h("ol", { class: "missions-list" }, ...list)) : null));
 }
 
-// The home, as nodes (todayFill): Needs you and your score, then your
-// agents beside your projects (docs/plan-agents-and-projects.md); a board
-// open (#/b/<board>), that board in their place. board: each chat a ticket
+// The home, as nodes (todayFill): Needs you (what's your move on this tab)
+// and your score, then the tab, Agents or Projects (only); a board open
+// (#/b/<board>), that board in its place. board: each chat a ticket
 // (tasks.js).
-function todayNodes({ board = false } = {}) {
+function todayNodes({ board = false, only = "agents" } = {}) {
   const v = app.view;
   if (!v) return [h("div", { class: "empty" }, app.failed || "Connecting…")];
   if (typeof boardsUI !== "undefined" && boardsUI.open) return boardsOpenNodes(v, boardsUI.open);
@@ -1019,14 +1023,16 @@ function todayNodes({ board = false } = {}) {
       : tk(todayChat, p.fresh.includes(s) ? "fresh" : p.done.includes(s) ? "done" : p.working.includes(s) ? "working" : "ready", opts)(s)),
     chats: (v.sessions || []).filter((s) => !s.setup && !todayUI.closing.has(s.id)),
   };
+  const projects = only === "projects";
   const nodes = [h("div", { class: "today-summary" },
-    uiFilter({ label: "Needs you", count: todayCount(v), on: home.on, title: "Only what needs you", act: () => todayNeedsOnly(!home.on) }),
+    uiFilter({ label: "Needs you", count: todayCount(v, only), on: home.on, title: "Only what needs you", act: () => todayNeedsOnly(!home.on) }),
+    projects ? todayAll(home.chats.filter((s) => p.done.includes(s) && !isAgent(s) && !homeOwner(s))) : null,
     missionScore())];
   // Notifications don't reach this device (app.js pushNotice): said above it all.
   if (typeof pushNotice === "function") nodes.push(pushNotice());
-  const agents = homeAgentsPart(home), projects = homeProjectsPart(home);
-  if (home.on && !agents && !projects) nodes.push(h("p", { class: "today-clear" }, glyph("check"), " Nothing needs you."));
-  else nodes.push(h("div", { class: "home" }, agents, projects));
+  const part = projects ? homeProjectsPart(home) : homeAgentsPart(home);
+  if (home.on && !part) nodes.push(h("p", { class: "today-clear" }, glyph("check"), ` Nothing needs you in ${projects ? "your projects" : "your agents"}.`));
+  else nodes.push(h("div", { class: "home" }, part));
   return nodes.filter(Boolean);
 }
 
@@ -1054,7 +1060,7 @@ function homeAgentsPart(home) {
   if (on && !groups.length) return null;
   const none = !groups.length && !row ? h("div", { class: "today-clear home-none" }, h("span", {}, "No agents yet: a chat that lives on, with a job."),
     uiButton("New agent…", () => newAgentSheet(), false, "quiet")) : null;
-  return uiSection("home-agents", "Agents", {}, ...groups, row, none);
+  return h("div", { class: "home-part today-home-agents" }, ...[...groups, row, none].filter(Boolean));
 }
 
 // What an agent needs from you, under its row: your assistant's, your
@@ -1118,7 +1124,7 @@ function homeProjectsPart(home) {
   if (on && !groups.length && !put.length) return null;
   const none = !groups.length && !put.length ? h("div", { class: "today-clear home-none" }, h("span", {}, "No chats now."),
     uiButton("New chat", () => boardNew(), false, "quiet")) : null;
-  return uiSection("home-projects", "Projects", { extra: on ? null : todayAll(mine.filter((s) => p.done.includes(s))) }, ...groups, put_, none);
+  return h("div", { class: "home-part today-home-projects" }, ...[...groups, put_, none].filter(Boolean));
 }
 
 // Complete all the done ones (two or more), the chats it closes its todayData.
@@ -1168,6 +1174,7 @@ function todayRowKey(s) {
 setInterval(() => {
   if (document.visibilityState !== "visible" || !app.view || !boardsTimed(app.view)) return;
   for (const box of document.querySelectorAll(".today")) todayFill(box);
+  if (typeof modeButtons === "function") modeButtons();
   if (typeof markWaiting === "function") markWaiting();
 }, 20000);
 
@@ -1196,19 +1203,20 @@ function todayFill(box, force, top = null) {
   // there, a loop's Done), drawn again as it is now (tasks.js boardSearchDraw).
   if (onBoard && board.query) return boardSearchDraw();
   // The page it shows: the home, or a board open in its place (#/b/<board>).
-  const page = typeof boardsUI !== "undefined" && boardsUI.open ? `b:${boardsUI.open}` : "home";
+  const tab = typeof board !== "undefined" && board.tab === "projects" ? "projects" : "agents";
+  const page = typeof boardsUI !== "undefined" && boardsUI.open ? `b:${boardsUI.open}` : tab;
   const key = `${page}|${todayKey(app.view)}`;
   if (!force && box.dataset.key === key) return;
   const same = (box.dataset.key || "").startsWith(`${page}|`);      // it shows this page now (not another, a search, the welcome)
   box.dataset.key = key;
   const scroller = box.closest(".scroll, .board-scroll");
   if (top === null) top = scroller ? scroller.scrollTop : 0;
-  // A page as it was last drawn, when nothing changed since (the home, a
-  // board, the home again): its cards as they were, not drawn again.
+  // A page as it was last drawn, when nothing changed since (Agents,
+  // Projects, a board, Agents again): its cards as they were, not drawn again.
   box.drawn = box.drawn || new Map();
   const was = box.drawn.get(page);
   const cached = !force && was && was.key === key;
-  const nodes = cached ? was.nodes : todayNodes({ board: onBoard });
+  const nodes = cached ? was.nodes : todayNodes({ board: onBoard, only: tab });
   if (onBoard) boardMarkIn(nodes);      // the card the keys are on, lit as it will be (tasks.js)
   // The same page as it shows: only what changed drawn again (todayPatch),
   // the rest kept as it is, under your finger, in focus, a box you write in.
@@ -1259,6 +1267,9 @@ function todayShape(el) {
 function todayRedraw(changed = true) {
   if (changed) todayUI.version++;
   for (const box of document.querySelectorAll(".today")) todayFill(box);
+  if (typeof modeButtons === "function") modeButtons();      // the tabs' counts
+  if (typeof boardPanesDraw === "function") boardPanesDraw();      // an agent's board beside its chat (boards.js)
+  if (typeof chatHeadRedraw === "function") chatHeadRedraw();      // its Board's count, on the open chat's bar (app.js)
   if (typeof markWaiting === "function") markWaiting();      // the page's title, the icon's badge (manage.js)
 }
 

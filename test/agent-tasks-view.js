@@ -1,11 +1,12 @@
 // Your agents' tasks on the home, in a browser, against a real app server
 // and the real CLI (amarchy task add | done): no Tasks tab, each task a
-// card on its agent's own board, under that agent on the home (your
-// assistant first, its picture; an agent's initial, its name), the one
-// going soonest first and the rest behind "1 more on Fireship": its title,
-// its note, how long it has left (red the last ten minutes), its links and
-// its buttons; Needs you counts them. A link opens its page in a new tab
-// and the task stays. A button: the card ticks with its words, goes, the
+// card on its agent's own board, under that agent on the home's Agents tab
+// (your assistant first, its picture; an agent's initial, its name), the
+// one going soonest first and the rest behind "1 more on Fireship": its
+// title, its note, how long it has left (red the last ten minutes), its
+// links and its buttons; Needs you and the Agents tab count them, Projects
+// (your project's chat, none of them) nothing. A link opens its page in a
+// new tab and the task stays. A button: the card ticks with its words, goes, the
 // next comes up in its place, Undo brings it back and nothing is sent;
 // after Undo's moment its message reaches the agent (the server's amarchy
 // send) and the task is done for good. Leaving the app sends it at once.
@@ -13,8 +14,9 @@
 // nothing sent, said so, not back. Past its time it's gone; none left, the
 // agents are faces again. Its head opens its board, the card in sight, and
 // Back is the home; the search finds it, among Cards; #/tasks (an old
-// link) is the home, the keys on your agents; #/b/<agent> (a task's
-// --notify) opens the agent's own board, a button pressed there. On the
+// link) is the home on Agents (from Projects too, or a chat), the keys on
+// your agents; #/b/<agent> (a task's --notify) opens the agent's own
+// board, a button pressed there. On the
 // phone and wide, dark and light, the same cards; with screenshots.
 //
 //   node test/agent-tasks-view.js          both layouts
@@ -154,15 +156,17 @@ const POST = "https://x.com/levelsio/status/123";
 function freshTasks() {
   cli("task", "done", "--agent", "fireship-fireship");
   cli("task", "done", "--agent", "jaken-jaken");
-  const a = cli("task", "add", "--agent", "fireship-fireship", "--title", "Reply: @levelsio's AI-reply spam list",
+  const errs = [];
+  const add = (...args) => { const r = cli("task", "add", ...args); if (r.rc) errs.push(r.err); return r; };
+  const a = add("--agent", "fireship-fireship", "--title", "Reply: @levelsio's AI-reply spam list",
     "--note", "45 min old, 46 replies; **worth it** until 10:12", "--link", `Open post=${POST}`,
     "--button", `Replied=Replied to ${POST}`, "--button", `Skipped=Skipped ${POST}`, "--until", "45m", "--key", POST).out;
-  const b = cli("task", "add", "--agent", "fireship-fireship", "--title", "Reply: @dhh on Omarchy 3's tiling",
+  const b = add("--agent", "fireship-fireship", "--title", "Reply: @dhh on Omarchy 3's tiling",
     "--note", "2 h old, 300 replies: late but big", "--link", "Open post=https://x.com/dhh/status/456",
     "--button", "Replied=Replied to https://x.com/dhh/status/456", "--button", "Skipped=Skipped https://x.com/dhh/status/456", "--until", "8m").out;
-  const c = cli("task", "add", "--agent", "jaken-jaken", "--title", "Sign: the lease renewal", "--note", "Due Friday; the PDF is in your inbox",
+  const c = add("--agent", "jaken-jaken", "--title", "Sign: the lease renewal", "--note", "Due Friday; the PDF is in your inbox",
     "--link", "Open the PDF=https://example.com/lease.pdf", "--button", "Signed=I signed the lease").out;
-  return { a, b, c };
+  return { a, b, c, errs };
 }
 
 // What the home shows of the tasks, for the phone and wide to be compared:
@@ -231,6 +235,7 @@ async function run(browser, base, layout) {
     fs.writeFileSync(path.join(HOME, "sent.jsonl"), "");
     const ids = freshTasks();
     check(where, [ids.a, ids.b, ids.c].every((x) => /^[0-9a-f]{6}$/.test(x)), `the CLI added three, each its id (${JSON.stringify(ids)})`);
+    delete ids.errs;
     check(where, (await look(page, base, theme)) === 200, `the app wears ${theme}`);
     // The home: each task under its agent, the one going soonest first, the rest behind "1 more".
     check(where, await until(page, () => document.querySelectorAll(".today-home-agents .tcard.k-bcard").length === 2
@@ -242,7 +247,10 @@ async function run(browser, base, layout) {
       "each under its own agent");
     check(where, await more() === "1 more on Fireship", `the rest of Fireship's: "1 more on Fireship" (${await more()})`);
     check(where, /Needs you\s*3/.test(await needs()), `Needs you counts all three (${await needs()})`);
-    check(where, await page.evaluate(() => !document.querySelector(".board-switch")), "no Tasks tab to open");
+    const tabs = await page.evaluate(() => [...document.querySelectorAll(".board-switch .control")]
+      .map((t) => [t.dataset.tab, t.classList.contains("on"), (t.querySelector(".tab-count") || {}).textContent || ""]));
+    check(where, JSON.stringify(tabs) === JSON.stringify([["agents", true, "3"], ["projects", false, ""]]),
+      `no Tasks tab: Agents (on, the three) | Projects (nothing for you) (${JSON.stringify(tabs)})`);
     const shape = await page.evaluate(SHAPE);
     const [c, b] = shape.cards;
     check(where, b.agent === "Fireship" && b.pic === "svg" && b.title === "Reply: @dhh on Omarchy 3's tiling", `under its agent's initial and name, its title (${JSON.stringify(b)})`);
@@ -373,10 +381,19 @@ async function run(browser, base, layout) {
     check(where, await until(page, (s) => !!document.querySelector(`.today-found-tasks ${s}`), card(ids.c).replace(".today:not([hidden]) ", "")), "Undo: back in what it found");
     await page.evaluate(() => { board.search.value = ""; boardSearch(""); });
 
-    // #/tasks (an old notification, tapped): the home, the keys on your agents, from wherever.
+    // Projects: your project's chat, none of the tasks.
+    await page.click('.board-switch [data-tab="projects"]');
+    check(where, await until(page, () => board.tab === "projects" && !!document.querySelector('.today-home-projects .tcard[data-id="proj-a"]')
+      && !document.querySelector(".today-home-agents") && !document.querySelector(".board-today .tcard.k-bcard")),
+      `Projects: proj-a's chat, none of the tasks (${await page.evaluate(() => [...document.querySelectorAll(".today-home-projects .tcard-title")].map((t) => t.textContent).join())})`);
+
+    // #/tasks (an old notification, tapped): the home on Agents, the keys on your agents, from wherever.
     await page.evaluate(() => go("#/tasks"));
-    check(where, await until(page, () => here() === "#/today" && !boardsUI.open && !!document.querySelector(".today-home-agents")
-      && !!document.activeElement.closest(".today-home-agents")), `#/tasks: the home, the keys on your agents (${await page.evaluate(() => here())})`);
+    check(where, await until(page, () => here() === "#/today" && !boardsUI.open && board.tab === "agents" && !!document.querySelector(".today-home-agents")
+      && !document.querySelector(".today-home-projects") && !!document.querySelector('.board-switch [data-tab="agents"].on')),
+      `#/tasks, from Projects: the home on Agents, its tab lit (${await page.evaluate(() => [here(), board.tab])})`);
+    const keys = () => page.evaluate(() => { const a = document.activeElement; return a ? `${a.tagName.toLowerCase()}.${[...a.classList].join(".")}${a.dataset.tab ? `[${a.dataset.tab}]` : ""}` : ""; });
+    check(where, await until(page, () => !!document.activeElement.closest(".today-home-agents")), `the keys on your agents (not on the tab tapped) (${await keys()})`);
     await page.evaluate(() => todayOpen(row("fireship-fireship")));
     await until(page, () => (app.desk ? desk.current : app.session && app.session.id) === "fireship-fireship");
     await page.evaluate(() => go("#/tasks"));

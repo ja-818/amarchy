@@ -129,6 +129,9 @@ body.desk .toast { top: 10px; right: 10px; left: auto; max-width: 420px; }
 .side-btn:hover { color: var(--text); background: var(--control-hover); }
 .side-body { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .side-body.fill { overflow: hidden; display: flex; flex-direction: column; }
+/* An agent's Board in it (boards.js BoardPane): all of its height, the side panel's padding. */
+.side-body.fill > .board-pane { flex: 1; }
+.side-body .board-pane-in { padding: 12px 14px 32px; }
 .side-note { padding: 14px 16px; color: var(--text-muted); font-size: var(--caption); text-align: center; }
 .side-note.left { text-align: left; padding: 4px 0; }
 

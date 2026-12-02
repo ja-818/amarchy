@@ -302,7 +302,7 @@ const TOUR_BRANCH = [
   "...GG....gg...",
 ];
 
-// Two columns of cards: your agents (each with its cards under it), your projects.
+// Two tabs of cards: your agents (each with its cards under it), your projects.
 const TOUR_COLUMNS = [
   "aaa..mmmmmm",
   "...........",
@@ -506,9 +506,9 @@ function tourSlides() {
       title: "Organized, for once.",
       features: () => [
         feat(TOUR_COLUMNS, 4, "Inbox zero, but for robots.",
-             "Your **Agents** beside your **Projects**, on one screen. Each project's chats under it; pin what matters. **For later** is the guilt pile."),
+             "Two tabs, **Agents** and **Projects**, each counting what needs you. Each project's chats under it; pin what matters. **For later** is the guilt pile."),
         feat(TOUR_TASKS, 4, "A to-do list that does itself.",
-             "What an agent needs from you sits right under it: a post to approve, a promise to keep. Approve with a tap; comment on a card and its agent revises it."),
+             "What an agent needs from you sits right under it, and beside its chat while you text it: a post to approve, a promise to keep. Approve with a tap; comment on a card and its agent revises it."),
         feat(TOUR_LOCK, 4, "Secrets stay secret.",
              "Keys and passwords never go in the chat: Claude asks for them in a card, and they stay on your machine."),
       ],

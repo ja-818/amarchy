@@ -52,7 +52,7 @@ them: a dozen Claude Codes on a computer that never sleeps, from your pocket), h
 private over Tailscale), how to make it an app from Safari (on an iPhone and on a
 Mac), then its features, a few to a slide, each a joke and what it does (chats in
 parallel, each in its worktree; napping chats; briefings with buttons; dictation;
-notifications; Ship it; previews; a terminal per chat; Agents beside Projects;
+notifications; Ship it; previews; a terminal per chat; Agents | Projects;
 what an agent needs from you under its name; secrets; streaks and badges; the keys), then making it yours: a theme, and
 agents next to projects, with **New project…** and **New agent…**. Eleven slides
 with pixel art in your theme's own colors; nothing on installing it. It opens by itself the first time an empty
@@ -90,9 +90,8 @@ priority:
 - **Ready**: it's idle; nothing is waiting for you.
 - **Asleep**: its Claude isn't running, to free its memory (see [Sleep](#sleep)).
 
-Start everything at once, then say what you're on. The home has two parts, on
-one screen (on a computer side by side, on a phone one under the other), so
-nothing waits behind a tab you forget to open:
+Start everything at once, then say what you're on. The home has two tabs, each
+with what's your move in it on its tab, the same on the phone and on a computer:
 
 - **Agents**: your assistant, then your agents, as a messaging app lists its
   chats. Under each, what it needs from you: what it asks, the first card of
@@ -110,9 +109,13 @@ nothing waits behind a tab you forget to open:
 
 A chat's state (Asks you, Working, New, Done) is a label on its card and never
 moves it, so nothing shifts while you read. **Needs you** shows only what waits on
-you, in both parts, and counts it: chats asking you, blocked or finished and not
-seen, your agents' cards and your commitments due. The app's icon counts the same,
-plus the messages from your assistant and your agents you haven't read. Hold a
+you on the tab you're on, and counts it: on Agents, what an agent asks, its
+missions asking you or done and not seen, your agents' cards and your commitments
+due; on Projects, the chats asking you, blocked or finished and not seen. Each tab
+says the same count. The app's icon counts both, plus the messages from your
+assistant and your agents you haven't read. `Tab` goes from one tab to the other,
+and `Ctrl+Alt+↑` / `↓` are Agents and Projects; the app opens on the one you were on
+(the first time, Agents; Projects when you have no agent yet). Hold a
 card (a right click on a computer) to pin it or put it for later. Every chat
 still notifies you, wherever it is.
 
@@ -366,8 +369,8 @@ notification says. Anyone can run their own.
 
 ## In a browser on your computer
 
-The same app on a computer's wide screen is **the board**: your agents beside your
-projects, as cards, the whole window. Open one and the chat takes the window, with the
+The same app on a computer's wide screen is **the board**: your agents and your
+projects, a tab each, as cards, the whole window. Open one and the chat takes the window, with the
 **side panel** beside it. Each is a see-through pane over your wallpaper, in your
 theme and font. A Mac, or any computer with Tailscale and a browser, can use the
 host's chats without anything else installed.
@@ -377,24 +380,29 @@ host's chats without anything else installed.
   outlined action on the right. On the board: the **Ⓐ** (`Ctrl+Alt+M`),
   the **Amarchy menu**: New chat, Automations (a dot on
   the Ⓐ when one failed), theme, font and wallpaper, sound, a new project,
-  Settings, the [Tour](#the-tour), Keys, and any chat as you type its name; the
+  Settings, the [Tour](#the-tour), Keys, and any chat as you type its name; then
+  **Agents** or **Projects** (each with what's your move there); the
   **search** (`/`: a chat by its name or anything said in it, and your agents' cards,
   every word found, the lines that have them lit; `Enter` opens the first, `Esc`
   empties it); and **New chat** (`Ctrl+Alt+↵`). On the phone the same, the search under
   it and New chat a +; the menu a sheet.
-- **Agents**, on the left: your assistant and your agents, each with what it needs
+- **Agents**: your assistant and your agents, each with what it needs
   from you under it: its question's buttons, the first card of yours on each of its
   boards (its buttons, Comment, Edit; "3 more on Post board" opens the board), your
   commitments due now under your assistant (**Follow up**: your assistant drafts the
   message to whoever you wait on; **Ask Jaken…**: tell it what to do about it;
   **Done**), and its missions. The ones with nothing for you, faces in a row.
-- **Projects**, on the right: every other chat a card (its state, its goal and what
+- **Projects**: every other chat a card (its state, its goal and what
   it last said, its question's buttons), under its project, pinned ones first.
   **Needs you** shows only what asks you, what's blocked, what was interrupted
   (**Resume**), what finished that you haven't opened yet, and your agents' cards. A
   done chat's **Review** opens the link its last reply gave, **Complete mission**
-  closes it, with Undo; **Complete all** on the Projects head closes every done one.
-  A window too narrow for both has Agents over Projects, as the phone does.
+  closes it, with Undo; **Complete all**, by Needs you, closes every done one.
+- **An agent's chat** has its board beside it: the side panel's **Board**, open by
+  itself (every card of yours on its boards, with their buttons, Comment and Edit;
+  **Open** for the whole board), so you review what it needs while you text it.
+  **Board** on its bar shows and hides it; closed once, it stays closed on your
+  agents' chats until you open it again.
 - **Missions count once they're merged.** amarchy looks at every open chat each
   minute: its branch merged into its project's main (a merge commit naming the
   branch, or a fast-forward: amarchy's own "ship it"), or a GitHub pull request
@@ -449,7 +457,7 @@ host's chats without anything else installed.
   `g` / `G` (or `Home` / `End`) to the first and last, `Enter` opens, `l` (or `→`)
   goes into the card and along its buttons, `h` (or `←`) back and out of it,
   `Enter` presses the button you're on, `1`-`9` pick the card's answer (as on
-  Claude's own menu), `Tab` goes from Agents to Projects and back (`Shift+Tab` too), `/` the search.
+  Claude's own menu), `Tab` is the other tab, Agents or Projects (`Shift+Tab` too), `/` the search.
   A plain key never does more: what does something is `Ctrl+Alt` and a key, on
   the card lit (see [Keys](#keys)).
 - **New chat** is **What do you want to do?** at the top of the board: a big box
@@ -480,8 +488,8 @@ host's chats without anything else installed.
   the keys on the card you opened (what you were writing stays); so is sending
   it something, the next thing that's your move lit. `Ctrl+Alt+→` goes back
   into it. The browser's Back is the board too, a reload stays on the chat, and
-  a link to a chat opens it. `Ctrl+Alt+↑` / `↓` (or `J` / `K`) put the keys in the
-  home's Agents or Projects (from a chat too), and `Ctrl+Alt+M` opens any chat by its name
+  a link to a chat opens it. `Ctrl+Alt+↑` / `↓` (or `J` / `K`) are the board's
+  Agents and Projects tabs (from a chat too), and `Ctrl+Alt+M` opens any chat by its name
   (not the chat before or after: the board's order changes as they work). Dictating, the
   keys go to the box: `Enter` stops it, the next `Enter` sends.
 - **Over the chat**, one row of boxes of one height, neutral: **‹** (Back), its
@@ -562,7 +570,7 @@ Four rules, the same in every layout:
   box or a terminal, as Super does on Omarchy (its keys copy Omarchy's where
   there's a twin: `↵` a new thing, `W` close; `M` is the menu, `/` the keys).
   The arrows move, and so do `h` and `l` (back and in, as vim's `←` and `→`);
-  `j` and `k` are `↑` and `↓` (the home's Agents and Projects).
+  `j` and `k` are `↑` and `↓` (the board's Agents and Projects tabs).
   Never `Space`: `Alt+Space` and Right Alt are Omarchy's dictation, and a desktop
   can take `Ctrl+Alt+Space` for it too.
   `Ctrl+Alt` because nothing else has it: Omarchy only `Ctrl+Alt+Del` and `Tab`,
@@ -587,7 +595,7 @@ Four rules, the same in every layout:
 | Key | |
 | --- | --- |
 | `Ctrl+Alt+←` / `→` (or `H` / `L`) | Back to the board (from the phone's terminal: its chat) / into the chat lit on the board. |
-| `Ctrl+Alt+↑` / `↓` (or `J` / `K`) | The home's Agents / Projects, the keys on its first card (from a chat or a board: the home first). |
+| `Ctrl+Alt+↑` / `↓` (or `J` / `K`) | The board's Agents / Projects tab, the keys on its first card (from a chat or a board: the board first). |
 | `Ctrl+Alt+↵` | New chat ("What do you want to do?"). |
 | `Ctrl+Alt+M` | The amarchy menu: everything else (Changes, Details, rename, pin, the look, a new project, Ghostty…), and any chat as you type its name. |
 | `Ctrl+Alt+W` | Complete the chat's mission, with Undo (on the board: the chat lit). |
@@ -1386,10 +1394,10 @@ amarchy secret forget NAME [--project <name>|--all]       # also: secret rm
 ## Today
 
 **Today** is the app's home, the same on the phone and on a computer: the board,
-its bar (the **Ⓐ**, the search, **New chat**: a **+** on the phone), **Needs you**
-and your score, then your **Agents** beside your **Projects** (on the phone, one
-under the other). It's what to do, without reading any chat, each thing on the card
-of whoever needs it, so nothing waits behind a tab you forget to open:
+its bar (the **Ⓐ**, **Agents** | **Projects**, the search, **New chat**: a **+** on
+the phone), **Needs you** and your score, then the tab you're on. It's what to do,
+without reading any chat, each thing on the card of whoever needs it (never on a
+tab of its own), each tab counting what's your move in it:
 
 - **What's your move** is on its card, with its buttons: what a chat asks you (tap
   one and the answer goes to the chat; **Other…** opens it to say more), a
@@ -1704,12 +1712,17 @@ move it, or add a card for the agent to help you get done.
   rest a tap away ("4 more commitments"). **Needs
   you** counts every card of yours, and so does the app's icon. To give an agent
   something to do, text it.
-- **A board, open** (`#/b/<board>`): from the home, from **Board** on its agent's
-  bar (with how many wait on you; **Boards**, a dropdown, for an agent with
-  several) or its menu. Its columns side by side on a computer, one at a time on the
+- **Beside its agent's chat**: on a computer the side panel's **Board**, open by
+  itself on an agent's chat; on the phone **Board** on its bar, Chat | Board. Every
+  card of yours on each of its boards, with its buttons, Comment and Edit (its head
+  opens its thread), your commitments due now under your assistant's, and **Open**
+  for the whole board. Review its posts while you tell it what to change.
+- **A board, open** (`#/b/<board>`): from the home ("3 more on Post board"), from
+  **Open** beside its agent's chat, or from the agent's menu. Its columns side by side on a computer, one at a time on the
   phone (their tabs, or a swipe sideways), every card, a box to add one in a column
   of yours, and **Message <agent>** to open its chat. **Back** or `Ctrl+Alt+←` is
-  where you opened it from: the home, or the agent's chat.
+  where you opened it from: the home, or the agent's chat (with its board beside
+  it, as you left it).
 - **A card**: its title, its block as a reply draws it (a post as X shows it, with
   **Copy text** and **Copy image**; an email, a list, any block), its note, its
   links, its thread (what you said, what the agent answered, what was done), then its

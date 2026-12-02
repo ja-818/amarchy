@@ -11,8 +11,9 @@
 //   - beta's Claude doesn't come up: its box and its card say it didn't move,
 //     and why; OK takes that away;
 //   - moved: the chat open is beta's now (its head says beta, the address
-//     beta:<id>), what was typed in its box went with it, its card on the board
-//     keeps its place, beta's; its old link opens it on beta.
+//     beta:<id>), what was typed in its box went with it, its card on the
+//     board's Projects tab keeps its place, beta's; its old link opens it on
+//     beta.
 //
 // Phone and wide, with screenshots.
 //
@@ -228,7 +229,11 @@ const LAYOUTS = {
       await p.addInitScript(() => { try { localStorage.setItem("amarchy-push", "no"); localStorage.setItem("tour", "done"); } catch (e) { /* none */ } });
       await p.goto(`${alpha.url}/local?key=${alpha.key}`);
       const card = (id) => `.tcard[data-id="${id}"]`;
-      check(where, !!(await until(() => p.evaluate((sel) => !!document.querySelector(sel), card(sid)), 20000)), "its card on alpha's board");
+      // (A project's chats: on the home's Projects tab, the one kept from here on.)
+      await until(() => p.evaluate(() => !!document.querySelector('.board-switch [data-tab="projects"]')), 20000);
+      await p.click('.board-switch [data-tab="projects"]');
+      check(where, !!(await until(() => p.evaluate((sel) => board.tab === "projects" && !!document.querySelector(`.today-home-projects ${sel}`), card(sid)), 20000)),
+            "its card on alpha's board, its Projects tab");
       const order = () => p.evaluate(() => [...document.querySelectorAll(".tcard[data-id]")].map((c) => c.dataset.id));
 
       // Its menu, on the phone the chat's sheet, on a computer its ⋯.

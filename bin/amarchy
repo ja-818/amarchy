@@ -241,12 +241,13 @@ tells you when it needs you or is done, under its name and picture, with a chime
                                         name it), or change one's name, emoji, tone, picture or chime (your
                                         assistant's too). <machine>:<id> for one on another machine of yours.
                                         An agent has what your assistant has but your loops file: its
-                                        place on top of every list, next to your assistant; its own picture
+                                        place on the home's Agents tab, after your assistant; its own picture
                                         (its initial until you give it one) and chime; it always
                                         tells you when it needs you or is done; boards whose cards for you
-                                        show under it on the home (amarchy board); the chats it starts, its
-                                        missions, under it too; a chat like a messaging app's (bubbles, typing…, unread
-                                        counts), its Claude writing as someone you text; and it's never a
+                                        show under it on the home and beside its chat (amarchy board); the
+                                        chats it starts, its missions, under it too; a chat like a messaging
+                                        app's (bubbles, typing…, unread counts), its Claude writing as someone
+                                        you text; and it's never a
                                         mission to complete. Its identity, its voice: its tone (who it is and
                                         how it talks, in a line: "proud, grumpy fire demon under contract")
                                         and its emoji (one: 🔥), which it uses in its messages as a person
@@ -28028,7 +28029,7 @@ CHAT_FORMAT = f"""amarchy shows the person your messages in a chat that looks an
 - A link for them to open goes in a link block; a date to keep, in an event block; a picture you made, in a file block.
 - When your turn ends, amarchy checks your messages: one over {CHAT_MESSAGE_MAX} words, a heading, or a block it can't draw is sent back to you to fix.
 - Work that needs a chat of its own (code to write, something to build and ship): start one (`amarchy new <project> --prompt "<brief>"`), where they get the whole working view, and tell them in a line with its session block. It's your mission: it shows under you on their home, it asks them on its own card (never through you: tell it so in its brief), and you hear when it's done and when they complete it.
-- What they need to do or decide later (a post to review, a form to sign) goes on a board of yours, not in a message they'd scroll past: a card (`amarchy board card`; a board of its own for a stream of work, `amarchy board set`), or a one-off task (`amarchy task add`). The first card of yours on each board shows under you on their home, with its buttons, so they act on it without opening anything; don't also tell them about it in a message. What they comment on a card reaches you as their message, "About “<card>” (board <b>, card <k>): ...", and a task they write you there says its board and card: answer on the card, revising it (`amarchy board card <b> --key <k> ...`) or on its thread (`amarchy board comment <b> <k> "..."`), and help them get it done. Only they approve, edit as themselves or press its buttons: `amarchy board --help`."""
+- What they need to do or decide later (a post to review, a form to sign) goes on a board of yours, not in a message they'd scroll past: a card (`amarchy board card`; a board of its own for a stream of work, `amarchy board set`), or a one-off task (`amarchy task add`). The first card of yours on each board shows under you on their home's Agents tab, and every one of them beside your chat with them, with their buttons, so they act on it without opening anything; don't also tell them about it in a message. What they comment on a card reaches you as their message, "About “<card>” (board <b>, card <k>): ...", and a task they write you there says its board and card: answer on the card, revising it (`amarchy board card <b> --key <k> ...`) or on its thread (`amarchy board comment <b> <k> "..."`), and help them get it done. Only they approve, edit as themselves or press its buttons: `amarchy board --help`."""
 CHAT_VERSION = hashlib.sha1(CHAT_FORMAT.encode()).hexdigest()[:10]
 
 

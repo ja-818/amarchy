@@ -1,6 +1,6 @@
-// A chat's Preview, in a browser, both layouts: on its card and over the open
-// chat, one tap opens it; registered and not running, Start preview starts it
-// where you are (nothing opens, no message to Claude): the button turns and
+// A chat's Preview, in a browser, both layouts: on its card (the home's
+// Projects tab) and over the open chat, one tap opens it; registered and not
+// running, Start preview starts it where you are (nothing opens, no message to Claude): the button turns and
 // says Starting…, and a toast says when it's ready (a tap on it opens it), or
 // that it didn't start; failed, Preview failed opens its sheet (what it wrote, Try again,
 // Ask Claude to fix it); an address only, nothing answering, Restart preview
@@ -51,6 +51,9 @@ async function run(browser, port, layout) {
   await p.goto("/");
   await ready(p);
   await until(p, () => !!document.querySelector(".tcard"));
+  // (The chats with previews: on the Projects tab.)
+  await p.click('.board-switch [data-tab="projects"]');
+  check(layout, await until(p, (s) => board.tab === "projects" && !!document.querySelector(s), card("proj-fresh")), "the Projects tab: the chats");
   await p.evaluate(() => { window.__opened = []; openLink = (u) => window.__opened.push(u); });
   await p.evaluate(() => document.querySelectorAll("details.tsec, details").forEach((d) => { d.open = true; }));
 

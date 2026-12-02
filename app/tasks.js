@@ -1,25 +1,28 @@
 // ---- the board: the home, a computer's whole window and the phone's screen
 //
-// The home (today.js): your agents beside your projects, every chat a card:
-// its project, its state, its goal and what it last said, with what it asks
-// you as buttons; under each agent, the cards it needs you for. Opened (a
+// The home (today.js), two tabs: Agents (your assistant and your agents,
+// each with the cards it needs you for and its missions under it) and
+// Projects (every other chat under its project), every chat a card: its
+// state, its goal and what it last said, with what it asks you as buttons. Opened (a
 // click, Enter), the chat takes the window (desk.js show): answer, approve,
 // write, its Terminal, Changes and Details beside it. Back (the button) is
 // the board again, where you were; and so is sending it something: it
 // works on that, and the next that's your move is lit, Enter to open it.
 //
 // The bar: the Ⓐ (the Amarchy menu: Automations, the look, Settings,
-// Keys), the search, New chat.
+// Keys), Agents | Projects (each with what's your move there), the search,
+// New chat.
 //
 // Everything has its key (? shows them): j / k (or the arrows) from card
 // to card, l / h into a card along its buttons and back out, Enter opens
 // (or presses), 1-4 picks an answer, Tab Agents or Projects, / searches.
 
-const BOARD_PARTS = ["agents", "projects"];      // the home's parts, Tab from one to the other
+const BOARD_TABS = ["agents", "projects"];      // the home's tabs, Tab from one to the other
 const board = {
   el: null, box: null, head: null, slot: null, scroll: null,
   composing: false,  // the new chat's box at the top
   waitFor: null,     // a chat its address asks for that the list hasn't yet: opened once it has
+  tab: "agents",     // Agents or Projects: the one you were on (boardBuild)
   query: "",         // what the search box has: the board shows what it finds instead of the home
   found: null,       // the server's answer for it: {q, results}
   from: null,        // where the board was scrolled when a chat opened
@@ -31,13 +34,21 @@ function shown(el) { return el.checkVisibility ? el.checkVisibility() : !el.clos
 
 function boardBuild() {
   if (board.el) return board.el;
-  for (const k of ["tavern-seats", "office-seats", "board-tab", "board-project", "board-target", "draft:task"]) store.set(k, "");      // (the Tavern's, Chats | Tasks', the project filter's, the task box's: gone)
+  for (const k of ["tavern-seats", "office-seats", "board-project", "board-target", "draft:task"]) store.set(k, "");      // (the Tavern's, the project filter's, the task box's: gone)
+  // The tab you were on; from Chats | Tasks: Chats is Projects, Tasks Agents.
+  // None yet: Agents, or Projects with no agent to show (boardRefresh).
+  const was = { chats: "projects", tasks: "agents" }[store.get("board-tab")] || store.get("board-tab");
+  board.tab = BOARD_TABS.includes(was) ? was : "agents";
+  board.tabPicked = BOARD_TABS.includes(was);
+  if (board.tabPicked) store.set("board-tab", board.tab);
+  board.switchEl = h("div", { class: "seg ui-tabs board-switch", role: "tablist", "aria-label": "Agents or projects" });
   // The bar (ui.css .ui-bar), as an open chat's: where you are (the Ⓐ, its
-  // menu: Automations, the look, Settings, Keys…), what you look for (the
-  // search), and the one thing to start.
+  // menu: Automations, the look, Settings, Keys…; Agents | Projects), what
+  // you look for (the search), and the one thing to start.
   board.head = h("header", { class: "board-head" },
     h("div", { class: "board-head-in ui-bar" },
       uiBrand(() => deskMenu()),
+      board.switchEl,
       boardSearchBox(),
       uiAction("plus", "New chat", () => boardNew(), { title: "New chat (Ctrl+Alt+↵)", cls: "board-new-btn" })));
   board.slot = h("div", { class: "board-new", hidden: true });
@@ -80,13 +91,13 @@ function boardBuild() {
 // Always one, lit (.ui-sel), whatever the browser does with its focus: a
 // click on nothing, a button Safari doesn't focus, a box that closed, the
 // window left and back, a card gone. It's the board's, not the browser's:
-// j / k go on from the one lit, Enter opens it, x completes it. The home,
-// a board open and a search each have their own, kept by its chat's id (a
-// card, a group's head: by its place, its group), the one in its place once
-// it's gone, the first to begin with.
+// j / k go on from the one lit, Enter opens it, x completes it. Each tab
+// (Agents, Projects), a board open and a search have their own, kept by its
+// chat's id (a card, a group's head: by its place, its group), the one in
+// its place once it's gone, the first to begin with.
 
-// Where the keys are: the home, a board open, or what a search found.
-function selSlot() { return board.query ? "search" : typeof boardsUI !== "undefined" && boardsUI.open ? `b:${boardsUI.open}` : "home"; }
+// Where the keys are: Agents, Projects, a board open, or what a search found.
+function selSlot() { return board.query ? "search" : typeof boardsUI !== "undefined" && boardsUI.open ? `b:${boardsUI.open}` : board.tab; }
 
 // A stop, as the keys find it again: a card by its chat's id, else its
 // place among the cards; a group's head by its group. among: where to count.
@@ -225,8 +236,8 @@ function boardKeys(e) {
   }
   if (k === "l" || k === "ArrowRight") return inside.length ? into(inside[Math.min(on + 1, inside.length - 1)]) : e.preventDefault();
   if (k === "h" || k === "ArrowLeft") return on >= 0 ? into(on === 0 ? stops[at] : inside[on - 1]) : e.preventDefault();
-  // Tab: the home's other part, Agents or Projects (Shift+Tab too).
-  if (k === "Tab") { e.preventDefault(); return boardPart(boardPartOf() === "agents" ? "projects" : "agents"); }
+  // Tab: the other tab, Agents or Projects (Shift+Tab too).
+  if (k === "Tab") { e.preventDefault(); return boardTab(board.tab === "agents" ? "projects" : "agents"); }
   if (k === "j" || k === "ArrowDown") to(at < 0 ? 0 : at + 1);
   else if (k === "k" || k === "ArrowUp") to(at < 0 ? 0 : at - 1);
   else if (k === "g" || k === "Home") to(0);
@@ -240,31 +251,52 @@ function boardKeys(e) {
   }
 }
 
-// The home's part the keys are in: Agents or Projects ("" on a board, a search).
-function boardPartOf() {
-  const stop = boardSel();
-  const part = stop && stop.closest(".today-home-agents, .today-home-projects");
-  return part ? (part.classList.contains("today-home-agents") ? "agents" : "projects") : "";
+// The board's tabs, Agents and Projects, each with what's your move there.
+function modeButtons() {
+  if (!app.view || !board.switchEl) return;
+  uiTabs([{ key: "agents", label: "Agents", count: todayCount(app.view, "agents"), title: "Agents (Tab)" },
+          { key: "projects", label: "Projects", count: todayCount(app.view, "projects"), title: "Projects (Tab)" }], board.tab, boardTab, board.switchEl);
 }
 
-// The keys to the home's Agents or Projects: its first card (from a chat,
-// a board or a search: the home first). None there: they stay.
-function boardPart(part) {
-  if (desk.current) boardBack(true);
-  if (typeof boardsUI !== "undefined" && boardsUI.open) boardsClose();
+// Agents or Projects on the board, kept for the next time (from a chat, a
+// board open, a search: the home, on that tab).
+function boardTab(tab) {
+  if (!BOARD_TABS.includes(tab)) tab = "agents";
+  if (typeof boardsUI !== "undefined" && boardsUI.open) boardsLeave();
   if (board.query) { board.search.value = ""; boardSearch(""); }
-  const box = board.box.querySelector(`.today-home-${BOARD_PARTS.includes(part) ? part : "agents"}`);
-  const stop = box && [...box.querySelectorAll(".tcard > .today-go, details.tsec > summary")].find(shown);
+  if (tab !== board.tab) uiWhole();      // the board's all of it new: drawn whole a moment (ui.js)
+  board.tab = tab;
+  board.tabPicked = true;
+  store.set("board-tab", tab);
+  if (desk.current) boardBack(true);
+  board.scroll.scrollTop = 0;
+  // The keys off the card they were on: the other tab's cards aren't the
+  // same (keepFocus would put them on whatever is in its place), boardRefocus
+  // puts them on the one lit there (where you left that tab, else its first).
+  if (board.box.contains(document.activeElement)) board.scroll.focus({ preventScroll: true });
+  boardFill();      // (the tab is in its key: drawn, or as it was)
+  modeButtons();
+  boardRefocus();
+  const go = boardMark();
+  if (go) uiReveal(go, { scroller: board.scroll });
+}
+
+// That tab, the keys on its first card (Ctrl+Alt+↑ / ↓, a test, a link).
+function boardPart(tab) {
+  boardTab(tab);
+  const stop = boardStops()[0];
   if (stop) boardFocus(stop, true);
 }
 
-// #/tasks (an old notification, a link from before): the home, on your
-// agents (what Tasks had is under them now), its address the board's again.
+// The tab the board shows.
+function boardPartOf() { return board.tab; }
+
+// #/tasks (an old notification, a link from before): the home, on Agents
+// (what Tasks had is under them now), its address the board's again.
 function boardTasks() {
-  if (boardsUI.open) boardsClose();
   if (standalone) routed.hash = "#/today";
   else history.replaceState(null, "", `${location.pathname}${location.search}#/today`);
-  boardPart("agents");
+  boardPart("agents");      // (the keys there too, off the tab they were on)
 }
 
 // An empty amarchy: no project and no chat yet (the board is the welcome).
@@ -295,6 +327,12 @@ function boardRefresh(force) {
   }
   // Projects and no chat yet: the new chat's box, the way to start one.
   const v = app.view;
+  // The first time here, no agent yet: on Projects, your chats (once the
+  // list has them: a first one may come before they do).
+  if (v && !board.tabPicked && (v.sessions || []).some((s) => !s.setup)) {
+    board.tabPicked = true;
+    if (!v.sessions.some((s) => isAgent(s))) board.tab = "projects";
+  }
   if (v && !v.sessions.length && (v.projects || []).length && !board.composing && !desk.current) { board.composing = true; boardComposeShow(); }
   else if (board.composing && desk.newChat) desk.newChat.update();      // its projects, its model, as the list has them now
   if (board.query) boardSearchDraw();
@@ -308,6 +346,8 @@ function boardRefresh(force) {
     const keys = app.desk || matchMedia("(pointer: fine)").matches;
     if (keys && (!document.activeElement || document.activeElement === document.body || document.activeElement === board.scroll)) boardRefocus();
   }
+  modeButtons();
+  if (typeof boardPanesDraw === "function") boardPanesDraw();      // an agent's board beside its chat (boards.js)
 }
 
 // A ticket: the home's card, as it is; yours: it's your move (boardNextYours).
@@ -338,6 +378,7 @@ function boardShown() {
   // As it was, unless something changed meanwhile; drawn where it was (not
   // laid out first to ask where it is, as it was before it showed).
   if (board.query) boardSearchDraw(); else boardFill(false, from);
+  modeButtons();
   if (from !== null) board.scroll.scrollTop = from;
   boardMark();
 }
@@ -379,11 +420,12 @@ function boardNextYours(but = null) {
     .find((t) => (!but || t.dataset.id !== but) && !t.classList.contains("loop-told")) || null;      // (a commitment you said is Done: Sent)
 }
 
-// Sent: how much more waits on you (Needs you's count, the one answered
-// already off it: todayAnswered).
+// Sent: how much more waits on you on this tab (its count, the one
+// answered already off it: todayAnswered); nothing here, what's on the other.
 function boardSentToast() {
-  const left = typeof todayCount === "function" ? todayCount(app.view) : 0;
-  toast(left ? `Sent. ${left} more for you` : "Sent. Nothing else waits on you");
+  const other = board.tab === "agents" ? "projects" : "agents";
+  const left = todayCount(app.view, board.tab), there = todayCount(app.view, other);
+  toast(left ? `Sent. ${left} more for you` : there ? `Sent. ${there} more on ${other === "agents" ? "Agents" : "Projects"}` : "Sent. Nothing else waits on you");
 }
 
 // New chat: first where it works. Your projects, in your order, the last

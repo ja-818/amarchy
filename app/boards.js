@@ -38,6 +38,7 @@ const boardsUI = {
   route: "",            // the address last gone to (boardsRouted: back from a board, or from a chat opened on it)
   pushed: false,        // the board's address is one this page put in the browser's history (its Back goes back)
   from: null,           // the chat it was opened from (its agent's, Board on its bar): Back goes there
+  fromBoard: null,      // ...from the phone's Chat | Board: Back is its board again
   version: 0,
 };
 
@@ -64,7 +65,13 @@ function boardsWhole(b) {
 
 // What's yours on a board now: its count, less what you just did there.
 function boardsYours(b) {
-  const cards = (boardsWhole(b) || b).cards || [];
+  // What you just did there, off it: the cards you pressed or moved that the
+  // list (b.yours) still counts. Read from the board as new as the list (the
+  // whole one once it's read again, else the list's own first cards): a
+  // whole board read before the list came still has them where they were,
+  // and they'd be taken off twice.
+  const got = boardsUI.got.get(b.key);
+  const cards = (got && got.rev === b.rev ? boardsWhole(b) : b).cards || [];
   const gone = cards.filter((c) => !boardsShown(c) && b.columns.some((x) => x.yours && x.name === c.column)).length;
   return Math.max(0, (b.yours || 0) - gone);
 }
@@ -160,11 +167,12 @@ function boardsLoops(v = app.view) {
 }
 
 // "9 more on Posts" (words, else that): the rest of what's yours on a
-// board, under its first card on the home; a tap opens the board.
-function boardsMore(b, n, words = "") {
-  const node = h("button", { class: "tbtn quiet bsec-more", type: "button", onclick: () => boardsOpen(b.key) },
+// board, under its first card on the home; a tap opens the board (from: the
+// chat it's beside, Back goes there).
+function boardsMore(b, n, words = "", from = null) {
+  const node = h("button", { class: "tbtn quiet bsec-more", type: "button", onclick: () => (from ? boardsGo(b.key, from) : boardsOpen(b.key)) },
     words || `${n} more on ${b.title}`, glyph("next"));
-  node.todayData = JSON.stringify(["more", b.key, n, words, b.title]);
+  node.todayData = JSON.stringify(["more", b.key, n, words, b.title, from]);
   return node;
 }
 
@@ -227,6 +235,22 @@ function boardsClose() {
   const group = lead && board.box.querySelector(`.ui-group[data-group="${CSS.escape(lead)}"]`);
   if (group) uiReveal(group, { scroller: board.scroll, block: "start" });
   boardRefocus();
+}
+
+// Off the board open, at once, back to the home (a tab tapped, a search):
+// its address the home's again, where it was opened from let go.
+function boardsLeave() {
+  if (!boardsUI.open) return;
+  boardsUI.open = null;
+  boardsUI.edit = null;
+  boardsUI.ask = null;
+  boardsUI.from = null;
+  boardsUI.pushed = false;
+  if (/^#\/b\//.test(here())) {
+    if (standalone) routed.hash = "#/today";
+    else history.replaceState(null, "", `${location.pathname}${location.search}#/today`);
+  }
+  boardsUI.route = here();
 }
 
 // A board's agent (its key), or "" (your commitments: your assistant).
@@ -505,7 +529,7 @@ function boardsBoxGone(id) {
 function boardsFocusBox(id) {
   requestAnimationFrame(() => {
     const box = boardsUI.boxes.get(id);
-    if (box && box.isConnected) { box.field.focus({ preventScroll: true }); uiReveal(box, { scroller: board.scroll }); }
+    if (box && box.isConnected) { box.field.focus({ preventScroll: true }); uiReveal(box, { scroller: boardsScroller(box) }); }
   });
 }
 
@@ -669,8 +693,8 @@ function boardsEditOpen(b, c) {
   boardsUI.edit = { key: b.key, card: c.id, title: c.title, body: c.block ? c.block.body || "" : c.note || "", base: c.sha256 };
   boardsRedraw();
   requestAnimationFrame(() => {
-    const f = board.box.querySelector(`.tcard[data-card="${CSS.escape(c.id)}"] .bedit-text`);
-    if (f) { f.focus({ preventScroll: true }); uiFitField(f, { max: Math.round(window.innerHeight * 0.6), extra: 2 }); uiReveal(f, { scroller: board.scroll }); }
+    const f = [...document.querySelectorAll(`.tcard[data-card="${CSS.escape(c.id)}"] .bedit-text`)].find((x) => x.offsetParent);
+    if (f) { f.focus({ preventScroll: true }); uiFitField(f, { max: Math.round(window.innerHeight * 0.6), extra: 2 }); uiReveal(f, { scroller: boardsScroller(f) }); }
   });
 }
 
@@ -754,6 +778,8 @@ function boardsLedBy(s) {
 function boardsGo(key, from = null) {
   closeSheets();
   boardsUI.from = from;
+  // From the phone's Chat | Board: back to it there (app.js SessionView).
+  boardsUI.fromBoard = from && !app.desk && app.session && app.session.id === from && app.session.mode === "board" ? from : null;
   go(`#/b/${encodeURIComponent(key)}`);
 }
 
@@ -775,4 +801,96 @@ function boardsPick(s, anchor) {
   if (bs.length === 1) return boardsGo(bs[0].key, s.id);
   uiDropdown(anchor, bs.map((b) => ({ label: b.title, detail: boardsYoursOf(b) ? `${boardsYoursOf(b)} for you` : "", icon: "board",
     act: () => boardsGo(b.key, s.id) })), { label: "Boards", key: `boards:${s.id}` });
+}
+
+// What scrolls where a card is: the board's page, or an agent's pane beside its chat.
+function boardsScroller(el) {
+  return (el && el.closest(".board-pane")) || board.scroll;
+}
+
+// ---- an agent's boards beside its chat
+//
+// So you review what it needs from you while you text it: on a computer the
+// side panel's Board tab (desk.js, open by itself on an agent's chat that
+// has a board), on the phone Chat | Board (app.js SessionView), Board on its
+// bar on both. Each of its boards: every card of yours there, with its
+// buttons, Comment and Edit (its head opens its thread); your commitments
+// due now under your assistant's; Open for the whole board, in the home's
+// place (Back: this chat again). Drawn again as the list and what you do
+// change it (todayRedraw, refresh: boardPanesDraw), only what changed.
+
+const boardPanes = new Set();
+
+class BoardPane {
+  constructor() {
+    this.id = null;         // the chat whose boards it shows
+    this.key = null;        // what it last drew
+    this.box = h("div", { class: "board-pane-in" });
+    this.el = h("div", { class: "board-pane", role: "region", "aria-label": "Its board" }, this.box);
+    boardPanes.add(this);
+  }
+
+  open(id) {
+    if (id !== this.id) { this.key = null; this.el.scrollTop = 0; }
+    this.id = id;
+    this.draw();
+  }
+
+  close() {
+    this.id = null;
+    this.key = null;
+    this.box.replaceChildren();
+  }
+
+  draw() {
+    if (!this.id || !this.el.isConnected) return;
+    const v = app.view, s = rowOf(this.id);
+    const bs = s ? boardsOf(s) : [];
+    for (const b of bs) if (!b.loops) boardsFetch(b);       // every card of yours, not the first three the list has
+    const key = JSON.stringify([this.id, todayUI.version, boardsKey(), (v && v.today) || null,
+      bs.map((b) => [b.key, b.rev, boardsYoursOf(b), (boardsUI.got.get(b.key) || {}).rev || 0, (boardsUI.failed.get(b.key) || {}).why || ""]),
+      s ? [s.assistant_name, s.picture, s.repo] : null]);
+    if (key === this.key) return;
+    this.key = key;
+    const nodes = s ? boardsPaneNodes(s, bs) : [h("p", { class: "today-note" }, "That chat is gone.")];
+    if (!todayPatch(this.box, nodes)) keepFocus(this.box, () => this.box.replaceChildren(...nodes));
+  }
+}
+
+// What a pane shows of a chat's boards.
+function boardsPaneNodes(s, bs) {
+  const v = app.view;
+  const name = s.assistant_name || "your agent";
+  if (!bs.length) return [h("p", { class: "today-note" }, `Nothing on ${name}'s boards yet. What ${name} needs from you goes there, and shows here.`)];
+  return bs.map((b) => {
+    const open = uiButton("Open", () => boardsGo(b.key, s.id), false, "quiet bpane-open");
+    open.title = `${b.title}, every column`;
+    if (b.loops) {
+      const now = b.columns[0].loops;
+      const rest = b.columns.slice(1).reduce((n, c) => n + c.count, 0);
+      const kids = now.map((l) => { const n = todayLoop(l, v); n.todayData = JSON.stringify([l, (v.today.sent || {})[l.key] || null, (v.today.assistant || {}).name]); return n; });
+      if (!kids.length) kids.push(h("p", { class: "today-note" }, "Nothing due now."));
+      if (rest) kids.push(boardsMore(b, rest, `${rest} more commitment${rest === 1 ? "" : "s"}`, s.id));
+      const node = uiSection(`pane-${b.key}`, b.title, { count: now.length || null, extra: open }, kids);
+      node.dataset.board = b.key;
+      return node;
+    }
+    const whole = boardsWhole(b);
+    const mine = (whole || b).cards.filter((c) => boardsShown(c) && b.columns.some((x) => x.yours && x.name === c.column));
+    const kids = mine.map((c) => boardsCard(whole || b, c));
+    const more = boardsYours(b) - mine.length;
+    if (more > 0) kids.push(boardsMore(b, more, "", s.id));
+    if (!kids.length) {
+      const counts = (b.columns || []).filter((c) => c.count).map((c) => `${c.count} ${c.name.toLowerCase()}`).join(" · ");
+      kids.push(h("p", { class: "today-note" }, ["Nothing waits on you here", counts].filter(Boolean).join(" · ")));
+    }
+    const node = uiSection(`pane-${b.key}`, b.title, { count: boardsYours(b) || null, extra: open }, kids);
+    node.dataset.board = b.key;
+    return node;
+  });
+}
+
+// Every pane showing a chat's boards, drawn again where it changed.
+function boardPanesDraw() {
+  for (const p of boardPanes) p.draw();
 }

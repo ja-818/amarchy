@@ -174,11 +174,6 @@
      was said, the box you type in), centered, lined up with each other. */
   --page-width: 880px;
   --page-pad: 24px;
-  /* The home: Agents beside Projects where there's room (one under the
-     other on a phone), as wide as it takes for both. */
-  --home-page-width: 1320px;
-  --home-agents-width: 420px;
-  --home-gap: 28px;
   --chat-column: var(--page-width);
 }
 @media (pointer: coarse) { :root { --control-h: 44px; } }
@@ -688,6 +683,16 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
   color: var(--text); font-weight: 700; white-space: nowrap;
 }
 @media (hover: hover) { .ui-action:hover { background: var(--button-hover-bg); } }
+/* On: what it shows is showing (an agent's Board beside its chat). */
+.ui-action.on { color: var(--selected-text); background: var(--selected-bg); border-color: var(--selected-border); }
+/* An agent's Board on its chat's bar: its count beside it; on a phone, its icon and count. */
+.ui-action.head-board { gap: 6px; }
+@media (max-width: 719px) { .ui-action.head-board { padding: 0 8px; } }
+/* An agent's boards beside its chat (boards.js BoardPane): the side panel's
+   Board, the phone's Chat | Board. It scrolls on its own; its cards as anywhere. */
+.board-pane { overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
+.board-pane-in { display: flex; flex-direction: column; gap: var(--group-gap); padding: 12px var(--page-pad) 32px; }
+.board-pane-in > .tsec { margin-top: 0; }
 .ui-key { font: inherit; font-size: var(--caption); padding: 0 6px; border: 1px solid var(--border); border-radius: 4px; line-height: 16px; color: var(--text-muted); }
 /* A square of one (‹, Ⓐ, ⋯): its icon alone. */
 .ui-action.square, .ui-action.board-back, .ui-action.more, .ui-action.ui-brand { width: var(--control-h); padding: 0; }

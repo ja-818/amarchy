@@ -188,10 +188,14 @@ async function settle(p) {
   await sleep(400);
 }
 
-async function boardShot(browser, layout, port) {
+// The board on a tab (agents: your agents and what they need from you;
+// projects: your chats by project).
+async function boardShot(browser, layout, port, tab = "agents") {
   const p = await page(browser, layout, port);
   await p.goto("/");
   if (!(await until(p, () => typeof app !== "undefined" && app.view && document.querySelector(".tcard .today-go"), null, 10000))) throw new Error(`${layout}: no board`);
+  await p.evaluate((t) => boardTab(t), tab);
+  await until(p, (t) => !!document.querySelector(`.today-home-${t} .tcard .today-go`), tab, 10000);
   await settle(p);
   const file = path.join(SHOTS, `${layout}-board.png`);
   await p.screenshot({ path: file });
@@ -204,6 +208,8 @@ async function chatShot(browser, port, layout = "phone") {
   const p = await page(browser, layout, port);
   await p.goto("/");
   await until(p, () => typeof app !== "undefined" && app.view && document.querySelector(".tcard .today-go"), null, 10000);
+  await p.evaluate(() => boardTab("projects"));      // (the chat is one of your projects')
+  await until(p, (id) => !!document.querySelector(`.tcard[data-id="${id}"] .today-go`), CHAT.id, 10000);
   await p.evaluate((id) => {
     const head = document.querySelector(`.tcard[data-id="${id}"] .today-go`);
     head.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
@@ -323,8 +329,9 @@ async function compose(browser, port, { file, width, height, scale, shots, kind,
     const look = await fetch(`http://127.0.0.1:${port}/api/look`, { method: "POST", headers: { "Content-Type": "application/json", "Tailscale-User-Login": "tester@test", Origin: `http://127.0.0.1:${port}` },
                                                                 body: JSON.stringify({ theme: THEME, wallpaper: "theme" }) });
     if (!look.ok) throw new Error(`the look: ${look.status} ${await look.text()}`);
-    const board = await boardShot(browser, "phone", port);
-    const wide = await boardShot(browser, "wide", port);
+    // Wide on Agents (a post to approve under Ember), the phone on Projects.
+    const board = await boardShot(browser, "phone", port, "projects");
+    const wide = await boardShot(browser, "wide", port, "agents");
     const chat = await chatShot(browser, port);
     const shots = { board: png(board), wide: png(wide), chat: png(chat) };
     if (process.argv[2] === "store") {

@@ -234,6 +234,9 @@ body::before {
 .keyboard-up #root { padding-bottom: 0; }
 
 .view { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
+/* An agent's Chat | Board on the phone (boards.js BoardPane): the board in the chat's place. */
+.view > .board-pane { flex: 1; }
+.view > .board-pane[hidden] { display: none; }
 .scroll { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 
 /* ---- controls: the button chrome */

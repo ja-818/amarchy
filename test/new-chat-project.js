@@ -202,6 +202,7 @@ async function run(browser, layout, port) {
   await page.screenshot({ path: path.join(SHOTS, `${layout}-projects.png`) });
 
   // ---- a tap picks one
+  const tabWas = await page.evaluate(() => board.tab);
   await page.click(".start-chat textarea");
   await page.click('.start-chat .new-projects .control[data-tab="houston"]');
   check(where, await lit() === "houston", `a tap: Houston is lit (${await lit()})`);
@@ -222,7 +223,8 @@ async function run(browser, layout, port) {
   check(where, await lit() === "amarchy", `after the last: the first (${await lit()})`);
   await sleep(100);
   check(where, await inView(), "and it's in view again");
-  check(where, await page.evaluate(() => !!document.activeElement.closest(".start-chat, .board-new")), "the board's own Tab (Agents | Projects) leaves the box alone");
+  check(where, await page.evaluate((was) => !!document.activeElement.closest(".start-chat, .board-new") && board.tab === was, tabWas),
+        "the board's own Tab (Agents | Projects) leaves the box alone, its tab as it was");
 
   // ---- what you wrote names one: lit, and it says why (until you pick)
   await page.reload();

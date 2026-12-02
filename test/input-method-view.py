@@ -28,7 +28,7 @@ Here, for each browser:
   either Ctrl; never Ctrl+C twice, a tap then Ctrl+C, or taps far apart;
   the box as it was after;
 - and they do amarchy's things from the box: H the board, L the chat again
-  (what you wrote still there, the keys in its box), K J the home's Projects and Agents, /
+  (what you wrote still there, the keys in its box), K J the home's Projects and Agents tabs, /
   the keys (H / L and J / K in them, O the preview), M the menu; Ctrl+Alt held down
   across them, L into a chat and H back out of it (the box it lands in steps
   aside too).
@@ -716,7 +716,10 @@ def amarchy_codes():
 
 
 def run(where, name, b, desktop, kb):
-    if not check(where, until(b, "typeof app !== 'undefined' && app.view && document.querySelector('.tcard .today-go')", 20000), "the app, its board with the demo chats"):
+    # (The home opens on Agents, none here: the demo chats are on its Projects tab.)
+    until(b, "typeof app !== 'undefined' && app.view && !!document.querySelector('.board-switch .control')", 20000)
+    b.js("boardTab('projects'); true")
+    if not check(where, until(b, "board.tab === 'projects' && !!document.querySelector('.today-home-projects .tcard .today-go')", 20000), "the app, its board with the demo chats (its Projects tab)"):
         return
     size = b.js("`${innerWidth}×${innerHeight}, ${matchMedia('(hover: hover) and (pointer: fine)').matches ? 'a mouse' : 'no mouse'}`")
     check(where, b.js("app.desk") is True, f"the wide layout ({size})")
@@ -835,9 +838,14 @@ def run(where, name, b, desktop, kb):
     check(where, until(b, f"{box}.value === 'half!' && !{box}.readOnly", 2000), f"typed: it goes in ({value()!r})")
     check(where, desktop.im_has_a_box() != "", "and the input method on it again")
     kb.press("KeyK")
-    check(where, until(b, "!openId() && boardPartOf() === 'projects'", 4000), "Ctrl+Alt+K from the chat: the board, the keys in Projects")
+    check(where, until(b, "!openId() && board.tab === 'projects' && !!document.querySelector('.today-home-projects') && !document.querySelector('.today-home-agents')", 4000),
+          "Ctrl+Alt+K from the chat: the board, its Projects tab")
     kb.press("KeyJ")
-    check(where, until(b, "!openId() && !!document.querySelector('.today-home-agents')", 4000), "Ctrl+Alt+J: Agents (none here: the keys stay on the board)")
+    check(where, until(b, "!openId() && board.tab === 'agents' && !!document.querySelector('.today-home-agents') && !document.querySelector('.today-home-projects')", 4000),
+          "Ctrl+Alt+J: the Agents tab (none here: the keys stay on the board)")
+    kb.press("KeyK")
+    check(where, until(b, "!openId() && board.tab === 'projects' && !!document.querySelector('.today-home-projects .tcard .today-go')", 4000),
+          "Ctrl+Alt+K again: the Projects tab, its chats")
 
     # Held down across them: L into the chat lit (the keys in its box: it steps aside too), H back out.
     b.js(f"boardSelectId({json.dumps(ID)}); true")

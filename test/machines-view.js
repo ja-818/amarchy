@@ -4,7 +4,8 @@
 // a fake claude that speaks the chat engine's protocol), paired with
 // `amarchy machines add`, and Chromium on alpha's app (the local key).
 //
-//   - the board: beta's chats beside alpha's, each card with its machine;
+//   - the board's Projects tab: beta's chats beside alpha's, each card with
+//     its machine;
 //   - beta's chat opened from alpha: its stream through alpha
 //     (/api/m/beta/…), a message sent there, its terminal's WebSocket;
 //   - Settings → Machines: each one and how it stands;
@@ -13,7 +14,7 @@
 //     so in place of the box; beta back: as it was;
 //   - alpha's board and beta's, each drawn by its own server (the web app
 //     on one, the desktop app on the other): the same cards in the same
-//     order, an agent on each.
+//     order on each tab, an agent on each (on Agents), the chats on Projects.
 //
 // Phone and wide, with screenshots.
 //
@@ -122,7 +123,7 @@ class Machine {
       XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR || "", DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS || "",
       GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t",
     };
-    for (const repo of name === "alpha" ? ["proj", "site"] : ["proj"]) {
+    for (const repo of name === "alpha" ? ["proj", "site"] : ["proj", "lab"]) {
       const dir = path.join(this.home, "Work", repo);
       fs.mkdirSync(dir, { recursive: true });
       const git = (...a) => execFileSync("git", a, { cwd: dir, env: this.env, stdio: "ignore" });
@@ -170,6 +171,12 @@ const LAYOUTS = {
   wide: { viewport: { width: 1280, height: 800 } },
 };
 
+// The home's tab, Agents or Projects: tapped, and drawn.
+async function tab(p, which) {
+  await p.click(`.board-switch [data-tab="${which}"]`);
+  return until(() => p.evaluate((w) => board.tab === w && !!document.querySelector(`.board-today .today-home-${w}`), which), 5000, 100);
+}
+
 (async () => {
   const { chromium } = loadPlaywright();
   const alpha = new Machine("alpha", await freePort());
@@ -205,6 +212,8 @@ const LAYOUTS = {
       await p.goto(`${alpha.url}/local?key=${alpha.key}`);
       const has = (sel) => p.evaluate((sel) => !!document.querySelector(sel), sel);
       const card = (id) => `.tcard[data-id="${id}"]`;
+      await until(() => has(".board-switch .control"), 15000);
+      check(where, !!(await tab(p, "projects")), "the home's Projects tab: the project's chats");
       const seen = await until(() => has(card("beta:proj-one")), 15000);
       check(where, !!seen, "beta's chat is on alpha's board, keyed beta:proj-one");
       check(where, await has(card("proj-mine")), "alpha's own beside it, keyed as before");
@@ -322,16 +331,18 @@ const LAYOUTS = {
 
     // Every machine's board in the same order, whichever machine draws it (the
     // web app on one, the desktop app on the other): an agent on each, which
-    // its own machine's list puts first.
-    alpha.amarchy("new", "proj", "zed");
-    beta.amarchy("new", "proj", "abe");
+    // its own machine's list puts first, on the Agents tab; the chats on
+    // Projects. (Each agent in a folder of its own, site and lab: one in
+    // proj's would have every chat of proj as its mission, under it.)
+    alpha.amarchy("new", "site", "zed");
+    beta.amarchy("new", "lab", "abe");
     const both = await until(async () => {
       const [a, b] = [await alpha.state(), await beta.state()];
       const up = (v, id, m) => v.sessions.some((s) => s.id === id && (s.machine || v.machine) === m && !s.setup);
-      return up(a, "proj-zed", "alpha") && up(a, "proj-abe", "beta") && up(b, "proj-zed", "alpha") && up(b, "proj-abe", "beta");
+      return up(a, "site-zed", "alpha") && up(a, "lab-abe", "beta") && up(b, "site-zed", "alpha") && up(b, "lab-abe", "beta");
     }, 40000);
-    alpha.amarchy("agents", "proj-zed", "--name", "Zed");
-    beta.amarchy("agents", "proj-abe", "--name", "Abe");
+    alpha.amarchy("agents", "site-zed", "--name", "Zed");
+    beta.amarchy("agents", "lab-abe", "--name", "Abe");
     check("order", !!both, "an agent on each machine, on both boards");
     for (const layout of Object.keys(LAYOUTS)) {
       if (ONLY && ONLY !== layout) continue;
@@ -341,14 +352,22 @@ const LAYOUTS = {
         const p = await ctx.newPage();
         await p.addInitScript(() => { try { localStorage.setItem("amarchy-push", "no"); localStorage.setItem("tour", "done"); } catch (e) { /* none */ } });
         await p.goto(`${m.url}/local?key=${m.key}`);
-        await until(() => p.evaluate(() => document.querySelectorAll(".tcard[data-id]").length >= 5 && [...document.querySelectorAll(".tcard[data-id]")].some((c) => /Zed/.test(c.innerText))
-          && [...document.querySelectorAll(".tcard[data-id]")].some((c) => /Abe/.test(c.innerText))), 20000);
-        orders[m.name] = await p.evaluate((me) => [...document.querySelectorAll(".tcard[data-id]")].map((c) => (c.dataset.id.includes(":") ? c.dataset.id : `${me}:${c.dataset.id}`)), m.name);
+        const ids = (me) => p.evaluate((me) => [...document.querySelectorAll(".board-today .home .tcard[data-id]")].map((c) => (c.dataset.id.includes(":") ? c.dataset.id : `${me}:${c.dataset.id}`)), m.name);
+        // Agents (the tab it opens on): Zed and Abe.
+        await until(() => p.evaluate(() => board.tab === "agents" && [...document.querySelectorAll(".today-home-agents .tcard[data-id]")].some((c) => /Zed/.test(c.innerText))
+          && [...document.querySelectorAll(".today-home-agents .tcard[data-id]")].some((c) => /Abe/.test(c.innerText))), 20000);
+        const agents = await ids(m.name);
+        await p.screenshot({ path: path.join(SHOTS, `${layout}-order-${m.name}-agents.png`) });
+        // Projects: the chats.
+        await tab(p, "projects");
+        await until(() => p.evaluate(() => document.querySelectorAll(".today-home-projects .tcard[data-id]").length >= 3), 20000);
+        orders[m.name] = { agents, projects: await ids(m.name) };
         await p.screenshot({ path: path.join(SHOTS, `${layout}-order-${m.name}.png`) });
         await ctx.close();
       }
-      check(layout, orders.alpha.length >= 5 && JSON.stringify(orders.alpha) === JSON.stringify(orders.beta),
-            `alpha's board and beta's: the same cards in the same order (${orders.alpha.join(", ")} | ${orders.beta.join(", ")})`);
+      const all = (o) => [...o.agents, "|", ...o.projects].join(", ");
+      check(layout, orders.alpha.agents.length >= 2 && orders.alpha.projects.length >= 3 && JSON.stringify(orders.alpha) === JSON.stringify(orders.beta),
+            `alpha's board and beta's: the same cards in the same order, on Agents and on Projects (${all(orders.alpha)} || ${all(orders.beta)})`);
     }
   } catch (e) {
     console.error(e);

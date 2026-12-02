@@ -2,11 +2,11 @@
 // and on a computer alike. On the board, each is a conversation's row: its
 // picture, its name over its last message (typing… while it works, what it
 // asks you when it does), when it wrote, and how many of its messages you
-// haven't read, a round count; in the home's Agents whatever it does:
-// asking you, its row has the answers; one read, with nothing for you, just
-// its face in a row at the end. Its chat: its messages in bubbles on the left, yours on the
-// right, each with its time (yours with ticks), the day between them, its
-// steps one quiet line, a tap away, never open by themselves; what a script
+// haven't read, a round count; on the home's Agents tab (the one it opens
+// on) whatever it does: asking you, its row has the answers; one read, with
+// nothing for you, just its face in a row at the end. Its chat: its messages
+// in bubbles on the left, yours on the right, each with its time (yours with
+// ticks), the day between them, its steps one quiet line, a tap away, never open by themselves; what a script
 // or another chat sent, a quiet line in the middle; three dots while it
 // types, and typing… under its name on the bar. A working chat (not an agent)
 // stays as it was: no bubbles. With screenshots.
@@ -76,7 +76,7 @@ async function run(browser, port, layout) {
   await ready(p);
   await until(p, () => !!document.querySelector(".board-today .tcard[data-id=scout-scout]"));
 
-  // The board: each one a conversation's row, on top.
+  // The board, on its Agents tab: each one a conversation's row, on top.
   const rows = await p.evaluate(() => [...document.querySelectorAll(".board-today .tcard.k-assistant")].map((c) => ({
     id: c.dataset.id, two: !!c.querySelector(".tcard-head.two"), avatar: Math.round((c.querySelector(".tcard-head .avatar") || { getBoundingClientRect: () => ({ width: 0 }) }).getBoundingClientRect().width),
     name: (c.querySelector(".tcard-title") || {}).innerText || "", sub: (c.querySelector(".tcard-sub") || {}).innerText || "",
@@ -84,7 +84,8 @@ async function run(browser, port, layout) {
     count: (c.querySelector(".ui-unread") || {}).innerText || "", complete: [...c.querySelectorAll(".tbtn")].some((b) => /Complete|Seen/.test(b.innerText)),
     pill: !!c.querySelector(".tpill") })));
   const scout = rows.find((r) => r.id === "scout-scout") || {}, jaken = rows.find((r) => r.id === "me-jaken") || {};
-  check(where, rows.map((r) => r.id).join() === "me-jaken,scout-scout", `your assistant and your agents with something for you, in Agents, in order (${rows.map((r) => r.id).join()})`);
+  check(where, rows.map((r) => r.id).join() === "me-jaken,scout-scout" && await p.evaluate(() => board.tab === "agents" && !!document.querySelector(".board-today .today-home-agents") && !document.querySelector(".board-today .today-home-projects")),
+    `your assistant and your agents with something for you, on the Agents tab, in order (${rows.map((r) => r.id).join()})`);
   check(where, scout.two && scout.avatar >= 40 && scout.name === "Scout", `a row: its picture, big, and its name (${JSON.stringify(scout)})`);
   check(where, /Two posts worth a reply/.test(scout.sub), "its last message under its name");
   check(where, scout.count === "3" && scout.lit && /\d/.test(scout.time), `how many you haven't read, its time lit (${scout.count}, ${scout.time})`);

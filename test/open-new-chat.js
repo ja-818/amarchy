@@ -1,9 +1,10 @@
 // What the app opens on, in a browser. Checked: on a phone's home-screen
 // app, back after AWAY in the background, the list and its new chat rather
 // than the chat you left; back sooner, the same chat; a notification tapped
-// on the way back, its chat. On a computer, launched: Today, not the last
-// chat; New chat: "What do you want to do?", and Esc back to the chat you
-// were in; reloaded: the chat it was on; a link to a chat: that chat. With
+// on the way back, its chat. Launched, on both: the home, on Projects the
+// first time (no agent here yet: your chats); on a computer not the last chat.
+// New chat: "What do you want to do?", and Esc back to the chat you were in;
+// reloaded: the chat it was on; a link to a chat: that chat. With
 // screenshots.
 //
 //   node test/open-new-chat.js          both layouts
@@ -163,7 +164,10 @@ async function phone(browser, port) {
   const p = await page(browser, "phone", port, true);
   await p.goto("/");
   await ready(p);
-  check(where, await until(p, () => !app.session && !!document.querySelector(".home-view .tasks-board .home")), "launched: the board");
+  check(where, await until(p, () => !app.session && !!document.querySelector(".home-view .tasks-board .home .today-home-projects") && board.tab === "projects"),
+    "launched: the board, on Projects (no agent yet: your chats)");
+  await p.click('.board-switch [data-tab="projects"]');
+  check(where, await until(p, () => ["proj-a", "proj-b"].every((id) => !!document.querySelector(`.today-home-projects .tcard[data-id="${id}"]`))), "Projects: the chats");
 
   await p.evaluate(() => go("#/s/proj-a"));
   check(where, await until(p, () => app.session && app.session.id === "proj-a"), "a chat opened");
@@ -195,10 +199,12 @@ async function wide(browser, port) {
   await p.addInitScript(() => { if (!sessionStorage.getItem("seeded")) { localStorage.setItem("desk-last", "proj-b"); sessionStorage.setItem("seeded", "1"); } });
   await p.goto("/");
   await ready(p);
-  check(where, await until(p, () => !desk.current && !!document.querySelector(".tasks-board .board-today .tcard")
-                                   && getComputedStyle(document.querySelector(".stage")).display === "none"), "launched: the board, not the last chat");
+  check(where, await until(p, () => !desk.current && !!document.querySelector(".tasks-board .board-today .today-home-projects") && board.tab === "projects"
+                                   && getComputedStyle(document.querySelector(".stage")).display === "none"), "launched: the board, on Projects (no agent yet), not the last chat");
   await sleep(300);
   await p.screenshot({ path: path.join(SHOTS, "wide-launched.png") });
+  await p.click('.board-switch [data-tab="projects"]');
+  check(where, await until(p, () => ["proj-a", "proj-b"].every((id) => !!document.querySelector(`.today-home-projects .tcard[data-id="${id}"]`))), "Projects: the chats");
   await p.evaluate(() => document.querySelector(".board-new-btn").click());
   check(where, await until(p, () => board.composing && !!document.querySelector(".board-new:not([hidden]) .start-chat.wide")), "New chat: What do you want to do?");
   await sleep(300);

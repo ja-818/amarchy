@@ -9,9 +9,10 @@
 //   Esc: Claude at work, a stop (from the box, a message, nowhere in it; on
 //   its question too, a no); Claude done, nothing at all (not back, not out
 //   of the box). Ctrl+Alt+← (H) back to the board, → (L) into the chat again,
-//   ↑ ↓ (J K) the keys to the home's Agents and Projects (Tab too, on the
-//   board), M the menu (a chat by its name as you type), T its terminal and
-//   back, / the keys. Plain letters on the board do nothing but move.
+//   ↑ ↓ (J K) the home's Agents and Projects tabs, the keys on its first card
+//   (Tab too, on the board: the other tab), M the menu (a chat by its name as
+//   you type), T its terminal and back, / the keys. Plain letters on the
+//   board do nothing but move.
 //
 // Three layouts: the phone's (touch), the phone layout on a computer (a
 // narrow window), and the wide one. With screenshots.
@@ -39,7 +40,7 @@ const LAYOUTS = {
   wide: { viewport: { width: 1280, height: 800 } },
 };
 
-// Two chats of a project (the home's Projects), and your assistant (its Agents).
+// Two chats of a project (the home's Projects tab), and your assistant (its Agents tab).
 const ID = "proj-keys", TWO = "proj-other";
 const CHATS = [
   { id: ID, repo: "proj", name: "keys", task: "Fix: the login loop", status: "idle", engine: "chat", path: "/tmp/k", today: T({ goal: "Fix the login loop" }) },
@@ -141,6 +142,11 @@ async function run(browser, layout, port) {
   const shot = (name) => p.screenshot({ path: path.join(SHOTS, `${layout}-${name}.png`) });
   const desk = await p.evaluate(() => app.desk);
   check(as, desk === (layout === "wide"), `the ${layout === "wide" ? "wide" : "phone"} layout`);
+  // The home opens on Agents (Jaken); the project's chats on Projects, a tap away.
+  check(as, await p.evaluate(() => board.tab === "agents" && !!document.querySelector('.today-home-agents .tcard[data-id="me-jaken"]') && !document.querySelector(".today-home-projects")),
+        "the home opens on Agents: Jaken, no project's chats");
+  await p.click('.board-switch [data-tab="projects"]');
+  check(as, await until(p, (id) => board.tab === "projects" && !!document.querySelector(`.today-home-projects .tcard[data-id="${id}"] .today-go`), ID), "Projects: the project's chats");
 
   // Opened with a click: the box (a phone's tap: nothing, its keyboard stays down).
   await openBy(p, "click");
@@ -241,19 +247,20 @@ async function run(browser, layout, port) {
   check(as, k.where === "box" && k.value === "half a thought", `the keys in its box, what you wrote still there (${JSON.stringify(k)})`);
   await p.evaluate(() => { const c = __chat(); c.input.value = ""; c.typed(); });
 
-  // Ctrl+Alt+↓ / ↑: the home's Projects / Agents, the keys on its first card (from a chat: the home first). Not chat to chat.
+  // Ctrl+Alt+↓ / ↑: the home's Projects / Agents tab, the keys on its first card (from a chat: the home first). Not chat to chat.
   const partNow = () => p.evaluate(() => (!(app.desk ? desk.current : app.session) ? boardPartOf() || "none" : "chat"));
   const keysIn = (part) => until(p, (part) => !(app.desk ? desk.current : app.session) && boardPartOf() === part
-    && !!document.activeElement.closest(`.today-home-${part}`), part);
+    && (document.querySelector(".board-switch .control.on") || {}).dataset.tab === part && !!document.activeElement.closest(`.today-home-${part}`), part);
   await p.keyboard.press("Control+Alt+ArrowDown");
-  check(as, await keysIn("projects"), `Ctrl+Alt+↓ from a chat: the home, the keys in Projects (${await partNow()})`);
+  check(as, await keysIn("projects"), `Ctrl+Alt+↓ from a chat: the home, its Projects tab, the keys there (${await partNow()})`);
   await p.keyboard.press("Control+Alt+ArrowDown");
   await sleep(200);
-  check(as, (await partNow()) === "projects", "again: Projects still (the last part)");
+  check(as, (await partNow()) === "projects", "again: Projects still (the last tab)");
   await p.keyboard.press("Control+Alt+ArrowUp");
-  check(as, await keysIn("agents"), `Ctrl+Alt+↑: Agents, on Jaken (${await partNow()})`);
+  check(as, await keysIn("agents"), `Ctrl+Alt+↑: the Agents tab, on Jaken (${await partNow()})`);
+  check(as, await p.evaluate(() => document.activeElement.closest('.tcard[data-id="me-jaken"]') && !document.querySelector(".today-home-projects")), "Jaken's card, Projects not drawn");
 
-  // J and K, as the parts sit: K Projects, J Agents; Tab, the other one; L into the chat lit, H back; from the box, typing.
+  // J and K, as the tabs sit: K Projects, J Agents; Tab, the other one; L into the chat lit, H back; from the box, typing.
   await p.keyboard.press("Control+Alt+KeyK");
   check(as, await keysIn("projects"), "Ctrl+Alt+K: Projects");
   await p.keyboard.press("Control+Alt+KeyJ");
@@ -262,6 +269,8 @@ async function run(browser, layout, port) {
   check(as, await keysIn("projects"), `Tab on the board: Projects (${await partNow()})`);
   await p.keyboard.press("Tab");
   check(as, await keysIn("agents"), `Tab again: Agents (${await partNow()})`);
+  await p.keyboard.press("Tab");
+  await keysIn("projects");
   await p.evaluate((id) => boardFocus(document.querySelector(`.tcard[data-id="${id}"] > .today-go`)), ID);      // (the keys on its card, as j / k put them)
   await p.keyboard.press("Control+Alt+KeyL");
   check(as, await opened(p, ID), "Ctrl+Alt+L: into the chat lit");

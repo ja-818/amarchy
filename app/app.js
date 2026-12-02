@@ -944,12 +944,22 @@ function openList() {
   });
 }
 
+// The open chat's bar drawn again (an agent's Board and its count, what
+// you just did on its cards: today.js todayRedraw), once your finger's off it.
+function chatHeadRedraw() {
+  if (app.desk) { if (typeof desk !== "undefined" && desk.current) uiWhenStill("desk-head", deskHead); }
+  else if (app.session) uiWhenStill(`head-${app.session.id}`, () => { if (app.session) app.session.renderHeader(); });
+}
+
 // The list changed: the board (tasks.js), on a computer under its chat (desk.js).
 function refresh() {
   uiPreviewSettle();     // a preview started from here answers, or stopped (ui.js)
   if (app.desk) { deskList(); boardRefresh(); }
   else if (!app.session) renderHome();
-  else uiWhenStill(`head-${app.session.id}`, () => { if (app.session) app.session.renderHeader(); });      // its preview, as the list has it
+  else {
+    uiWhenStill(`head-${app.session.id}`, () => { if (app.session) app.session.renderHeader(); });      // its preview, as the list has it
+    if (typeof boardPanesDraw === "function") boardPanesDraw();      // an agent's board, Chat | Board (boards.js)
+  }
   // Its machine went off, or came back (machines): its chat says so, and
   // what waited for it there (sent now, or still waiting).
   const open = (app.session && app.session.chat) || (app.desk && typeof desk !== "undefined" && desk.chat);
@@ -1199,6 +1209,10 @@ class SessionView {
     this.mode = "chat";
     this.build();
     this.open();
+    // Back from its whole board, opened from its Chat | Board: its board again.
+    const back = typeof boardsUI !== "undefined" ? boardsUI.fromBoard : null;
+    if (typeof boardsUI !== "undefined") boardsUI.fromBoard = null;
+    if (back === id) this.setMode("board");
     this.seen = setInterval(() => this.markSeen(), 10000);
     this.markSeen();
   }
@@ -1251,6 +1265,17 @@ class SessionView {
   // What restyleTerminals() wears the look again on.
   get pane() { return this._terminal || null; }
 
+  // An agent's boards, Chat | Board (boards.js BoardPane): made the first time it shows.
+  get board() {
+    if (!this._board) {
+      this._board = new BoardPane();
+      this._board.el.classList.add("phone-board");
+      this._board.el.hidden = true;
+      this.el.append(this._board.el);
+    }
+    return this._board;
+  }
+
   open() {
     this.chat.open();
     // On a computer, the keys in its box (or its card), to write; on a
@@ -1262,6 +1287,7 @@ class SessionView {
     this.chat.close();
     this.closed = true;
     if (this._terminal) this._terminal.close();
+    if (this._board) { this._board.close(); boardPanes.delete(this._board); }
     clearInterval(this.seen);
   }
 
@@ -1270,6 +1296,7 @@ class SessionView {
     this.chat.reopen();
     this.closed = false;
     if (this.mode === "terminal") this.terminal.open(this.id);
+    if (this.mode === "board") this.board.open(this.id);
     this.seen = setInterval(() => this.markSeen(), 10000);
     this.markSeen();
   }
@@ -1279,7 +1306,7 @@ class SessionView {
   }
 
   // Over the chat: its head (ui.js uiChatHead), as a computer's. Back: from a
-  // terminal to the chat, from the chat to the board.
+  // terminal or an agent's board to the chat, from the chat to the board.
   renderHeader() {
     // Its previews as the list has them: one started from its button says so
     // ahead of the server (ui.js uiPreviewStart), and of the chat's own word.
@@ -1287,21 +1314,30 @@ class SessionView {
     const r = { ...(this.row || { id: this.id, repo: "", task: "…" }), ...(listed ? { previews: listed.previews } : {}) };
     if (this.row) this.chat.setPlaceholder(composerPlaceholder(r));
     uiSwap(this.titleEl, uiChatHead(r, {
-      back: () => { if (this.mode === "terminal") this.setMode("chat"); else go("#/"); },
+      back: () => { if (this.mode !== "chat") this.setMode("chat"); else go("#/"); },
       rename: () => { if (this.row) renameSheet(this.row); },
       complete: this.row ? () => todayComplete(this.row) : null,
-      more: () => this.menu() }));
+      more: () => this.menu(),
+      // An agent's board over its chat, Chat | Board as Chat | Terminal; again, the chat.
+      board: { on: this.mode === "board", toggle: () => this.setMode(this.mode === "board" ? "chat" : "board") } }));
   }
 
-  // The conversation, or the session's terminals (the project's, or Claude's
-  // classic one: terminal.js, its keys under it).
+  // The conversation, the session's terminals (the project's, or Claude's
+  // classic one: terminal.js, its keys under it), or an agent's boards
+  // (boards.js BoardPane: every card of yours on them, their buttons).
   setMode(mode, which) {
+    const was = this.mode;
+    if (mode === "board" && !(isAgent(rowOf(this.id) || this.row) && boardsOf(rowOf(this.id) || this.row).length)) mode = "chat";
     this.mode = mode;
     this.el.classList.toggle("terminal", mode === "terminal");
+    this.el.classList.toggle("boarding", mode === "board");
     const term = mode === "terminal";
     if (!term && this._terminal) this._terminal.close();
-    this.chat.el.hidden = term;
+    this.chat.el.hidden = mode !== "chat";
     if (this._terminal) this._terminal.el.hidden = !term;
+    if (mode === "board") { this.board.el.hidden = false; this.board.open(this.id); }
+    else if (this._board) { this._board.el.hidden = true; this._board.close(); }
+    if (was !== mode) { uiWhole(); this.renderHeader(); }
     if (term) {
       const t = this.terminal;
       t.el.hidden = false;

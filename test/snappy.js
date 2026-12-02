@@ -6,7 +6,8 @@
 //     the conversation's own takes its place; refused, its words are back
 //   a card answered (a permission): off the dock at once; refused, back
 //   a priority: on its card at once
-//   the home, a board in its place, the home: its cards as they were, not drawn again
+//   the home's Agents tab, a board in its place, the home: its cards as they were, not drawn again
+//   a tab tapped: drawn at once, before anything comes from the server
 //   a finger down on a card: its chat's stream asked for before the tap ends
 //   a chat opened again: its conversation drawn at once, as it was left
 //   a new chat: the box empties, its card ("Starting…") at once; refused, back
@@ -401,6 +402,14 @@ async function onTheBoard(p, where) {
   p.held.priority = {};
   await p.evaluate(() => { ahead.clear(); app.view.sessions.forEach((s) => { s.priority = "normal"; }); todayRedraw(); });
 
+  // The Agents tab, tapped: drawn at once (all it shows the page has).
+  const tapped = await p.evaluate(async () => {
+    const t = performance.now();
+    document.querySelector('.board-switch [data-tab="agents"]').click();
+    const drawn = !!document.querySelector('.board-today .today-home-agents .ui-group[data-group="me-jaken"]') && !document.querySelector(".board-today .today-home-projects");
+    return { drawn, took: performance.now() - t, on: (document.querySelector(".board-switch .control.on") || {}).dataset.tab };
+  });
+  check(where, tapped.drawn && tapped.on === "agents" && tapped.took < 100, `the Agents tab, tapped: drawn, lit, in ${Math.round(tapped.took)} ms (${JSON.stringify(tapped)})`);
   // The home (your commitment under your assistant), a board in its place (your commitments), the home again: its cards as they were.
   const was = await p.evaluate(() => { window.__first = document.querySelector(".board-today > .home .tcard");
     return !!window.__first && /Send the invoice/.test((document.querySelector('.today-home-agents .ui-group[data-group="me-jaken"]') || {}).innerText || ""); });
@@ -456,6 +465,9 @@ async function run(browser, layout, port) {
   const p = await page(browser, layout, port);
   await p.goto("/");
   check(layout, await ready(p), `the board is up${p.errors.length ? ` (${p.errors.join(" | ")})` : ""}`);
+  // (The project's chats: on the Projects tab.)
+  await p.click('.board-switch [data-tab="projects"]');
+  check(layout, await until(p, () => !!document.querySelector('.board-today .today-home-projects .tcard[data-id="proj-talk"] .today-go')), "the Projects tab: the project's chats");
   await sentFromBoard(p, layout);
   await answeredFromBoard(p, layout);
   if (layout === "phone") {     // (a computer's open chat always goes back to the board)

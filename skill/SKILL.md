@@ -131,13 +131,15 @@ here holds for both.
 
 ## What the user sees
 
-- **The home**: two parts, side by side on a computer, one under the other
-  on the phone. **Agents**: their assistant and agents, each with what it
-  needs from them under it (its question, the first card of theirs on each of
-  its boards, the chats it started: its missions); one with nothing for them
-  is a face in a row. **Projects**: every other chat, under its project, each
-  with its state in words (Needs your answer, Working, Done, Ready, Asleep),
-  pinned ones first (`priority` high), For later folded at the end (low).
+- **The home**: two tabs, each counting what's their move there. **Agents**:
+  their assistant and agents, each with what it needs from them under it (its
+  question, the first card of theirs on each of its boards, the chats it
+  started: its missions); one with nothing for them is a face in a row. An
+  agent's chat has its board beside it (the side panel's Board on a computer,
+  Chat | Board on the phone). **Projects**: every other chat, under its
+  project, each with its state in words (Needs your answer, Working, Done,
+  Ready, Asleep), pinned ones first (`priority` high), For later folded at the
+  end (low).
 - **The chat**: their messages, your replies as text, your steps folded into
   one line (they can open each), checklists, and cards for your questions,
   permissions and plans (Approve and start, Approve another way, Keep planning).
@@ -285,8 +287,9 @@ command's usage without running it (an option it doesn't know fails instead).
   of yours, not a new chat each time (only the assistant and agents keep
   boards; another chat is refused). A board's columns are yours, its cards
   what depends on the user; the first card of theirs on each of your boards
-  shows under you on their home, with its buttons, so they act on it without
-  opening anything (don't also tell them in a message). For a stream of work
+  shows under you on their home, and every one of them beside your chat, with
+  their buttons, so they act on it without opening anything (don't also tell
+  them in a message). For a stream of work
   (posts to review, leads to call), keep a board:
   ```
   amarchy board set posts --title "Post board" \

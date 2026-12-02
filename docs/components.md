@@ -1,9 +1,8 @@
 # Components
 
 amarchy is one app on the phone and on a computer: the same home (the board's
-**Agents** beside its **Projects**: side by side where there's room, one under
-the other on a phone), the same cards, words and actions; only the layout adapts
-to the width. Everything is drawn from the components in `app/ui.js`, styled
+**Agents | Projects** tabs), the same cards, words and actions; only the layout
+adapts to the width. Everything is drawn from the components in `app/ui.js`, styled
 by `app/ui.css`. A screen never writes its own markup or CSS for something a
 component draws: it uses the component, or extends it so every screen gets
 the change.
@@ -21,12 +20,13 @@ the change.
 | `uiMergedWords(merged)` | A chat's merge in words: "Merged ✓ 3:42 PM", "Merged ✓ ×3 · Fri 6:05 PM". | a merged chat's pill, its chat's strip |
 | `uiButton(label, act, primary, cls)` | An action on a card or a section (`quiet`: words only; `complete`: Complete mission, its ✓, outlined like the rest). | cards, sections |
 | `uiSection(kind, title, {count, fold, extra}, ...cards)` | A small head with a count and an action at its end, its cards; folded (kept as you left it) or not. Nothing in it: nothing drawn. | the home's Agents and Projects, each project's group, For later, search |
+| `BoardPane` (boards.js) | An agent's boards beside its chat: each board a `uiSection` (its count, Open), every card of yours there (`boardsCard`), your commitments due now for your assistant; `open(id)`, `close()`, drawn again where it changed (`boardPanesDraw`). | the side panel's Board (a computer), Chat \| Board (the phone) |
 | `uiGroup(head, kids, {kind, hue, id})` | One card on top (`head`) and what's its under it (`kids`), indented, a rule of its color (`hue`) down their left joining them (`--group-*`). | an agent's row on the home, with the cards it needs you for and its missions |
 | `uiFaces(cards, {label})` | A row of faces, each a card of its own (`uiCard` kind `face`: its picture over its name, `--avatar-face`, `--face-width`), wrapping where the row runs out. | the home's agents with nothing for you |
 | `uiFolds(...folds)`, `uiFold(title, {open, toggle}, ...kids)` | What's long, folded under heads that each say their point, one box: a tap opens one (`toggle(open)` told; `fold.set(open)` opens or folds it). | A reply's sections |
 | `uiBrief(rows, {lead})` | What something comes to (`lead`), then a few rows, label by label (`{label, value, tone}`): tone `you` lit, `none` quiet. | A reply's Briefing |
 | `uiActions(items)` | What's yours to do, a line each (`{text, due, done}`), marked in the accent. | In a Briefing, an older reply's list of things to do |
-| `uiTabs(items, on, pick, el, label, {scroll})` | One of a few, each with its count (what's your move there). `scroll`: one of many, in a row that scrolls sideways, the one that's on kept in view. | a board's columns on a phone, a new chat's projects |
+| `uiTabs(items, on, pick, el, label, {scroll})` | One of a few, each with its count (what's your move there). `scroll`: one of many, in a row that scrolls sideways, the one that's on kept in view. | the board's Agents \| Projects, a board's columns on a phone, a new chat's projects |
 | `uiFilter({label, count, on, title, act})` | Shows only some of what's there, on or off, its count in a badge; with nothing to show it can't be turned on. | Needs you |
 | `uiSearch({placeholder, label, key, cls, input})` | The search box, the key that gets to it on a computer. | the board's search |
 | `uiComposer({field, before, after, top, cls})`, `uiComposerButton(kind, label, content, act, extra)` | The box you write in and send from, as a messaging app's: the field (a textarea with its own keys) between the buttons before it (+) and after it (the mic, Send), and over them what goes with it (`top`: the pictures and files). Its buttons are round, a finger's size (`kind`: `attach`, `mic`, `send`, `stop`). | a chat's box (chat.js), a terminal's message line (terminal.js) |
@@ -111,7 +111,6 @@ A theme can set any of them in its `vars`, and every screen changes at once:
 | `--xpost-bg`, `--xpost-text`, `--xpost-muted`, `--xpost-border`, `--xpost-link`, `--xpost-fill`, `--xpost-over`, `--xpost-radius`, `--xpost-font` | A post for X (the xpost block): X's own look, not the theme's (its dark one; a light theme gets X's light one): its ground, text, grey, lines, blue, what's behind a picture while it comes, what goes past 280, its corners and its font |
 | `--control-h`, `--control-h-small` | One height for every control: a card's buttons, tabs, the search, tools, New chat, the buttons over a chat and in its side panel, the composer's menus (44px on a touch screen); words-only links in a section's head |
 | `--page-width`, `--page-pad` | One column for every page: the board's bar and cards, an open chat's head, what was said and the box you type in, centered and lined up (`--chat-column` follows it) |
-| `--home-page-width`, `--home-agents-width`, `--home-gap` | The home: as wide as Agents beside Projects take (1320px), how wide Agents is beside Projects (420px), the gap between them; under 1040px wide, one under the other |
 
 ## Keeping the phone and the computer together
 

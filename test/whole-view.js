@@ -3,8 +3,8 @@
 // only what changed into buffers it takes turns with; in the desktop app's
 // see-through window on Omarchy with no GPU, back from a chat, one of them
 // kept the chat's head under the board's bar, and the two took turns on
-// screen. So there, after a chat opens or closes, the other tab, a board, a
-// sheet or a toast, its whole window changes for a few frames (a veil of
+// screen. So there, after a chat opens or closes, the home's other tab
+// (Agents | Projects), a board, a sheet or a toast, its whole window changes for a few frames (a veil of
 // black at 1 or 2 of 255: a color, which WebKit counts as drawn, where an
 // opacity isn't), then it's gone. You can't see it: a screenshot mid-veil is
 // the one after it. In a browser or the phones (no amarchyDesktop.omarchy)
@@ -57,13 +57,20 @@ async function run(browser, port, layout, desktop) {
   await p.addInitScript(WATCH);
   await p.goto("/");
   await ready(p);
-  await until(p, () => !!document.querySelector(".board-today .tcard[data-id='proj-fresh']"));
+  check(where, await until(p, () => board.tab === "agents" && !!document.querySelector(".board-today .today-home-agents .ui-group")), "the home, on Agents");
   await sleep(600);
   await settle(p);
   const at = async () => (await veils(p)).length;
 
-  // A chat opened, then back to the board.
+  // The other tab: Projects, its chats.
   let n = await at();
+  await p.click('.board-switch [data-tab="projects"]');
+  check(where, await until(p, () => board.tab === "projects" && !!document.querySelector(".board-today .tcard[data-id='proj-fresh']")), "Projects: its chats");
+  await settle(p);
+  const tab = (await veils(p)).slice(n);
+
+  // A chat opened, then back to the board.
+  n = await at();
   await p.evaluate(() => boardOpen("proj-fresh"));
   await until(p, () => !!(app.desk ? desk.current : app.session));
   await settle(p);
@@ -92,7 +99,7 @@ async function run(browser, port, layout, desktop) {
   n = await at();
   await p.evaluate(() => boardsOpen("commitments"));
   await settle(p);
-  const tab = (await veils(p)).slice(n);
+  const opens = (await veils(p)).slice(n);
   await p.evaluate(() => boardsClose());
   await settle(p);
   n = await at();
@@ -109,9 +116,10 @@ async function run(browser, port, layout, desktop) {
     const ok = (vs) => vs.length >= 1 && vs.every((v) => v.ms !== null && v.ms < 2000 && v.colors.length === 2);
     check(where, ok(opened), `a chat opened: its window drawn whole a few frames, then the veil's gone (${JSON.stringify(opened)})`);
     check(where, ok(back), `back to the board: drawn whole again (${JSON.stringify(back)})`);
-    check(where, ok(tab), `the other tab: drawn whole (${JSON.stringify(tab)})`);
+    check(where, ok(tab), `the other tab (Projects): drawn whole (${JSON.stringify(tab)})`);
+    check(where, ok(opens), `a board in the home's place: drawn whole (${JSON.stringify(opens)})`);
     check(where, sheets.length >= 2 && ok(sheets), `a sheet, come and gone: drawn whole each time (${sheets.length})`);
-    const colors = new Set([...opened, ...back, ...tab, ...sheets].flatMap((v) => v.colors));
+    const colors = new Set([...tab, ...opened, ...back, ...opens, ...sheets].flatMap((v) => v.colors));
     check(where, [...colors].every((c) => /^rgba\(0, 0, 0, 0\.00[48]\)$/.test(c)),
           `its colors: black at 1 and 2 of 255, a color each frame (${[...colors].join(", ")})`);
     // Not to be seen: the screen mid-veil is the screen after it.

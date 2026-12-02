@@ -557,12 +557,12 @@ async function copyText(text) {
 }
 
 // ---- the layout: a chat opened from the board, and beside it the side
-// panel: its Terminal, Changes and Details
+// panel: its Terminal, Changes and Details; an agent's, its Board
 
 const MIN_CHAT = 440;       // the chat no narrower than this beside the side panel
 const SIDE_MIN = 340;       // the side panel's narrowest
 const SIDE_START = 560;     // and its width until you drag its edge
-const SIDE_TABS = [["term", "Terminal", "Ctrl+Alt+T"], ["changes", "Changes", ""], ["details", "Details", ""]];
+const SIDE_TABS = [["board", "Board", ""], ["term", "Terminal", "Ctrl+Alt+T"], ["changes", "Changes", ""], ["details", "Details", ""]];
 
 // Whether the terminals show (Settings → Show terminals, the host's, on
 // unless it says off). Off, they're under the session's menu (Advanced), and
@@ -573,15 +573,32 @@ function showTerminals() {
 
 // The side panel's tab open now, or null: the one you left open (or closed),
 // else the terminal if terminals show (as the terminal beside Claude was).
+// An agent's chat with a board has its own: its Board, open by itself,
+// unless you closed the panel or picked another tab on an agent's chat
+// (desk.agentSide); on any other chat there's no Board.
 function sideTab() {
-  const t = desk.sideTab === null ? (showTerminals() ? "term" : "none") : desk.sideTab;
-  if (t === "none" || (t === "term" && !showTerminals())) return null;
+  const agent = deskHasBoard();
+  const t = agent ? desk.agentSide || "board" : desk.sideTab === null ? (showTerminals() ? "term" : "none") : desk.sideTab;
+  if (t === "none" || (t === "term" && !showTerminals()) || (t === "board" && !agent)) return null;
   return SIDE_TABS.some(([k]) => k === t) ? t : null;
+}
+
+// Whether the chat open is an agent with a board (its side panel's Board).
+function deskHasBoard() {
+  const s = desk.current ? row(desk.current) : null;
+  return !!s && isAgent(s) && boardsOf(s).length > 0;
+}
+
+// The tabs the side panel has for the chat open.
+function sideTabs() {
+  return SIDE_TABS.filter(([k]) => (k !== "term" || showTerminals()) && (k !== "board" || deskHasBoard()));
 }
 
 function deskStart() {
   document.body.classList.add("desk");
   desk.sideTab = store.get("desk-side") || null;
+  desk.agentSide = store.get("desk-side-agent") || null;     // an agent's chat's: its Board unless you said otherwise
+  desk.boardPane = new BoardPane();
   desk.sideWidth = parseInt(store.get("desk-side-width"), 10) || SIDE_START;
   if (desk.sideTab === null || desk.sideTab === "term") preloadXterm();
   desk.terminal = makeTerminal();
@@ -766,10 +783,12 @@ function deskHead() {
   // The chat's head (ui.js), as the phone's; its side panel's tabs in ⋯.
   uiSwap(desk.head, uiChatHead(s, {
     backTitle: "Back to the board (Ctrl+Alt+←)", back: () => boardBack(), rename: () => renameSession(),
-    complete: () => closeCurrent(), more: () => sessionMenu(row(desk.current) || s) }));
+    complete: () => closeCurrent(), more: () => sessionMenu(row(desk.current) || s),
+    // An agent's board, in the side panel beside it: Board shows it, again hides it.
+    board: deskHasBoard() ? { on: sideTab() === "board", toggle: () => sideToggle("board") } : null }));
 }
 
-const SIDE_ICONS = { term: "run", changes: "diff", details: "info" };
+const SIDE_ICONS = { board: "board", term: "run", changes: "diff", details: "info" };
 
 // The desk's own icons, drawn as the chat's are (chat.js's icon()).
 const DESK_ICONS = {
@@ -786,8 +805,9 @@ function deskIcon(name, cls) {
                            `stroke-linecap="round" stroke-linejoin="round">${DESK_ICONS[name]}</svg>` });
 }
 
-// ---- the side panel: the session's Terminal, Changes and Details, a tab
-// at a time, as wide as you drag its edge (or the whole width)
+// ---- the side panel: the session's Terminal, Changes and Details (an
+// agent's: its Board first), a tab at a time, as wide as you drag its edge
+// (or the whole width)
 
 function buildSide() {
   const side = {};
@@ -844,10 +864,15 @@ function sideToggle(tab, keep) {
   const next = tab && (tab !== now || keep) ? tab : null;
   if (now === "term" && next !== "term") releaseClassic();      // Claude's classic terminal: back to the chat
   if (next === "term" && !showTerminals()) desk.revealed = true;
-  desk.sideTab = next || "none";
+  if (deskHasBoard()) {
+    desk.agentSide = next || "none";
+    store.set("desk-side-agent", desk.agentSide);
+  } else {
+    desk.sideTab = next || "none";
+    store.set("desk-side", desk.sideTab);
+  }
   if (next) desk.lastTab = next;
   if (!next) desk.sideWide = false;
-  store.set("desk-side", desk.sideTab);
   deskLayout();
   // The keyboard was in what's gone (the terminal, the panel): to the chat.
   if (desk.focus !== "chat" && (!next || (desk.focus === "term" && next !== "term") || !desk.side.el.contains(document.activeElement))) toChat();
@@ -864,13 +889,13 @@ function sideWide(on) {
 // full width) leaves it as it is, the keyboard in its terminal.
 function renderSide() {
   const side = desk.side, tab = desk.current ? sideTab() : null;
-  side.tabs.replaceChildren(...SIDE_TABS.filter(([k]) => k !== "term" || showTerminals()).map(([key, label, keys]) =>
+  side.tabs.replaceChildren(...sideTabs().map(([key, label, keys]) =>
     h("button", { class: `side-tab${tab === key ? " on" : ""}`, type: "button", role: "tab", "aria-selected": String(tab === key),
                   title: keys ? `${label} (${keys})` : label, onclick: () => sideToggle(key, true) }, label)));
   side.wideBtn.title = desk.sideWide ? "Back beside the chat" : "Full width";
   side.wideBtn.setAttribute("aria-label", side.wideBtn.title);
   side.wideBtn.replaceChildren(deskIcon(desk.sideWide ? "narrow" : "wide"));
-  const views = { term: desk.terminal, changes: desk.changes, details: desk.details };
+  const views = { board: desk.boardPane, term: desk.terminal, changes: desk.changes, details: desk.details };
   const on = tab && desk.current ? `${tab} ${desk.current}` : null;
   for (const [key, view] of Object.entries(views)) {
     if (key === tab && desk.current) {
@@ -882,7 +907,7 @@ function renderSide() {
   }
   desk.sideOn = on;
   if (!tab) side.body.replaceChildren();
-  side.body.classList.toggle("fill", tab === "term");
+  side.body.classList.toggle("fill", tab === "term" || tab === "board");      // (they scroll on their own)
 }
 
 // ---- the Terminal tab: the session's own terminal, and Claude's classic
@@ -1788,7 +1813,8 @@ function keysPart(part) {
 // The side panel closed, or back on the tab it had.
 function toggleSide() {
   if (sideTab()) return sideToggle(null);
-  const last = desk.lastTab || (showTerminals() ? "term" : "changes");
+  // (An agent's: its Board; another chat has none.)
+  const last = deskHasBoard() ? "board" : desk.lastTab && desk.lastTab !== "board" ? desk.lastTab : showTerminals() ? "term" : "changes";
   sideToggle(last, true);
 }
 
@@ -2030,6 +2056,7 @@ function viewItems() {
   const tab = sideTab(), on = (x) => (x ? "on" : "");
   return [
     { label: "The chat", act: () => toChat() },
+    ...(deskHasBoard() ? [{ label: "Board", detail: on(tab === "board"), act: () => sideToggle("board", true) }] : []),
     ...(showTerminals() ? [
       { label: "Terminal", detail: on(tab === "term"), key: "Ctrl+Alt+T", act: () => toTerminal("term") },
       { label: "Claude's classic terminal", detail: "Claude Code's own, same conversation", act: () => classicTerminal() }] : []),
@@ -2070,12 +2097,12 @@ function sessionItems(s) {
   ].filter(Boolean);
 }
 
-// A chat's ⋯: what it shows beside it (Terminal, Changes, Details, each
+// A chat's ⋯: what it shows beside it (an agent's Board, Terminal, Changes, Details, each
 // with its key; on, it closes), then what you can do to it.
 function sessionMenu(s) {
   const tab = desk.current === s.id ? sideTab() : null;
-  const panel = SIDE_TABS.filter(([k]) => k !== "term" || showTerminals()).map(([key, label, keys]) => ({
-    label, icon: { term: "send", changes: "organize", details: "status" }[key], key: keys, detail: tab === key ? "open: closes it" : "",
+  const panel = sideTabs().map(([key, label, keys]) => ({
+    label, icon: { board: "board", term: "send", changes: "organize", details: "status" }[key], key: keys, detail: tab === key ? "open: closes it" : "",
     act: () => sideToggle(key) }));
   picker({ title: s.task || where(s), items: [...(desk.current === s.id ? panel : []), ...sessionItems(s)] });
 }
