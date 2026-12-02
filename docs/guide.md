@@ -961,7 +961,9 @@ a backup of each file it changes).
   on the bar's right side (after the tray) the first time; move it or take it
   off like any widget (Setup › Plugins, or drag it), and an update leaves it
   where you put it. One an older amarchy put at the end of the left side moves
-  to the right once.
+  to the right once. An update that changes the Ⓐ has the bar reload it (the
+  bar doesn't see changes through the plugin's link by itself); one that
+  doesn't take is tried again by every `amarchy update`.
 - **Super + Shift + R** brings amarchy to the front: the desktop app's window
   if it has one, else the app started. Super + Shift and a letter is how
   Omarchy opens its apps; Omarchy leaves R free, and one hand reaches it.

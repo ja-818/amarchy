@@ -45,7 +45,14 @@ from pathlib import Path
 home = Path(os.environ["HOME"])
 with open(home / "shell-calls", "a") as f:
     f.write(" ".join(sys.argv[1:]) + "\n")
+with open(home / "shell-env", "a") as f:
+    f.write(os.environ.get("OMARCHY_PATH", "") + "\n")
 if (home / "SHELL_DOWN").exists():
+    sys.stderr.write("omarchy-shell is not running\n")
+    sys.exit(1)
+# Running, but not reachable from here (as from a unit without the session's
+# environment): omarchy-shell says "not running" though it is.
+if (home / "UNREACHABLE").exists():
     sys.stderr.write("omarchy-shell is not running\n")
     sys.exit(1)
 if (home / "NOT_ANSWERING").exists():
@@ -90,6 +97,8 @@ else:
     print("ok")
 '''
 FAKE_HYPRCTL = '#!/bin/sh\necho "$@" >> "$HOME/hyprctl-calls"\necho ok\n'
+# Omarchy's shell runs (a quickshell process) unless SHELL_DOWN is there.
+FAKE_PGREP = '#!/bin/sh\necho "$@" >> "$HOME/pgrep-calls"\n[ -e "$HOME/SHELL_DOWN" ] && exit 1\nexit 0\n'
 FAKE_SYSTEMCTL = '#!/bin/sh\necho "$@" >> "$HOME/systemctl-calls"\n'
 
 MENU_PARSE = r'''
@@ -115,6 +124,7 @@ def home_setup(base, omarchy=True):
     fakes.mkdir()
     (fakes / "omarchy-shell").write_text(FAKE_SHELL)
     (fakes / "hyprctl").write_text(FAKE_HYPRCTL)
+    (fakes / "pgrep").write_text(FAKE_PGREP)
     (fakes / "systemctl").write_text(FAKE_SYSTEMCTL)
     for f in fakes.iterdir():
         f.chmod(0o755)
@@ -245,6 +255,32 @@ def main():
               (home / "shell-calls").read_text().count("shell reloadPlugins") == 2, (home / "shell-calls").read_text())
         check("Ⓐ changed by an update: says so", "the Ⓐ reloaded in the bar" in r.stdout, r.stdout)
         check("Ⓐ changed by an update: what it loaded kept", read_plugin.read_text() == kept)
+        check("omarchy-shell gets OMARCHY_PATH", set((home / "shell-env").read_text().split()) == {str(SRC)},
+              (home / "shell-env").read_text())
+
+        # A shell that runs but can't be reached from here says "not running":
+        # it's asked again, by the next amarchy update (--plugin), which takes
+        # it once it can be reached.
+        read_plugin.write_text("1 2\n")
+        (home / "UNREACHABLE").write_text("")
+        r = run(env)
+        check("Ⓐ changed, shell running but unreachable: not taken as read, and said",
+              read_plugin.read_text() == "1 2\n" and "didn't reload the Ⓐ" in r.stderr, r.stderr)
+        r = run(env, "--plugin")
+        check("--plugin, still unreachable: asked again later", read_plugin.read_text() == "1 2\n", r.stderr)
+        (home / "UNREACHABLE").unlink()
+        calls_before = (home / "shell-calls").read_text()
+        snap_before = snapshot(home)
+        r = run(env, "--plugin")
+        calls = (home / "shell-calls").read_text()[len(calls_before):]
+        check("--plugin: the shell reloads its plugins, and says so", r.returncode == 0
+              and calls.splitlines() == ["shell reloadPlugins"] and "the Ⓐ reloaded in the bar" in r.stdout, (calls, r.stdout))
+        check("--plugin: only that", read_plugin.read_text() == kept
+              and {k: v for k, v in snapshot(home).items() if "omarchy-plugin-read" not in k}
+              == {k: v for k, v in snap_before.items() if "omarchy-plugin-read" not in k})
+        r = run(env, "--plugin")
+        check("--plugin with nothing new: nothing asked, nothing said", r.stdout == "" and
+              (home / "shell-calls").read_text()[len(calls_before):].count("reloadPlugins") == 1, r.stdout)
 
         # An update that changes amarchy.lua (the window's rules), not the line
         # that loads it: Hyprland reads it again, once.
@@ -462,6 +498,11 @@ def main():
         check("off Omarchy, install runs", r.returncode == 0, r.stderr)
         check("off Omarchy, the old load line goes", "-- amarchy" not in (home / ".config/hypr/hyprland.lua").read_text())
         check("off Omarchy, no plugin", not (home / ".config/omarchy/plugins/amarchy.chats").exists())
+        with open(home / ".config/hypr/hyprland.lua", "a") as f:
+            f.write('\ndofile("/gone/hypr/amarchy.lua") -- amarchy\n')
+        r = run(env, "--plugin")
+        check("off Omarchy, --plugin does nothing", r.returncode == 0 and r.stdout == ""
+              and "-- amarchy" in (home / ".config/hypr/hyprland.lua").read_text(), r.stdout + r.stderr)
 
     print(f"\n{len(failed)} failed" if failed else "\nall ok")
     return 1 if failed else 0

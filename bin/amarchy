@@ -7719,9 +7719,32 @@ def cmd_update(args):
         except OSError:
             return 0 if auto else fail("already updating")
         said = self_update()
+        omarchy_plugin_fresh()
     if not (auto and (said == "up to date" or said.startswith("installed by"))):
         print(f"amarchy: {said}", file=sys.stderr if said.startswith("not updated") else sys.stdout)
     return 1 if said.startswith("not updated") else 0
+
+
+OMARCHY_PLUGIN_LINK = Path.home() / ".config/omarchy/plugins/amarchy.chats"   # the Ⓐ (omarchy/install.sh)
+
+
+def omarchy_plugin_fresh():
+    """Omarchy's running bar on the Ⓐ's files as this checkout has them: an
+    update that changed them has the shell reload its plugins (it doesn't
+    see through the link), and one that didn't go through is tried again on
+    every update, not just the next thing shipped (omarchy/install.sh
+    --plugin; nothing to do, it does nothing). Only where the Ⓐ is linked."""
+    script = Path(SELF).parent.parent / "omarchy/install.sh"
+    if not (OMARCHY_PLUGIN_LINK.is_symlink() and script.is_file()):
+        return
+    try:
+        r = subprocess.run([str(script), "--plugin"], capture_output=True, text=True, env=clean_env(),
+                           stdin=subprocess.DEVNULL, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return
+    for line in (r.stdout + r.stderr).splitlines():
+        if line.strip():
+            print(re.sub(r"\x1b\[[0-9;]*m", "", line).strip(), file=sys.stderr if "didn't" in line else sys.stdout)
 
 
 # ------------------------------------------------------------------ clipboard

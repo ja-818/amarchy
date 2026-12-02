@@ -27,6 +27,9 @@
 #   omarchy/install.sh --uninstall take them all away
 #   omarchy/install.sh --menu      only the Omarchy menu's entry, its key
 #                                  hint again (amarchy key runs it)
+#   omarchy/install.sh --plugin    only the running bar on the Ⓐ's files as
+#                                  they are now, if a reload didn't go
+#                                  through (amarchy update runs it)
 #
 # Each file it changes is backed up first (<file>.amarchy-bak.<time>, the
 # last three kept), and only when what it writes is new. The running shell
@@ -35,13 +38,14 @@
 
 set -euo pipefail
 
-uninstall=0 menu_only=0
+uninstall=0 menu_only=0 plugin_only=0
 for arg in "$@"; do
   case $arg in
     --uninstall) uninstall=1 ;;
     --menu) menu_only=1 ;;
+    --plugin) plugin_only=1 ;;
     -h | --help) sed -n '3,/^$/s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; exit 0 ;;
-    *) echo "usage: omarchy/install.sh [--uninstall | --menu]" >&2; exit 2 ;;
+    *) echo "usage: omarchy/install.sh [--uninstall | --menu | --plugin]" >&2; exit 2 ;;
   esac
 done
 
@@ -115,7 +119,10 @@ replace_if_changed() {
 }
 
 # Omarchy 4 is here: its shell, and Hyprland's config in Lua. Its commands
-# go on the PATH when they aren't (a session's terminal, a systemd unit).
+# go on the PATH when they aren't (a session's terminal, a systemd unit:
+# amarchy update's timer, the app's service), and OMARCHY_PATH in their
+# environment, which omarchy-shell needs to find the running shell (without
+# it, every question to the shell fails).
 omarchy_here() {
   local root=${OMARCHY_PATH:-}
   if [[ -z $root && -f /etc/omarchy.conf ]]; then
@@ -124,8 +131,14 @@ omarchy_here() {
   root=${root:-/usr/share/omarchy}
   [[ -d $root/shell && -f $hypr_conf ]] || return 1
   omarchy_root=$root
+  export OMARCHY_PATH=$root
   [[ :$PATH: == *":$root/bin:"* ]] || PATH="$PATH:$root/bin"
   command -v omarchy-shell >/dev/null
+}
+
+# Omarchy's shell (Quickshell, as quickshell or qs) runs for this user.
+shell_running() {
+  pgrep -u "$(id -u)" -x 'quickshell|qs' >/dev/null 2>&1
 }
 
 # The running shell, asked something (omarchy-shell shell <method> ...): its
@@ -383,7 +396,10 @@ plugin_sum() {
 # them, it's asked to reload its plugins (Omarchy's reloadPlugins: "for an
 # update that kept its manifest"), once. A link just made ($1) needs none:
 # the shell sees the link come. With no shell running, it reads the files
-# when it starts; one that didn't answer is asked again next time.
+# when it starts. A shell that runs and didn't take it (it didn't answer,
+# or couldn't be reached from here) is asked again: on the next update, and
+# by every amarchy update in between (--plugin), so it doesn't wait for the
+# next thing shipped.
 plugin_fresh() {
   local now why
   now=$(plugin_sum)
@@ -391,7 +407,8 @@ plugin_fresh() {
   if [[ -z ${1:-} ]]; then
     if why=$(OMARCHY_SHELL_IPC_TIMEOUT=${OMARCHY_SHELL_IPC_TIMEOUT:-3} omarchy-shell shell reloadPlugins 2>&1 >/dev/null); then
       did+=("the Ⓐ reloaded in the bar")
-    elif [[ $why != *"not running"* ]]; then
+    elif shell_running; then
+      echo "amarchy: the bar didn't reload the Ⓐ (${why:-no answer}); asked again on the next amarchy update" >&2
       return 0
     fi
   fi
@@ -494,6 +511,14 @@ remove_home() {
 
 if ((menu_only)); then
   if omarchy_here; then menu_entry; fi
+  exit 0
+fi
+
+if ((plugin_only)); then
+  if omarchy_here && [[ -L $plugin_dir ]]; then
+    plugin_fresh
+    ((${#did[@]})) && say "On Omarchy: $(IFS=,; echo "${did[*]}" | sed 's/,/, /g')."
+  fi
   exit 0
 fi
 
