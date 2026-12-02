@@ -57,7 +57,7 @@ async function run(browser, port, layout, desktop) {
   await p.addInitScript(WATCH);
   await p.goto("/");
   await ready(p);
-  check(where, await until(p, () => board.tab === "agents" && !!document.querySelector(".board-today .today-home-agents .ui-group")), "the home, on Agents");
+  check(where, await until(p, () => board.tab === "agents" && !!document.querySelector(".board-today .today-home-agents .home-agents .tcard")), "the home, on Agents");
   await sleep(600);
   await settle(p);
   const at = async () => (await veils(p)).length;

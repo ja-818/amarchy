@@ -1,23 +1,29 @@
-// Your agents' tasks on the home, in a browser, against a real app server
-// and the real CLI (amarchy task add | done): no Tasks tab, each task a
-// card on its agent's own board, under that agent on the home's Agents tab
-// (your assistant first, its picture; an agent's initial, its name), the
-// one going soonest first and the rest behind "1 more on Fireship": its
-// title, its note, how long it has left (red the last ten minutes), its
-// links and its buttons; Needs you and the Agents tab count them, Projects
-// (your project's chat, none of them) nothing. A link opens its page in a
-// new tab and the task stays. A button: the card ticks with its words, goes, the
-// next comes up in its place, Undo brings it back and nothing is sent;
-// after Undo's moment its message reaches the agent (the server's amarchy
-// send) and the task is done for good. Leaving the app sends it at once.
-// The keys press its buttons (1, 2…). One its agent took down meanwhile:
-// nothing sent, said so, not back. Past its time it's gone; none left, the
-// agents are faces again. Its head opens its board, the card in sight, and
-// Back is the home; the search finds it, among Cards; #/tasks (an old
-// link) is the home on Agents (from Projects too, or a chat), the keys on
-// your agents; #/b/<agent> (a task's --notify) opens the agent's own
-// board, a button pressed there. On the
-// phone and wide, dark and light, the same cards; with screenshots.
+// Your agents' tasks, in a browser, against a real app server and the real
+// CLI (amarchy task add | done): no Tasks tab, each task a card on its
+// agent's own board. The home's Agents tab: every agent's row on top (your
+// assistant first, its picture; an agent's initial, its name), each with
+// Board and how many of its tasks wait on you; under them Waiting on you, a
+// line each, agent by agent, the one going soonest first: its agent's
+// picture, its title, its board, how long it has left (red the last ten
+// minutes); the Agents tab counts them, Projects (your project's chat, none
+// of them) nothing. A line opens its agent's chat with its board beside it
+// (on a computer the side panel's Board, on the phone Chat | Board): the
+// task whole there, its title, note, pill, its links and its buttons, in
+// the theme's own words. A link opens its page in a new tab and the task
+// stays. A button: the card ticks with its words, goes, Undo brings it back
+// and nothing is sent; after Undo's moment its message reaches the agent
+// (the server's amarchy send), the task done for good, its line gone from
+// the home. On its board in the home's place (#/b/<agent>) the keys press
+// its buttons (1, 2…); leaving the app sends it at once. One its agent took
+// down meanwhile: nothing sent, said so, not back. Past its time its line
+// says so in red, then it's gone; none left, no Waiting on you, no Board on
+// a row, the rows as they were. Open beside the chat: its board whole, the
+// task in For you, Back the chat again. The search finds it, among Cards;
+// #/tasks (an old link) is the home on Agents (from Projects too, or a
+// chat), the keys on your agents; #/b/<agent> (a task's --notify) opens the
+// agent's own board, a button pressed there; an update waits for a press's
+// Undo. On the phone and wide, dark and light, the same rows, lines and
+// cards; with screenshots.
 //
 //   node test/agent-tasks-view.js          both layouts
 //   node test/agent-tasks-view.js phone    one layout (phone | wide)
@@ -170,22 +176,28 @@ function freshTasks() {
 }
 
 // What the home shows of the tasks, for the phone and wide to be compared:
-// each card with the agent it's under (its name, its picture), and the
-// rest ("1 more on Fireship").
-const SHAPE = () => ({
-  cards: [...document.querySelectorAll(".today-home-agents .tcard.k-bcard")].map((c) => {
-    const g = c.closest(".ui-group");
-    const head = g ? g.firstElementChild : null;
-    const pic = head && head.querySelector(".avatar");
-    return { who: g ? g.dataset.group : "", agent: head ? (head.querySelector(".tcard-title") || {}).textContent : "", pic: pic ? pic.tagName.toLowerCase() : "",
-      title: (c.querySelector(".tcard-title") || {}).textContent,
-      tone: ([...(c.querySelector(".tpill") || { classList: [] }).classList].find((x) => x.startsWith("t-")) || ""),
-      note: (c.querySelector(".tcard-text") || {}).textContent,
+// each agent's row (its name, its picture, its Board), each line of Waiting
+// on you (whose picture, its title, its board, its pill's tone; not its
+// minutes); then a task beside its agent's chat, whole (its title, note,
+// links, buttons).
+const SHAPE = (pane) => {
+  const text = (el) => (el ? el.textContent.trim() : "");
+  const tone = (el) => ([...((el && el.classList) || [])].find((x) => x.startsWith("t-")) || "");
+  const pic = (el) => { const a = el && el.querySelector(".tcard-head .avatar"); return a ? a.tagName.toLowerCase() : ""; };
+  const w = document.querySelector(".today-home-agents .today-waiting");
+  const p = pane && document.querySelector(pane);
+  return {
+    rows: [...document.querySelectorAll(".today-home-agents .home-agents > .ticket > .tcard, .today-home-agents .home-agents > .tcard")].map((c) => ({
+      id: c.dataset.id, name: text(c.querySelector(".tcard-title")), pic: pic(c), board: text(c.querySelector(".agent-board")).replace(/\s+/g, " ") })),
+    waiting: w ? { head: text(w.querySelector(".tsec-head")).replace(/\s+/g, " "), lines: [...w.querySelectorAll(".tcard.k-waiting")].map((c) => ({
+      title: text(c.querySelector(".tcard-title")), sub: text(c.querySelector(".tcard-sub")), pic: pic(c), tone: tone(c.querySelector(".tpill")) })),
+      more: [...w.querySelectorAll(".bsec-more")].map(text) } : null,
+    cards: p ? [...p.querySelectorAll(".tcard.k-bcard")].map((c) => ({ board: c.dataset.board, title: text(c.querySelector(".tcard-title")),
+      tone: tone(c.querySelector(".tpill")), note: text(c.querySelector(".tcard-text")),
       links: [...c.querySelectorAll("a.tbtn")].map((a) => [a.textContent.trim(), a.getAttribute("href")]),
-      buttons: [...c.querySelectorAll(".tbtn.bcard-btn")].map((b) => b.textContent.trim()) };
-  }),
-  more: [...document.querySelectorAll(".today-home-agents .bsec-more")].map((b) => [b.closest(".ui-group").dataset.group, b.textContent.trim()]),
-});
+      buttons: [...c.querySelectorAll(".tbtn.bcard-btn")].map((b) => b.textContent.trim()) })) : null,
+  };
+};
 
 const lum = (rgb) => {
   const [r, g, b] = (rgb.match(/[\d.]+/g) || [0, 0, 0]).slice(0, 3).map((x) => { const c = Number(x) / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
@@ -201,6 +213,16 @@ async function look(page, base, theme) {
   await page.evaluate(() => document.fonts.ready);
   return r;
 }
+
+// Everything in its card and the screen (sel: the cards), no button a word a line.
+const FIT = (sel) => {
+  const over = document.documentElement.scrollWidth > innerWidth;
+  const cards = [...document.querySelectorAll(sel)].filter((c) => c.offsetParent);
+  const out = cards.some((c) => { const r = c.getBoundingClientRect();
+    return [...c.querySelectorAll(".tbtn, .tpill, .tcard-chip, .tcard-title")].some((x) => { const q = x.getBoundingClientRect(); return q.right > r.right + 0.5 || q.left < r.left - 0.5; }); });
+  const tall = cards.some((c) => [...c.querySelectorAll(".tbtn")].some((x) => x.getBoundingClientRect().height > 60));
+  return { n: cards.length, over, out, tall };
+};
 
 const shapes = {};
 
@@ -218,16 +240,29 @@ async function run(browser, base, layout) {
   page.on("response", async (r) => { if (r.url().includes("/api/boards/press")) presses.push(`${r.status()} ${await r.text().catch(() => "")}`); });
   page.on("requestfailed", (r) => { if (r.url().includes("/api/boards/press")) presses.push(`failed ${r.failure() && r.failure().errorText}`); });
   await page.route("**/api/session/*/stream", (r) => r.fulfill({ status: 200, contentType: "text/event-stream", body: "retry: 600000\n\n" }));
-  const cards = () => page.evaluate(() => [...document.querySelectorAll(".today-home-agents .tcard.k-bcard")].map((c) => c.dataset.card));
-  const under = (who) => page.evaluate((who) => [...document.querySelectorAll(`.today-home-agents .ui-group[data-group="${who}"] .tcard.k-bcard`)].map((c) => c.dataset.card), who);
-  const more = () => page.evaluate(() => [...document.querySelectorAll(".today-home-agents .bsec-more")].map((b) => b.textContent.trim()).join());
-  const needs = () => page.evaluate(() => (document.querySelector(".today-summary .ui-filter") || {}).textContent || "");
-  const card = (id) => `.today:not([hidden]) .tcard.k-bcard[data-card="${id}"]`;
-  const tap = (id, label) => page.evaluate(({ sel, label }) => {
+  // The home's Agents tab: each agent's row, Waiting on you's lines. An
+  // agent's boards beside its chat (the pane): wide the side panel's, the
+  // phone Chat | Board. A board open in the home's place (#/b/<board>).
+  const W = ".today-home-agents .today-waiting";
+  const LINE = (id) => `${W} .tcard.k-waiting[data-card="${id}"]`;
+  const ROW = (id) => `.today-home-agents .home-agents .tcard[data-id="${id}"]`;
+  const PANE = layout === "wide" ? ".sidepanel .board-pane" : ".view > .board-pane:not([hidden])";
+  const inPane = (id) => `${PANE} .tcard.k-bcard[data-card="${id}"]`;
+  const onBoard = (id) => `.board-today .ui-kanban .tcard.k-bcard[data-card="${id}"]`;
+  const found = (id) => `.board-today .today-found-tasks .tcard.k-bcard[data-card="${id}"]`;
+  const lines = () => page.evaluate((w) => [...document.querySelectorAll(`${w} .tcard.k-waiting`)].map((c) => c.dataset.card), W);
+  const paneCards = () => page.evaluate((pane) => [...document.querySelectorAll(`${pane} .tcard.k-bcard`)].map((c) => c.dataset.card), PANE);
+  const tabs = () => page.evaluate(() => [...document.querySelectorAll(".board-switch .control")]
+    .map((t) => [t.dataset.tab, t.classList.contains("on"), (t.querySelector(".tab-count") || {}).textContent || ""]));
+  const tap = (sel, label) => page.evaluate(({ sel, label }) => {
     const b = [...document.querySelectorAll(`${sel} .tbtn`)].find((x) => x.textContent.trim() === label);
     if (b) b.click();
     return !!b;
-  }, { sel: card(id), label });
+  }, { sel, label });
+  // Its agent's chat, its boards beside it.
+  const beside = (who) => until(page, ({ who, pane }) => (app.desk ? desk.current === who && sideTab() === "board" : app.session && app.session.id === who && app.session.mode === "board")
+    && !!document.querySelector(`${pane} .tcard.k-bcard`), { who, pane: PANE }, 10000);
+  const toHome = async () => { await page.evaluate(() => (app.desk ? boardBack() : go("#/"))); return until(page, () => !!document.querySelector(".today-home-agents")); };
 
   for (const theme of ["tokyo-night", "catppuccin-latte"]) {
     const dark = theme === "tokyo-night";
@@ -237,91 +272,114 @@ async function run(browser, base, layout) {
     check(where, [ids.a, ids.b, ids.c].every((x) => /^[0-9a-f]{6}$/.test(x)), `the CLI added three, each its id (${JSON.stringify(ids)})`);
     delete ids.errs;
     check(where, (await look(page, base, theme)) === 200, `the app wears ${theme}`);
-    // The home: each task under its agent, the one going soonest first, the rest behind "1 more".
-    check(where, await until(page, () => document.querySelectorAll(".today-home-agents .tcard.k-bcard").length === 2
-      && /1 more on Fireship/.test((document.querySelector('.today-home-agents .ui-group[data-group="fireship-fireship"] .bsec-more') || {}).textContent || "")),
-      `two task cards on the home, and 1 more (${JSON.stringify(await cards())} ${await more()})`);
-    const order = await cards();
-    check(where, JSON.stringify(order) === JSON.stringify([ids.c, ids.b]), `your assistant's first; under Fireship, the one going soonest (${order})`);
-    check(where, JSON.stringify(await under("jaken-jaken")) === JSON.stringify([ids.c]) && JSON.stringify(await under("fireship-fireship")) === JSON.stringify([ids.b]),
-      "each under its own agent");
-    check(where, await more() === "1 more on Fireship", `the rest of Fireship's: "1 more on Fireship" (${await more()})`);
-    check(where, /Needs you\s*3/.test(await needs()), `Needs you counts all three (${await needs()})`);
-    const tabs = await page.evaluate(() => [...document.querySelectorAll(".board-switch .control")]
-      .map((t) => [t.dataset.tab, t.classList.contains("on"), (t.querySelector(".tab-count") || {}).textContent || ""]));
-    check(where, JSON.stringify(tabs) === JSON.stringify([["agents", true, "3"], ["projects", false, ""]]),
-      `no Tasks tab: Agents (on, the three) | Projects (nothing for you) (${JSON.stringify(tabs)})`);
-    const shape = await page.evaluate(SHAPE);
-    const [c, b] = shape.cards;
-    check(where, b.agent === "Fireship" && b.pic === "svg" && b.title === "Reply: @dhh on Omarchy 3's tiling", `under its agent's initial and name, its title (${JSON.stringify(b)})`);
-    check(where, b.note === "2 h old, 300 replies: late but big", `its note (${b.note})`);
+    // The home: each agent's row, Board and how many on it; under them
+    // Waiting on you, a line each, agent by agent, the one going soonest first.
+    check(where, await until(page, (w) => document.querySelectorAll(`${w} .tcard.k-waiting`).length === 3, W),
+      `Waiting on you: a line for each of the three (${JSON.stringify(await lines())})`);
+    const shape = await page.evaluate(SHAPE, null);
+    check(where, JSON.stringify(await lines()) === JSON.stringify([ids.c, ids.b, ids.a]), `your assistant's first; then Fireship's, the one going soonest first (${await lines()})`);
+    check(where, shape.rows.map((r) => [r.id, r.name, r.pic].join(":")).join() === "jaken-jaken:Jaken:img,fireship-fireship:Fireship:svg",
+      `every agent's row on top: your assistant first, its picture; an agent's initial, its name (${JSON.stringify(shape.rows)})`);
+    check(where, /^Board ?1$/.test(shape.rows[0].board) && /^Board ?2$/.test(shape.rows[1].board), `each with its Board, how many of its tasks wait on you (${shape.rows.map((r) => r.board)})`);
+    const w = shape.waiting || { lines: [], more: [] };
+    check(where, /^Waiting on you ?3$/.test(w.head) && w.lines.map((l) => [l.title, l.sub, l.pic].join(":")).join("|")
+      === ["Sign: the lease renewal:Jaken:img", "Reply: @dhh on Omarchy 3's tiling:Fireship:svg", "Reply: @levelsio's AI-reply spam list:Fireship:svg"].join("|") && !w.more.length,
+      `Waiting on you 3: each its agent's picture, its title, its board; nothing more (${JSON.stringify(w)})`);
+    const pills = await page.evaluate((sels) => sels.map((s) => { const p = document.querySelector(`${s} .tpill`); return p ? [p.textContent, [...p.classList].find((x) => x.startsWith("t-"))] : null; }),
+      [LINE(ids.b), LINE(ids.a), LINE(ids.c)]);
+    check(where, /^[78] min left$/.test((pills[0] || [])[0]) && pills[0][1] === "t-late", `8 minutes left: said, in red (${JSON.stringify(pills[0])})`);
+    check(where, /^4[345] min left$/.test((pills[1] || [])[0]) && pills[1][1] === "t-quiet", `45 left: said, quiet (${JSON.stringify(pills[1])})`);
+    check(where, /just now|min ago/.test((pills[2] || [])[0]), `your assistant's, no time: how old (${JSON.stringify(pills[2])})`);
+    check(where, JSON.stringify(await tabs()) === JSON.stringify([["agents", true, "3"], ["projects", false, ""]]),
+      `no Tasks tab: Agents (on, the three) | Projects (nothing for you) (${JSON.stringify(await tabs())})`);
+    check(where, await page.evaluate(() => !document.querySelector(".board-today .tcard.k-bcard, .board-today .ui-group, .board-today .ui-faces")),
+      "lines, not the cards: you do them beside its agent's chat");
+    const fit = await page.evaluate(FIT, ".today-home-agents .tcard");
+    check(where, fit.n === 5 && !fit.over && !fit.out && !fit.tall, `the rows and lines: everything in its card and the screen (${JSON.stringify(fit)})`);
+    await page.screenshot({ path: path.join(SHOTS, `${layout}-${dark ? "dark" : "light"}-home.png`) });
+
+    // A line: its agent's chat, its board beside it; the task there whole:
+    // its title, its note, how long it has left, its link and its buttons.
+    await page.click(`${LINE(ids.b)} .tcard-head`);
+    check(where, await beside("fireship-fireship"), `its line: Fireship's chat, his board beside it (${await page.evaluate(() => here())})`);
+    check(where, JSON.stringify(await paneCards()) === JSON.stringify([ids.b, ids.a]), `both of his there, the one going soonest first (${await paneCards()})`);
+    const pane = await page.evaluate(SHAPE, PANE);
+    const [b, a] = pane.cards;
+    check(where, b.board === "fireship-fireship" && b.title === "Reply: @dhh on Omarchy 3's tiling" && b.note === "2 h old, 300 replies: late but big", `its title, its note (${JSON.stringify(b)})`);
     check(where, JSON.stringify(b.links) === JSON.stringify([["Open post", "https://x.com/dhh/status/456"]]) && JSON.stringify(b.buttons) === JSON.stringify(["Replied", "Skipped"]), "its link, then its buttons");
-    const pills = await page.evaluate((ids) => ids.map((id) => document.querySelector(`.tcard.k-bcard[data-card="${id}"] .tpill`).textContent), [ids.b, ids.c]);
-    check(where, /^[78] min left$/.test(pills[0]) && b.tone === "t-late", `8 minutes left: said, in red (${pills[0]} ${b.tone})`);
-    check(where, c.agent === "Jaken" && c.pic === "img" && /just now|min ago/.test(pills[1]), `your assistant's: under its picture and name; no time, how old (${pills[1]})`);
-    check(where, await page.evaluate((s) => document.querySelector(`${s} a.tbtn`).classList.contains("primary"), card(ids.b)), "its link the one thing to do first");
-    const fit = await page.evaluate(() => {
-      const over = document.documentElement.scrollWidth > innerWidth;
-      const out = [...document.querySelectorAll(".tcard.k-bcard")].some((c) => { const r = c.getBoundingClientRect();
-        return [...c.querySelectorAll(".tbtn, .tpill, .tcard-chip")].some((x) => { const q = x.getBoundingClientRect(); return q.right > r.right + 0.5 || q.left < r.left - 0.5; }); });
-      const tall = [...document.querySelectorAll(".tcard.k-bcard .tbtn")].some((x) => x.getBoundingClientRect().height > 60);
-      return { over, out, tall };
-    });
-    check(where, !fit.over && !fit.out && !fit.tall, `everything in the card and the screen, no button a word a line (${JSON.stringify(fit)})`);
-    const colors = await page.evaluate((s) => ({ title: getComputedStyle(document.querySelector(`${s} .tcard-title`)).color, note: getComputedStyle(document.querySelector(`${s} .tcard-text`)).color }), card(ids.b));
+    const left = await page.evaluate((s) => (document.querySelector(`${s} .tpill`) || {}).textContent, inPane(ids.b));
+    check(where, /^[78] min left$/.test(left) && b.tone === "t-late", `8 minutes left: said, in red (${left} ${b.tone})`);
+    check(where, await page.evaluate((s) => document.querySelector(`${s} a.tbtn`).classList.contains("primary"), inPane(ids.b)), "its link the one thing to do first");
+    const fit2 = await page.evaluate(FIT, `${PANE} .tcard.k-bcard`);
+    check(where, fit2.n === 2 && !fit2.over && !fit2.out && !fit2.tall, `everything in the card and the screen, no button a word a line (${JSON.stringify(fit2)})`);
+    const colors = await page.evaluate((s) => ({ title: getComputedStyle(document.querySelector(`${s} .tcard-title`)).color, note: getComputedStyle(document.querySelector(`${s} .tcard-text`)).color }), inPane(ids.b));
     check(where, dark ? lum(colors.title) > 0.4 && lum(colors.note) > 0.3 : lum(colors.title) < 0.15 && lum(colors.note) < 0.2,
           `its words in the theme's own (${colors.title}, ${colors.note})`);
-    await page.screenshot({ path: path.join(SHOTS, `${layout}-${dark ? "dark" : "light"}-home.png`) });
-    shapes[where] = shape;
-    if (!dark) continue;
+    await page.screenshot({ path: path.join(SHOTS, `${layout}-${dark ? "dark" : "light"}-pane.png`) });
+    shapes[where] = { home: shape, pane: pane.cards };
+    if (!dark) { await toHome(); continue; }
 
     // A link: its page in a new tab, the task stays.
     const [tab] = await Promise.all([ctx.waitForEvent("page", { timeout: 5000 }).catch(() => null),
-      page.evaluate((s) => document.querySelector(`${s} a.tbtn`).click(), card(ids.b))]);
+      page.evaluate((s) => document.querySelector(`${s} a.tbtn`).click(), inPane(ids.b))]);
     check(where, !!tab && tab.url() === "https://x.com/dhh/status/456", `Open post: the post in a new tab (${tab && tab.url()})`);
     if (tab) await tab.close();
-    check(where, (await cards()).includes(ids.b), "and the task stays");
+    check(where, (await paneCards()).includes(ids.b), "and the task stays");
 
-    // A button: its tick and words, gone, the next in its place; Undo; nothing sent.
-    check(where, await tap(ids.b, "Replied"), "Replied tapped");
-    check(where, await until(page, (s) => { const x = document.querySelector(`${s} .tcard-complete`); return !!x && /Replied/.test(x.textContent); }, card(ids.b), 2000),
+    // A button: its tick and words, gone; Undo; nothing sent.
+    check(where, await tap(inPane(ids.b), "Replied"), "Replied tapped");
+    check(where, await until(page, (s) => { const x = document.querySelector(`${s} .tcard-complete`); return !!x && /Replied/.test(x.textContent); }, inPane(ids.b), 2000),
           "its card ticks, Replied");
-    check(where, await until(page, (s) => !document.querySelector(s), card(ids.b)), "then it's off the home");
-    check(where, await until(page, (id) => [...document.querySelectorAll('.today-home-agents .ui-group[data-group="fireship-fireship"] .tcard.k-bcard')].map((c) => c.dataset.card).join() === id
-      && !document.querySelector('.today-home-agents .ui-group[data-group="fireship-fireship"] .bsec-more'), ids.a), "Fireship's next comes up in its place, no more behind it");
-    const next = (await page.evaluate(SHAPE)).cards.find((x) => x.who === "fireship-fireship") || {};
+    check(where, await until(page, (s) => !document.querySelector(s), inPane(ids.b)), "then it's off his board");
+    check(where, await until(page, (id) => JSON.stringify([...document.querySelectorAll(".board-pane .tcard.k-bcard")].filter((c) => c.offsetParent).map((c) => c.dataset.card)) === JSON.stringify([id]), ids.a),
+      "the other one left there");
+    const next = (await page.evaluate(SHAPE, PANE)).cards[0] || {};
     check(where, next.title === "Reply: @levelsio's AI-reply spam list" && next.note === "45 min old, 46 replies; worth it until 10:12"
-      && await page.evaluate((s) => !!document.querySelector(`${s} .tcard-text strong`), card(ids.a)), `its title, its note, its **bold** drawn (${JSON.stringify(next)})`);
+      && await page.evaluate((s) => !!document.querySelector(`${s} .tcard-text strong`), inPane(ids.a)), `its title, its note, its **bold** drawn (${JSON.stringify(next)})`);
     check(where, JSON.stringify(next.links) === JSON.stringify([["Open post", POST]]) && JSON.stringify(next.buttons) === JSON.stringify(["Replied", "Skipped"]), "its link, then its buttons");
-    const left = await page.evaluate((s) => document.querySelector(`${s} .tpill`).textContent, card(ids.a));
-    check(where, /^4[345] min left$/.test(left) && next.tone === "t-quiet", `45 left: said, quiet (${left} ${next.tone})`);
+    const left2 = await page.evaluate((s) => document.querySelector(`${s} .tpill`).textContent, inPane(ids.a));
+    check(where, /^4[345] min left$/.test(left2) && next.tone === "t-quiet", `45 left: said, quiet (${left2} ${next.tone})`);
     // (For the eye: the tick, held on the card in sight, as boardsPress draws it.)
-    await page.evaluate((s) => { window.__fill = todayFill; todayFill = () => {}; const c = document.querySelector(s); c.classList.add("completing");
-      c.append(h("div", { class: "tcard-complete" }, h("span", { class: "tick" }, glyph("check")), h("b", {}, "Skipped"))); }, card(ids.a));
+    await page.evaluate((s) => { window.__draw = BoardPane.prototype.draw; BoardPane.prototype.draw = function () {}; const c = document.querySelector(s); c.classList.add("completing");
+      c.append(h("div", { class: "tcard-complete" }, h("span", { class: "tick" }, glyph("check")), h("b", {}, "Skipped"))); }, inPane(ids.a));
     await page.screenshot({ path: path.join(SHOTS, `${layout}-pressed.png`), animations: "disabled" });
-    await page.evaluate(() => { todayFill = window.__fill; todayRedraw(); });
+    await page.evaluate((s) => { BoardPane.prototype.draw = window.__draw; const c = document.querySelector(s); c.classList.remove("completing"); c.querySelector(".tcard-complete").remove(); boardPanesDraw(); }, inPane(ids.a));
     check(where, /Replied: sent to Fireship/.test(await page.evaluate(() => (document.querySelector(".undo-toast") || {}).textContent || "")), "Undo, saying what goes where");
-    check(where, /Needs you\s*2/.test(await needs()), `Needs you counts one less (${await needs()})`);
+    check(where, await until(page, () => (document.querySelector(".head-board .tab-count") || {}).textContent === "1" && todayCount(app.view, "agents") === 2),
+      `counted one less: his Board 1, the Agents tab 2 (${await page.evaluate(() => [(document.querySelector(".head-board") || {}).textContent, todayCount(app.view, "agents")])})`);
     await page.screenshot({ path: path.join(SHOTS, `${layout}-undo.png`), animations: "disabled" });
     await page.evaluate(() => document.querySelector(".undo-toast .text-btn").click());
-    check(where, await until(page, (s) => !!document.querySelector(s) && !document.querySelector(`${s} .tcard-complete`), card(ids.b)), "Undo: back, as it was");
-    check(where, await until(page, () => /1 more on Fireship/.test([...document.querySelectorAll(".today-home-agents .bsec-more")].map((b) => b.textContent).join())), "and the other behind 1 more again");
+    check(where, await until(page, (s) => !!document.querySelector(s) && !document.querySelector(`${s} .tcard-complete`), inPane(ids.b)), "Undo: back, as it was");
+    check(where, await until(page, (ids) => JSON.stringify([...document.querySelectorAll(".board-pane .tcard.k-bcard")].filter((c) => c.offsetParent).map((c) => c.dataset.card)) === JSON.stringify(ids),
+      [ids.b, ids.a]), "in its place, before the other");
     await sleep(4200);
     check(where, sentNow().length === 0 && openIds().includes(ids.b), "and nothing was sent");
 
     // Again, for good: after Undo's moment, its message to the agent; the task done.
-    await tap(ids.b, "Replied");
-    await until(page, (s) => !document.querySelector(s), card(ids.b));
+    await tap(inPane(ids.b), "Replied");
+    await until(page, (s) => !document.querySelector(s), inPane(ids.b));
     await sentBy(1);
     const s1 = sentNow();
     check(where, s1.length === 1 && JSON.stringify(s1[0]) === JSON.stringify(["send", "fireship-fireship", "Replied to https://x.com/dhh/status/456", "--no-wait"]),
           `its message to Fireship, as amarchy send (${JSON.stringify(s1)}; presses: ${presses.join(", ")}; toasts: ${await page.evaluate(() => [...document.querySelectorAll(".toast")].map((t) => t.textContent).join(" | "))})`);
     check(where, !openIds().includes(ids.b), "the task done on the host");
     await sleep(1500);
-    check(where, !(await cards()).includes(ids.b), "and it stays off the home");
+    check(where, !(await paneCards()).includes(ids.b), "and it stays off his board");
+    // The home: its line gone too; Fireship's Board, 1.
+    await toHome();
+    check(where, await until(page, ({ w, want }) => JSON.stringify([...document.querySelectorAll(`${w} .tcard.k-waiting`)].map((c) => c.dataset.card)) === JSON.stringify(want), { w: W, want: [ids.c, ids.a] })
+      && await page.evaluate((r) => /^Board ?1$/.test(((document.querySelector(`${r} .agent-board`) || {}).textContent || "").replace(/\s+/g, " ").trim()), ROW("fireship-fireship")),
+      `the home: its line gone, Fireship's Board 1 (${await lines()})`);
 
-    // The keys: on its card, 2 presses its second button. Leaving the app sends it at once.
-    await page.evaluate((s) => boardFocus(document.querySelector(`${s} > .today-go`)), card(ids.a));
+    // #/b/fireship-fireship, his board in the home's place: the keys press a
+    // card's buttons (1, 2…), the keys then on the card in its place. Leaving
+    // the app sends it at once.
+    const d = cli("task", "add", "--agent", "fireship-fireship", "--title", "Reply: gone soon", "--button", "Replied=Replied to d").out;
+    check(where, await until(page, (s) => !!document.querySelector(s), LINE(d)), "a new one from the CLI: its line in a moment");
+    await page.evaluate(() => go("#/b/fireship-fireship"));
+    check(where, await until(page, (ids) => boardsUI.open === "fireship-fireship" && ids.every((id) => !!document.querySelector(`.ui-kanban .ui-kanban-col[data-col="For you"] .tcard[data-card="${id}"]`)), [ids.a, d]),
+      "#/b/fireship-fireship: his board, both in For you");
+    await page.evaluate((s) => boardFocus(document.querySelector(`${s} > .today-go`)), onBoard(ids.a));
     await page.keyboard.press("2");
     check(where, await until(page, () => /Skipped: sent to Fireship/.test((document.querySelector(".undo-toast") || {}).textContent || "")), "2: its second button, Skipped");
     const keyed = await page.evaluate(() => { const a = document.activeElement; const c = a.closest(".tcard"); return { head: a.matches(".tcard > .today-go"), card: c ? c.dataset.card || c.dataset.id || "" : "" }; });
@@ -332,59 +390,66 @@ async function run(browser, base, layout) {
     await page.evaluate(() => { delete document.visibilityState; document.dispatchEvent(new Event("visibilitychange")); });
 
     // Taken down by its agent while Undo was up: nothing sent, said so, not back.
-    const d = cli("task", "add", "--agent", "fireship-fireship", "--title", "Reply: gone soon", "--button", "Replied=Replied to d").out;
-    check(where, await until(page, (s) => !!document.querySelector(`.today-home-agents .ui-group[data-group="fireship-fireship"] ${s.replace(".today:not([hidden]) ", "")}`), card(d)),
-      "a new one from the CLI: under Fireship in a moment");
-    await tap(d, "Replied");
+    await tap(onBoard(d), "Replied");
     await sleep(800);
     check(where, cli("task", "done", d).rc === 0, "its agent takes it down meanwhile");
     check(where, await until(page, () => /gone/.test([...document.querySelectorAll(".toast")].map((t) => t.textContent).join(" "))), "the press: said it's gone");
     await sleep(800);
-    check(where, !(await cards()).includes(d) && sentNow().length === 2, "not back, nothing sent");
+    check(where, await page.evaluate((s) => !document.querySelector(s), onBoard(d)) && sentNow().length === 2, "not back, nothing sent");
+    await page.evaluate(() => boardsClose());
+    check(where, await until(page, () => !boardsUI.open && !document.querySelector(".ui-kanban") && !!document.querySelector(".today-home-agents")), "Back: the home");
 
-    // Past its time: gone; the last minute in red.
-    const timeTo = (id, until) => page.evaluate(({ id, until }) => { for (const b of app.view.today.boards) for (const t of b.cards) if (t.id === id) t.until = Date.now() / 1000 + until; todayRedraw(); }, { id, until });
+    // Past its time: its line says so, the last minute in red; then gone.
+    const timeTo = (id, until) => page.evaluate(({ id, until }) => {
+      const at = Date.now() / 1000 + until;
+      for (const b of app.view.today.boards) for (const t of b.cards) if (t.id === id) t.until = at;
+      for (const g of boardsUI.got.values()) for (const t of g.board.cards || []) if (t.id === id) t.until = at;
+      todayRedraw();
+    }, { id, until });
     await timeTo(ids.c, 30);
-    check(where, await until(page, (s) => { const p = document.querySelector(`${s} .tpill`); return !!p && p.textContent === "Under a minute" && p.classList.contains("t-late"); }, card(ids.c)),
-          "under a minute left: said, in red");
+    check(where, await until(page, (s) => { const p = document.querySelector(`${s} .tpill`); return !!p && p.textContent === "Under a minute" && p.classList.contains("t-late"); }, LINE(ids.c)),
+          "under a minute left: said on its line, in red");
     await timeTo(ids.c, -1);
-    check(where, await until(page, (s) => !document.querySelector(s), card(ids.c)), "past its time: gone");
-    check(where, await until(page, () => {
-      const f = document.querySelector(".today-summary .ui-filter");
-      return !document.querySelector(".today-home-agents .tcard.k-bcard") && !!f && f.disabled && !f.querySelector(".tab-count")
-        && [...document.querySelectorAll(".today-home-agents .ui-faces .tcard-title")].map((t) => t.textContent).join() === "Jaken,Fireship";
-    }), `nothing left: no card, Needs you with no count (nothing to show), Jaken and Fireship back to their faces (${await needs()})`);
+    check(where, await until(page, (s) => !document.querySelector(s), LINE(ids.c)), "past its time: gone");
+    check(where, await until(page, () => !document.querySelector(".today-home-agents .today-waiting") && !document.querySelector(".today-home-agents .agent-board")
+      && [...document.querySelectorAll(".today-home-agents .home-agents .tcard[data-id]")].map((c) => c.dataset.id).join() === "jaken-jaken,fireship-fireship"
+      && !document.querySelector('.board-switch [data-tab="agents"] .tab-count')),
+      `nothing left: no Waiting on you, no Board on a row, the Agents tab no count; your agents' rows as they were (${JSON.stringify(await tabs())})`);
     await page.screenshot({ path: path.join(SHOTS, `${layout}-none.png`) });
     await page.reload();
     await until(page, () => typeof app !== "undefined" && app.view && boardOn());
-    await until(page, (s) => !!document.querySelector(s), card(ids.c));
+    await until(page, (s) => !!document.querySelector(s), LINE(ids.c));
 
-    // Its head opens its board, the card in sight; Back, the home at its agent.
-    await page.evaluate((s) => document.querySelector(`${s} > .today-go`).click(), card(ids.c));
+    // Its line: Jaken's chat, his board beside it; Open there, his board
+    // whole (#/b/jaken-jaken), the task in For you; Back, his chat again.
+    await page.click(`${LINE(ids.c)} .tcard-head`);
+    check(where, await beside("jaken-jaken") && await page.evaluate((s) => !!document.querySelector(s), inPane(ids.c)), "its line: Jaken's chat, the task on his board beside it");
+    await page.click(`${PANE} .tsec[data-board="jaken-jaken"] .bpane-open`);
     check(where, await until(page, (id) => boardsUI.open === "jaken-jaken" && here() === "#/b/jaken-jaken"
       && (document.querySelector(`.ui-kanban .tcard[data-card="${id}"]`) || { closest: () => ({ dataset: {} }) }).closest(".ui-kanban-col").dataset.col === "For you", ids.c),
-      "its head: its board (#/b/jaken-jaken), the card there, in For you");
+      "Open: his board (#/b/jaken-jaken), the card there, in For you");
     check(where, await page.evaluate(() => (document.querySelector(".board-today .ui-page-title") || {}).textContent === "Jaken"
       && [...document.querySelectorAll(".ui-kanban-col")].map((c) => c.dataset.col).join() === "For you,Done"), "Jaken's own board: For you, Done");
-    await page.evaluate(() => boardsClose());
-    check(where, await until(page, () => !boardsUI.open && !document.querySelector(".ui-kanban") && !!document.querySelector('.today-home-agents .ui-group[data-group="jaken-jaken"]')),
-      "Back: the home, Jaken's group there");
+    await page.click(".ui-page-back");
+    check(where, await until(page, () => !boardsUI.open && ![...document.querySelectorAll(".ui-kanban")].some((k) => k.offsetParent) && (app.desk ? desk.current : app.session && app.session.id) === "jaken-jaken"),
+      `Back: his chat again (${await page.evaluate(() => here())})`);
+    check(where, await toHome() && await until(page, (r) => !!document.querySelector(r), ROW("jaken-jaken")), "the home again, Jaken's row there");
 
     // The search finds it, among Cards.
     await page.evaluate(() => { board.search.value = "lease"; boardSearch("lease"); });
-    check(where, await until(page, (s) => !!document.querySelector(`.today-found-tasks .tcard.k-bcard[data-card="${s}"]`), ids.c), "the search finds it");
+    check(where, await until(page, (s) => !!document.querySelector(s), found(ids.c)), "the search finds it");
     check(where, await page.evaluate(() => (document.querySelector(".today-found-tasks .tsec-title") || {}).textContent === "Cards"), "among Cards");
-    await tap(ids.c, "Signed");
-    check(where, await until(page, (s) => !document.querySelector(s) && !!document.querySelector(".undo-toast"), card(ids.c)), "pressed there: off what it found");
+    await tap(found(ids.c), "Signed");
+    check(where, await until(page, (s) => !document.querySelector(s) && !!document.querySelector(".undo-toast"), found(ids.c)), "pressed there: off what it found");
     await page.evaluate(() => { const u = document.querySelector(".undo-toast .text-btn"); if (u) u.click(); });
     check(where, await until(page, () => !!board.query && /“lease”/.test(document.querySelector(".board-today .today-summary").textContent)), "the search still up, not the home over it");
-    check(where, await until(page, (s) => !!document.querySelector(`.today-found-tasks ${s}`), card(ids.c).replace(".today:not([hidden]) ", "")), "Undo: back in what it found");
+    check(where, await until(page, (s) => !!document.querySelector(s), found(ids.c)), "Undo: back in what it found");
     await page.evaluate(() => { board.search.value = ""; boardSearch(""); });
 
     // Projects: your project's chat, none of the tasks.
     await page.click('.board-switch [data-tab="projects"]');
     check(where, await until(page, () => board.tab === "projects" && !!document.querySelector('.today-home-projects .tcard[data-id="proj-a"]')
-      && !document.querySelector(".today-home-agents") && !document.querySelector(".board-today .tcard.k-bcard")),
+      && !document.querySelector(".today-home-agents") && !document.querySelector(".board-today .tcard.k-bcard, .board-today .tcard.k-waiting")),
       `Projects: proj-a's chat, none of the tasks (${await page.evaluate(() => [...document.querySelectorAll(".today-home-projects .tcard-title")].map((t) => t.textContent).join())})`);
 
     // #/tasks (an old notification, tapped): the home on Agents, the keys on your agents, from wherever.
@@ -405,23 +470,26 @@ async function run(browser, base, layout) {
     const f = cli("task", "add", "--agent", "fireship-fireship", "--title", "Reply: from a notification", "--button", "Seen=Saw it", "--notify");
     check(where, f.rc === 0 && /^[0-9a-f]{6}$/.test(f.out) && /the task is up, but not on your phones/.test(f.err),
       `--notify with no phone to tell: the task up all the same, and said so (${f.out} ${f.err})`);
-    await until(page, (s) => !!document.querySelector(s), card(f.out));
+    await until(page, (s) => !!document.querySelector(s), LINE(f.out));
     await page.evaluate(() => go("#/b/fireship-fireship"));
     check(where, await until(page, (id) => boardsUI.open === "fireship-fireship" && !!document.querySelector(`.ui-kanban .ui-kanban-col[data-col="For you"] .tcard[data-card="${id}"]`), f.out),
       "#/b/fireship-fireship: Fireship's board, the task in For you");
     const was0 = sentNow().length;
-    await tap(f.out, "Seen");
-    check(where, await until(page, (s) => !document.querySelector(s) && !!document.querySelector(".undo-toast"), card(f.out)), "Seen, on the board: it goes, Undo");
+    await tap(onBoard(f.out), "Seen");
+    check(where, await until(page, (s) => !document.querySelector(s) && !!document.querySelector(".undo-toast"), onBoard(f.out)), "Seen, on the board: it goes, Undo");
     check(where, await sentBy(was0 + 1) && sentNow()[was0][2] === "Saw it", "then its message to Fireship");
     await page.evaluate(() => boardsClose());
     await until(page, () => !boardsUI.open && !!document.querySelector(".today-home-agents"));
 
-    // A new amarchy comes while Undo is up: the page waits for it (the press
-    // goes), then loads the new one.
+    // A new amarchy comes while Undo is up (a task pressed beside its agent's
+    // chat, Board on its row): the page waits for it (the press goes), then
+    // loads the new one.
     const e = cli("task", "add", "--agent", "fireship-fireship", "--title", "Reply: over an update", "--button", "Replied=Replied to e").out;
-    await until(page, (s) => !!document.querySelector(s), card(e));
+    await until(page, (s) => !!document.querySelector(`${s} .agent-board`), ROW("fireship-fireship"));
+    await page.click(`${ROW("fireship-fireship")} .agent-board`);
+    check(where, await beside("fireship-fireship") && await until(page, (s) => !!document.querySelector(s), inPane(e)), "Board on his row: his chat, the task beside it");
     const was = sentNow().length;
-    await tap(e, "Replied");
+    await tap(inPane(e), "Replied");
     await until(page, () => !!document.querySelector(".undo-toast"));
     const loaded = page.waitForEvent("load", { timeout: 20000 }).then(() => true).catch(() => false);
     await page.evaluate(() => { window.__old = true; lastUse.at = 0; app.updateSince = Date.now() - 200000; updated(); });
@@ -447,7 +515,7 @@ async function run(browser, base, layout) {
     if (!ONLY) for (const tone of ["dark", "light"]) {
       const p = shapes[`phone ${tone}`], w = shapes[`wide ${tone}`];
       const strip = (shape) => JSON.stringify(shape || null);
-      check(`phone = wide (${tone})`, !!p && strip(p) === strip(w), `the same agents, cards, words and buttons, and the same "1 more" (${strip(p) === strip(w) ? "" : `${strip(p)} vs ${strip(w)}`})`);
+      check(`phone = wide (${tone})`, !!p && strip(p) === strip(w), `the same rows, lines, cards, words and buttons (${strip(p) === strip(w) ? "" : `${strip(p)} vs ${strip(w)}`})`);
     }
   } finally {
     await browser.close();

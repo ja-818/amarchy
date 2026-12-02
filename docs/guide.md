@@ -93,27 +93,26 @@ priority:
 Start everything at once, then say what you're on. The home has two tabs, each
 with what's your move in it on its tab, the same on the phone and on a computer:
 
-- **Agents**: your assistant, then your agents, as a messaging app lists its
-  chats. Under each, what it needs from you: what it asks, the first card of
-  yours on each of its boards (a post to approve, with **Approve** right there),
-  the most pressing of your commitments due now (your assistant's), and the chats
-  it started, its missions. An agent with nothing for you is just its face, in a
-  row at the end.
-  See [Your agents](#your-agents) and [Your agents' boards](#your-agents-boards).
-- **Projects**: every other chat, under its project, in the order you set
-  (**Order projects…**). Each project's head says how many chats it has and how
-  many need you, folds with a tap, and has a **+** that starts a new chat in it.
-  **Pinned** chats (the flag) come first in their project, then the one you last
-  wrote to. **For later**, folded at the end, holds the chats you put there,
-  whatever their project; its head counts what needs you in it.
+- **Agents**: every agent of yours on top, your assistant first, as a messaging
+  app lists its chats (its picture, its last message, how many you haven't read;
+  what it asks you, with the answers right there), so you write to any of them in a
+  tap. An agent with cards waiting on you has **Board** and how many: a tap opens
+  its chat with its board beside it, where you work on them. Under your agents,
+  **Waiting on you**: the next of what they need from you, a line each (whose, what,
+  on which board), and your commitments due now (your assistant's); a tap on one
+  opens its agent's board beside its chat. See [Your agents](#your-agents) and
+  [Your agents' boards](#your-agents-boards).
+- **Projects**: your chats in three lists. **Needs you** first: what asks you, is
+  blocked, finished and you haven't seen, or was cut off, whatever its priority:
+  what to work on now. **In progress**: the rest (at work, ready, done to
+  complete). **For later**, folded: what you put there. In each, **pinned** chats
+  (the flag) first, then the one you last wrote to; every card names its project.
+  A chat an agent started (its mission) is here too, its agent's face on its card.
 
-A chat's state (Asks you, Working, New, Done) is a label on its card and never
-moves it, so nothing shifts while you read. **Needs you** shows only what waits on
-you on the tab you're on, and counts it: on Agents, what an agent asks, its
-missions asking you or done and not seen, your agents' cards and your commitments
-due; on Projects, the chats asking you, blocked or finished and not seen. Each tab
-says the same count. The app's icon counts both, plus the messages from your
-assistant and your agents you haven't read. `Tab` goes from one tab to the other,
+Each tab counts what's your move in it: on Agents, what an agent asks you, your
+agents' cards and your commitments due; on Projects, the chats in Needs you. The
+app's icon counts both, plus the messages from your assistant and your agents you
+haven't read. `Tab` goes from one tab to the other,
 and `Ctrl+Alt+↑` / `↓` are Agents and Projects; the app opens on the one you were on
 (the first time, Agents; Projects when you have no agent yet). Hold a
 card (a right click on a computer) to pin it or put it for later. Every chat
@@ -386,18 +385,14 @@ host's chats without anything else installed.
   every word found, the lines that have them lit; `Enter` opens the first, `Esc`
   empties it); and **New chat** (`Ctrl+Alt+↵`). On the phone the same, the search under
   it and New chat a +; the menu a sheet.
-- **Agents**: your assistant and your agents, each with what it needs
-  from you under it: its question's buttons, the first card of yours on each of its
-  boards (its buttons, Comment, Edit; "3 more on Post board" opens the board), your
-  commitments due now under your assistant (**Follow up**: your assistant drafts the
-  message to whoever you wait on; **Ask Jaken…**: tell it what to do about it;
-  **Done**), and its missions. The ones with nothing for you, faces in a row.
-- **Projects**: every other chat a card (its state, its goal and what
-  it last said, its question's buttons), under its project, pinned ones first.
-  **Needs you** shows only what asks you, what's blocked, what was interrupted
-  (**Resume**), what finished that you haven't opened yet, and your agents' cards. A
-  done chat's **Review** opens the link its last reply gave, **Complete mission**
-  closes it, with Undo; **Complete all**, by Needs you, closes every done one.
+- **Agents**: every agent of yours on top (its question's buttons on its row;
+  **Board** and how many, when its cards wait on you), and under them **Waiting on
+  you**, a line for each of what they need from you.
+- **Projects**: your chats in **Needs you** (what asks you, what's blocked, what
+  was interrupted, **Resume**; what finished that you haven't opened yet), **In
+  progress** and **For later**, pinned ones first, each naming its project. A done
+  chat's **Review** opens the link its last reply gave, **Complete mission** closes
+  it, with Undo; **Complete all**, by your score, closes every done one.
 - **An agent's chat** has its board beside it: the side panel's **Board**, open by
   itself (every card of yours on its boards, with their buttons, Comment and Edit;
   **Open** for the whole board), so you review what it needs while you text it.
@@ -466,8 +461,7 @@ host's chats without anything else installed.
   pasted** into it (`⌘V`, `Ctrl+V`), or a picture dropped on it or picked, goes
   with what you wrote: Claude sees it with its first message. `Enter` starts it
   and you stay on the board, on with the rest (as after sending any chat
-  something): it works under its project, and shows under **Needs you** once it's
-  done. `Esc` in its empty box (or `Ctrl+Alt+←`) puts it away.
+  something): it's In progress on Projects, and in **Needs you** once it's done. `Esc` in its empty box (or `Ctrl+Alt+←`) puts it away.
 - **A chat opened**, with a click or the keys (`Enter` on its card), takes the
   whole window, the keys in its box: write (or, when it asks you something, on
   its card: answer, approve). `↑` with nothing above it in the box goes up onto
@@ -1397,20 +1391,20 @@ amarchy secret forget NAME [--project <name>|--all]       # also: secret rm
 
 **Today** is the app's home, the same on the phone and on a computer: the board,
 its bar (the **Ⓐ**, **Agents** | **Projects**, the search, **New chat**: a **+** on
-the phone), **Needs you** and your score, then the tab you're on. It's what to do,
-without reading any chat, each thing on the card of whoever needs it (never on a
-tab of its own), each tab counting what's your move in it:
+the phone), your score, then the tab you're on. It's what to do, without reading
+any chat, each thing on the card of whoever needs it (never on a tab of its own),
+each tab counting what's your move in it:
 
 - **What's your move** is on its card, with its buttons: what a chat asks you (tap
   one and the answer goes to the chat; **Other…** opens it to say more), a
   permission's **Allow** and **Deny**, a secret to give (**Answer** opens the chat
-  at its card), a chat that's blocked; under each agent, the cards its boards wait
-  on you for ([Your agents' boards](#your-agents-boards)); under your assistant,
-  the three most pressing of the people to chase today (**Follow up**: your
-  assistant drafts the message) and your commitments due by tomorrow, late ones in
-  red, the rest a tap away. **Needs you** counts them all
-  and shows only them; the app's icon counts the same, plus the messages from your
-  assistant and your agents you haven't read.
+  at its card), a chat that's blocked: on Projects, under **Needs you**. On Agents,
+  under your agents, **Waiting on you**: a line for each card their boards wait on
+  you for ([Your agents' boards](#your-agents-boards)), and for the people to chase
+  today and your commitments due by tomorrow (late ones in red); a tap opens its
+  agent's board beside its chat, where its buttons are (**Follow up**: your
+  assistant drafts the message). Each tab counts its own; the app's icon counts
+  them all, plus the messages from your assistant and your agents you haven't read.
 - **Finish**: a chat exists to reach its goal and be closed. A chat whose goal is
   reached says **Done** with **Complete mission**; one stalled two days or more
   offers **Ask status** (it asks the chat where it stands, and to finish or say what
@@ -1592,16 +1586,15 @@ An agent has everything your assistant has but your loops file (Today's loops an
 their **Done**, **Follow up**, **Ask** and **New chat**, and Monday's recap stay your
 assistant's); it has [boards of its own](#your-agents-boards) instead:
 
-- **Its place**: the home's **Agents**, right under your assistant, in the order you
-  made them, whatever it does (asking you, it stays there, with the answers on its
-  row). Its row is a conversation's, as your assistant's is (its picture, its name,
-  its last message, when, how many unread). Under it, what it needs from you: the
-  first card of yours on each of its boards, with its buttons, and its missions
-  (below). With nothing for you, nothing unread and not typing, it's just its face,
-  in a row at the end of Agents: a tap opens its chat.
+- **Its place**: on top of the home's **Agents**, right under your assistant, in
+  the order you made them, whatever it does (asking you, it stays there, with the
+  answers on its row). Its row is a conversation's, as your assistant's is (its
+  picture, its name, its last message, when, how many unread), with **Board** and
+  how many when its cards wait on you; what they are is under your agents, in
+  **Waiting on you**.
 - **Its missions**: a chat it starts for real work (`amarchy new` from its chat, or
   from a mission of its) is its mission, and so is any chat in its own folder. It
-  shows under the agent, not under its project, its project named on it. It asks you
+  shows on Projects with your other chats, its agent's face on its card. It asks you
   on its own card, never through the agent, and the agent gets an automatic message
   when it says it's done and when you complete it (from the mission: **From** it),
   so it carries on with what that unblocks, or says nothing (`NO_REPLY`). `amarchy
@@ -1694,7 +1687,8 @@ sections, the steps, the buttons).
   in now.
 - **Real work gets a chat of its own**: an agent that needs code written or something
   built starts a chat for it (`amarchy new`), its mission, which has the working view;
-  what you need to do later goes on its board, under it on the home.
+  what you need to do later goes on its board, beside its chat (and a line on the
+  home's Waiting on you).
 - **Unread**: its row counts the messages it wrote since you last looked (none while
   it's on your screen), and so does the app's icon, with what needs you.
 
@@ -1702,18 +1696,16 @@ sections, the steps, the buttons).
 
 A board is an agent's, of what depends on you. Your assistant and every agent of
 yours keep them (an agent's posts to review, a lead to call, a form to sign), and you
-answer right from the home, on the phone as on a computer: press a card's buttons,
+answer beside the agent's chat, on the phone as on a computer: press a card's buttons,
 **comment** on it (the agent answers by revising the card), **edit** it in place,
 move it, or add a card for the agent to help you get done.
 
-- **On the home**, under its agent: the first card of yours on each of its boards
-  (one in a column of yours), with its buttons, and how many more there ("3 more on
-  Post board": a tap opens the board). Press one and the next comes up. Your
-  commitments (your loops file) are a board of your assistant's: the three most
-  pressing (whom to chase, what's due, the longest overdue first) are under it, the
-  rest a tap away ("4 more commitments"). **Needs
-  you** counts every card of yours, and so does the app's icon. To give an agent
-  something to do, text it.
+- **On the home**, on Agents: **Board** and how many on its agent's row, and under
+  your agents, **Waiting on you**: a line for each card of yours (its agent, its
+  title, its board; "3 more on Post board" when there are more), then your
+  commitments due now (your loops file, a board of your assistant's). A tap opens
+  the agent's chat with its board beside it. The Agents tab counts every card of
+  yours, and so does the app's icon. To give an agent something to do, text it.
 - **Beside its agent's chat**: on a computer the side panel's **Board**, open by
   itself on an agent's chat; on the phone **Board** on its bar, Chat | Board. Every
   card of yours on each of its boards, with its buttons, Comment and Edit (its head

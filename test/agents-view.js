@@ -1,12 +1,14 @@
 // Your agents in a browser, on the phone and on a computer alike: besides
-// your assistant, chats that live on (amarchy agents). On the home's Agents
-// tab (the first, the one it opens on), right after your assistant, in the
-// host's order, each a group: its row (its name and its picture: yours, else
-// its initial on its project's color), and under it its missions (a chat in
-// its own folder, no project named on it, not on Projects); one with nothing
-// for you, its face at the end. Never a mission: no Complete on its card, its
-// head, its menu or its keys, no Stalled, no Done to complete, not new for
-// Needs you, no priority. Working, it says typing… on its row, never a card on
+// your assistant, chats that live on (amarchy agents). On top of the home's
+// Agents tab (the first, the one it opens on), every one's row, right after
+// your assistant, in the host's order: its name and its picture (yours,
+// else its initial on its project's color); one with nothing for you its
+// row still, in its place (no faces, no groups). Its missions (a chat in its
+// own folder) are on Projects, among your chats, its picture on the card
+// and its project named, not under it on Agents. Never a mission: no
+// Complete on its card, its head, its menu or its keys, no Stalled, no Done
+// to complete, not new, no priority; Complete all, on Projects, counts the
+// chats and not it. Working, it says typing… on its row, never a card on
 // Projects. Asking you something, it's your move like any chat's, on the
 // Agents tab still (its row has the question, the tab counts it). Its chat:
 // its name and picture on the bar, "Message Fireship" in the box, no Done
@@ -14,7 +16,8 @@
 // its sheet and never shown anywhere else (the emoji is for chatting). Its sheet
 // (name, who it is, picture, chime, Not an agent any more), the sheet that
 // makes one, Settings' Agents and Tell me, the chimes' sheet with a tab each,
-// and its own chime when it rings. With screenshots.
+// and its own chime when it rings. The phone and wide: the same rows, chats
+// and mission's card. With screenshots.
 //
 //   node test/agents-view.js          both layouts
 //   node test/agents-view.js phone    one layout (phone | wide)
@@ -31,6 +34,7 @@ const { loadPlaywright, freePort, startServer, findChrome, page, ready, until, s
 
 const SHOTS = process.env.SHOTS || fs.mkdtempSync(path.join(os.tmpdir(), "agents-view-"));
 const ONLY = process.argv[2];
+const shapes = {};      // layout -> what the home showed (the phone and wide compared)
 
 // Your agents among the chats, out of order (the home puts them on its
 // Agents tab): Fireship (no picture of yours: its initial), done and merged,
@@ -54,24 +58,28 @@ const tab = async (p, which) => {
   return until(p, (w) => board.tab === w && !!document.querySelector(`.board-today .today-home-${w}`)
     && !document.querySelector(`.board-today .today-home-${w === "agents" ? "projects" : "agents"}`), which);
 };
-// What the home shows: the Agents tab's groups (each by its agent) and
-// faces, in order; the chats on the Projects tab; and whether Agents is the
-// first tab and the one it opens on. (Back on Agents after.)
+// What the home shows: the agents' rows on top of the Agents tab, in order
+// (and any group or face, of which there are none now); the chats on the
+// Projects tab; and whether Agents is the first tab and the one it opens
+// on. (Back on Agents after.)
+const ROWS = () => [...document.querySelectorAll(".board-today .today-home-agents .home-agents > .ticket > .tcard, .board-today .today-home-agents .home-agents > .tcard")].map((c) => c.dataset.id);
 const home = async (p) => {
   const first = await p.evaluate(() => ({ tabs: [...document.querySelectorAll(".board-switch .control")].map((t) => t.dataset.tab),
                                           on: board.tab, shown: !!document.querySelector(".board-today .today-home-agents") }));
-  const agents = await p.evaluate(() => {
+  const rows = await p.evaluate(ROWS);
+  const agents = await p.evaluate((rows) => {
     const a = document.querySelector(".board-today .today-home-agents");
-    return { groups: a ? [...a.querySelectorAll(".ui-group[data-group]")].map((g) => g.dataset.group) : [],
-             faces: a ? [...a.querySelectorAll(".ui-faces .tcard[data-id]")].map((c) => c.dataset.id) : [] };
-  });
+    return { rows, groups: a ? a.querySelectorAll(".ui-group").length : 0, faces: a ? a.querySelectorAll(".ui-faces, .tcard.k-face").length : 0,
+             // (Any chat's card there but the agents' rows: a mission under its agent, say.)
+             others: a ? [...a.querySelectorAll(".tcard[data-id]")].map((c) => c.dataset.id).filter((id) => !rows.includes(id)) : [] };
+  }, rows);
   await tab(p, "projects");
   const projects = await p.evaluate(() => [...document.querySelectorAll(".board-today .today-home-projects .tcard[data-id]")].map((c) => c.dataset.id));
   await tab(p, "agents");
   return { ...agents, projects, first: first.tabs.join() === "agents,projects" && first.on === "agents" && first.shown };
 };
-// An agent's group on the Agents tab (its row, and under it what's its).
-const GROUP = (id) => `.board-today .today-home-agents .ui-group[data-group="${id}"]`;
+// An agent's row on the Agents tab.
+const ROW = (id) => `.board-today .today-home-agents .home-agents .tcard[data-id="${id}"]`;
 const set = (p, id, o) => p.evaluate(([id, o]) => {
   app.view = { ...app.view, sessions: app.view.sessions.map((x) => (x.id === id ? { ...x, ...o, today: { ...x.today, ...(o.today || {}) } } : x)) };
   refresh();
@@ -100,10 +108,18 @@ async function run(browser, port, layout) {
   await ready(p);
   await until(p, () => !!document.querySelector(".board-today .tcard[data-id=fireship-fireship]"));
 
-  // Agents (the first tab, open): your assistant, then your agents in the host's order, each a group; Projects, none of them there.
+  // Agents (the first tab, open): every agent's row on top, your assistant first, then your agents in the host's order; Projects, none of them there.
   const order = await home(p);
-  check(where, JSON.stringify(order.groups) === JSON.stringify(["me-jaken", "scout-scout", "fireship-fireship"]) && !order.faces.length && order.first,
-        `Agents, the first tab, open: your assistant, then your agents in the host's order (${order.groups.join(", ")}; faces: ${order.faces.join(", ") || "none"})`);
+  check(where, JSON.stringify(order.rows) === JSON.stringify(["me-jaken", "scout-scout", "fireship-fireship"]) && order.first,
+        `Agents, the first tab, open: on top your assistant's row, then your agents' in the host's order (${order.rows.join(", ")})`);
+  check(where, !order.groups && !order.faces && !order.others.length, `each a row, no groups, no faces, no chat's card among them (${JSON.stringify(order)})`);
+  // Your assistant's row: Board and how many of your commitments wait on you (due now, whom to chase), each a line under Waiting on you, its picture on it.
+  const mine = await p.evaluate((r) => ({ board: ((document.querySelector(`${r} .agent-board`) || {}).textContent || "").replace(/\s+/g, " ").trim(),
+    others: ["scout-scout", "fireship-fireship"].some((id) => !!document.querySelector(`.today-home-agents .home-agents .tcard[data-id="${id}"] .agent-board`)),
+    head: ((document.querySelector(".today-home-agents .today-waiting .tsec-head") || {}).textContent || "").replace(/\s+/g, " ").trim(),
+    lines: [...document.querySelectorAll(".today-home-agents .today-waiting .tcard.k-waiting")].map((c) => [(c.querySelector(".tcard-title") || {}).textContent, !!c.querySelector(".tcard-head img.avatar")]) }), ROW("me-jaken"));
+  check(where, /^Board ?3$/.test(mine.board) && !mine.others && /^Waiting on you ?3$/.test(mine.head) && mine.lines.length === 3 && mine.lines.every((l) => l[1]),
+        `your assistant's row: Board 3, your commitments due now, a line each under Waiting on you with its picture (${JSON.stringify(mine)})`);
   check(where, order.projects.length && !order.projects.some((id) => /^(me-jaken|scout-scout|fireship-fireship)$/.test(id)),
         `the Projects tab: the chats, not your agents (${order.projects.join(", ")})`);
   const card = await p.evaluate(() => {
@@ -131,18 +147,27 @@ async function run(browser, port, layout) {
   check(where, JSON.stringify(parts.agents) === JSON.stringify(["scout-scout", "fireship-fireship"]) && ![...parts.fresh, ...parts.done, ...parts.stale, ...parts.ready].some((id) => /scout|fireship-fireship/.test(id)) && !parts.stalled,
         `not new, done, stalled or ready, as a mission is (${JSON.stringify(parts)})`);
   check(where, await p.evaluate(() => !document.querySelector(".today-summary .today-all")), "Agents: no Complete all (nothing of it to complete)");
+  await p.screenshot({ path: path.join(SHOTS, `${where}-agents.png`), fullPage: true });
+  await p.locator(".board-today .today-home-agents .home-agents").screenshot({ path: path.join(SHOTS, `${where}-agent-rows.png`) });      // (the agents' rows, on top)
+  // A chat in its folder: its mission, on Projects among your chats, its agent's picture on its card and its project named; not under it on Agents.
+  check(where, order.projects.includes("fireship-ideas") && !order.others.includes("fireship-ideas"), `a chat in its folder: on Projects, not on Agents (${order.projects.join(", ")})`);
   await tab(p, "projects");
   check(where, /Complete all 2/.test(await p.evaluate(() => (document.querySelector(".today-summary .today-all") || {}).innerText || "")), "Projects: Complete all counts the chats, not the agent");
+  const mission = await p.evaluate(() => {
+    const c = document.querySelector(".today-home-projects .tcard[data-id=fireship-ideas]"), own = document.querySelector(".today-home-projects .tcard[data-id=proj-later]");
+    const lead = c && c.querySelector(".tcard-head .avatar");
+    return c && { lead: lead ? `${lead.tagName.toLowerCase()}.${[...lead.classList].join(".")}` : "", letter: lead ? lead.textContent : "", chip: (c.querySelector(".tcard-chip") || {}).textContent || "",
+                  project: projectName("fireship"), title: (c.querySelector(".tcard-title") || {}).textContent, own: !!own && !own.querySelector(".tcard-head .avatar") };
+  });
+  check(where, mission && /^svg\..*letter/.test(mission.lead) && mission.letter === "F" && !!mission.chip && mission.chip === mission.project && mission.title === "Ideas: next week" && mission.own,
+        `its mission's card: Fireship's picture (its initial) on it, its project named; a chat of yours, none (${JSON.stringify(mission)})`);
+  await p.locator(".today-home-projects .tcard[data-id=fireship-ideas]").screenshot({ path: path.join(SHOTS, `${where}-agent-mission.png`) });      // (its mission, on Projects)
+  shapes[layout] = { rows: order.rows, projects: order.projects, mission };
   await tab(p, "agents");
-  check(where, await p.evaluate((g) => { const c = document.querySelector(`${g} .ui-group-kids .tcard[data-id=fireship-ideas]`);
-    return !!c && !c.querySelector(".tcard-chip"); }, GROUP("fireship-fireship")) && !order.projects.includes("fireship-ideas"),
-        "a chat in its folder: its mission, under it (no project named on it), not on Projects");
-  await p.screenshot({ path: path.join(SHOTS, `${where}-agents.png`), fullPage: true });
-  await p.locator(GROUP("fireship-fireship")).screenshot({ path: path.join(SHOTS, `${where}-agent-group.png`) });      // (Fireship's row and its mission)
 
   // Working: its row on Agents says typing…, no card of it on Projects. Asking you something: your move, its row still, its question and its picture, the Agents tab counting it.
   await set(p, "fireship-fireship", { status: "working" });
-  check(where, await until(p, (g) => /typing…/.test((document.querySelector(`${g} > .ticket .tcard-sub, ${g} > .tcard .tcard-sub`) || {}).innerText || ""), GROUP("fireship-fireship")),
+  check(where, await until(p, (r) => /typing…/.test((document.querySelector(`${r} .tcard-sub`) || {}).innerText || ""), ROW("fireship-fireship")),
         "working: its row on Agents, typing…");
   await tab(p, "projects");
   check(where, await p.evaluate(() => !!document.querySelector(".today-home-projects .tcard[data-id]") && !document.querySelector(".today-home-projects .tcard[data-id=fireship-fireship]")), "not a Working card on Projects");
@@ -159,13 +184,14 @@ async function run(browser, port, layout) {
   await back(p);
   await until(p, () => !/asks you/.test((document.querySelector(".board-today .tcard[data-id=fireship-fireship] .tcard-sub") || {}).innerText || ""));
 
-  // Nothing for you (nothing unread, no question, no mission, not working): its face, in the row at the end.
+  // Nothing for you (nothing unread, no question, not working): its row still, in its place, as a messaging app keeps a chat.
   await set(p, "scout-scout", { unread: 0 });
-  check(where, await until(p, () => { const f = document.querySelector(".today-home-agents .ui-faces .tcard.k-face[data-id=scout-scout]");
-    return !!f && !!f.querySelector("img.avatar") && !document.querySelector('.today-home-agents .ui-group[data-group="scout-scout"]'); }),
-        "Scout, nothing for you: its face, in the row at the end");
+  check(where, await until(p, (r) => { const c = document.querySelector(r);
+    return !!c && !c.querySelector(".ui-unread, .tcard-count") && !!c.querySelector(".tcard-head img.avatar") && !document.querySelector(".today-home-agents .ui-faces, .today-home-agents .tcard.k-face"); }, ROW("scout-scout")),
+        "Scout, nothing for you: its row, its picture, nothing unread on it; no face");
+  check(where, JSON.stringify(await p.evaluate(ROWS)) === JSON.stringify(["me-jaken", "scout-scout", "fireship-fireship"]), `and in its place (${await p.evaluate(ROWS)})`);
   await back(p);
-  await until(p, (g) => !!document.querySelector(g), GROUP("scout-scout"));
+  await until(p, (r) => !!document.querySelector(r), ROW("scout-scout"));
 
   // Its keys on the board: Ctrl+Alt+W (Complete) does nothing to it, nor x and p (plain keys only move).
   await p.evaluate(() => { const c = document.querySelector(".board-today .tcard[data-id=fireship-fireship] .tcard-head"); c.focus(); });
@@ -254,9 +280,11 @@ async function run(browser, port, layout) {
     const a = c && c.querySelector(".tcard-head svg.avatar.letter");
     return !!a && a.textContent === "F" && c.querySelector(".tcard-title").innerText === "Fireship" && !c.innerText.includes("💀"); }),
     "with an emoji: still its initial and its name, no emoji");
-  check(where, await p.evaluate((g) => { const c = document.querySelector(`${g} .tcard[data-id=fireship-ideas]`); return !!c && !c.innerText.includes("💀"); }, GROUP("fireship-fireship")),
-        "its mission: under it, no emoji");
   await p.screenshot({ path: path.join(SHOTS, `${where}-agents-emoji.png`), fullPage: true });
+  await tab(p, "projects");
+  check(where, await p.evaluate(() => { const c = document.querySelector(".today-home-projects .tcard[data-id=fireship-ideas]"); const a = c && c.querySelector(".tcard-head svg.avatar.letter");
+    return !!a && a.textContent === "F" && !c.innerText.includes("💀"); }), "its mission, on Projects: its initial on it, no emoji");
+  await tab(p, "agents");
   await p.evaluate(() => agentSheet(row("fireship-fireship")));
   const fields = await p.evaluate(() => { const s = [...document.querySelectorAll(".sheet")].pop();
     const e = s.querySelector(".identity-line .emoji-field"), tn = s.querySelector(".identity-line .input:not(.emoji-field)");
@@ -316,6 +344,10 @@ if (require.main === module) (async () => {
       if (ONLY && ONLY !== layout) continue;
       console.log(layout);
       await run(browser, port, layout).catch((e) => check(layout, false, `crashed: ${e.stack}`));
+    }
+    if (shapes.phone && shapes.wide) {
+      const a = JSON.stringify(shapes.phone), b = JSON.stringify(shapes.wide);
+      check("phone = wide", a === b, `the same rows on Agents, the same chats on Projects, the same mission's card${a === b ? "" : ` (${a} vs ${b})`}`);
     }
   } finally {
     await browser.close();

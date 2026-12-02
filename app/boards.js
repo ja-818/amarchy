@@ -1,11 +1,11 @@
 // ---- your agents' boards
 //
 // A board is an agent's (bin/amarchy "boards"): its columns the agent's,
-// its cards what depends on you. The home shows each agent's under it
-// (today.js homeAgentCards): the first card of yours on each of its boards,
-// its buttons right there, and how many more ("9 more on Posts"); your
-// commitments (your loops file, kept by your assistant) are a board of
-// their own, under your assistant. A board opens in the home's place
+// its cards what depends on you. The home's Agents tab has each agent's
+// Board (how many wait on you) and Waiting on you, the latest of them a
+// line each (today.js homeWaiting); your commitments (your loops file, kept
+// by your assistant) are a board of their own, your assistant's. You work
+// on them beside the agent's chat (BoardPane, below). A board opens in the home's place
 // (#/b/<board>, from there or from its agent's chat): its columns side by
 // side where there's room, one at a time on a phone (their tabs, a swipe),
 // every card in them. Back is where you came from.
@@ -162,7 +162,7 @@ function boardsLoops(v = app.view) {
   const cols = [["Now", [...p.chaseNow, ...p.dueNow], true], ["Waiting on others", p.waiting], ["This week", p.week],
                 ["Further out", p.later], ["Someday", p.someday]];
   return { key: "commitments", id: "commitments", loops: true, title: "Commitments", lead_name: name,
-           lead: (v.today.assistant || {}).id || "", yours: p.chaseNow.length + p.dueNow.length,
+           lead: (v.today.assistant || {}).id || "", yours: [...p.chaseNow, ...p.dueNow].filter((l) => !todayLoopDone(v, l)).length,      // (not one you said is Done)
            columns: cols.map(([n, ls, yours]) => ({ name: n, yours: !!yours, count: ls.length, loops: ls })) };
 }
 
@@ -219,6 +219,7 @@ function boardsClose() {
     boardsUI.edit = null;
     boardsUI.ask = null;
   }
+  if (!from) boardsUI.fromBoard = null;      // (not back to a chat: its Chat | Board forgotten)
   if (back) { history.back(); return; }
   if (from) { go(`#/s/${encodeURIComponent(from)}`); return; }
   boardsUI.open = null;
@@ -231,8 +232,8 @@ function boardsClose() {
   boardsUI.route = here();
   todayRedraw(false);      // the home as it was (todayFill keeps it), unless something changed meanwhile
   uiWhole();
-  // Its agent, in sight on the home.
-  const group = lead && board.box.querySelector(`.ui-group[data-group="${CSS.escape(lead)}"]`);
+  // Its agent's row, in sight on the home.
+  const group = lead && board.box.querySelector(`.home-agents .tcard[data-id="${CSS.escape(lead)}"]`);
   if (group) uiReveal(group, { scroller: board.scroll, block: "start" });
   boardRefocus();
 }
@@ -240,6 +241,7 @@ function boardsClose() {
 // Off the board open, at once, back to the home (a tab tapped, a search):
 // its address the home's again, where it was opened from let go.
 function boardsLeave() {
+  boardsUI.fromBoard = null;
   if (!boardsUI.open) return;
   boardsUI.open = null;
   boardsUI.edit = null;
@@ -767,7 +769,7 @@ function boardsFound(v, words) {
 }
 
 // The boards a chat leads (your assistant's, an agent's), in its order:
-// under its row on the home (today.js homeAgentCards), on its bar (Board)
+// beside its chat (BoardPane), on its row on the home (Board), on its bar
 // and in its menu.
 function boardsLedBy(s) {
   return boardsList().filter((b) => !b.legacy && chatKeyOf(b.machine || "", b.lead) === s.id && (!b.task || b.cards.length || b.yours));
@@ -871,7 +873,7 @@ function boardsPaneNodes(s, bs) {
       const kids = now.map((l) => { const n = todayLoop(l, v); n.todayData = JSON.stringify([l, (v.today.sent || {})[l.key] || null, (v.today.assistant || {}).name]); return n; });
       if (!kids.length) kids.push(h("p", { class: "today-note" }, "Nothing due now."));
       if (rest) kids.push(boardsMore(b, rest, `${rest} more commitment${rest === 1 ? "" : "s"}`, s.id));
-      const node = uiSection(`pane-${b.key}`, b.title, { count: now.length || null, extra: open }, kids);
+      const node = uiSection(`pane-${b.key}`, b.title, { count: b.yours || null, extra: open }, kids);
       node.dataset.board = b.key;
       return node;
     }

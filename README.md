@@ -25,9 +25,10 @@ One board says which one needs you and what for. You answer with a tap.
 ## What you get
 
 - **A board that says who needs you.** Two tabs, **Agents** and **Projects**, each counting
-  what waits on you there: what each agent needs from you sits right under it, and every
-  coding chat under its project, in the order you decide. **Needs you** filters to what
-  waits on you. A chat's question shows on its card: answer it there, without opening the chat.
+  what waits on you there. Projects puts what **Needs you** first, then what's **In
+  progress**, then **For later**. Agents has all your agents on top, a tap to text one, and
+  what they need from you under them. A chat's question shows on its card: answer it
+  there, without opening the chat.
 - **Briefings, not walls of text.** Every reply opens with what happened, what was checked and
   what's on you. Your choices are buttons; the details stay folded until you want them.
 - **Questions and permissions as buttons.** When Claude needs a yes, a choice or a plan
@@ -60,9 +61,9 @@ One board says which one needs you and what for. You answer with a tap.
   provider bills you, never amarchy), sets it up with Claude Code and amarchy, puts it on your
   tailnet and on your board. Then Sign in to Claude there, from the app.
 - **Agents with a job.** A chat that never ends: your inbox, your X account, Monday's report.
-  It texts you like a coworker, and what it needs from you (a post to approve) sits right
-  under its name on your home, and beside its chat while you text it, with the buttons:
-  approve with a tap, comment on a card and it revises it. Approving is yours alone. Real work, it starts as missions of its own:
+  It texts you like a coworker, and what it needs from you (a post to approve) is on a
+  board beside its chat while you text it, with the buttons: approve with a tap, comment on
+  a card and it revises it. Approving is yours alone. Real work, it starts as missions of its own:
   chats that ask you on their own cards, and that it hears back from when they're done.
   Each has a character it picks with you, a tone and an emoji it chats with (Calcifer: a proud,
   grumpy fire demon under contract, 🔥), and stays in it in every message.
@@ -135,11 +136,11 @@ More in the guide: [On Omarchy](docs/guide.md#on-omarchy).
 
 ## The app
 
-- **The home**: two tabs. **Agents**: your assistant and your agents, each with what it
-  needs from you under it, and its missions. **Projects**: each project's chats, each with
-  its name and what it's doing ("Needs your answer", "Working", "Done", "Ready"), pinned
-  on top, **For later** folded at the end. Each tab counts what waits on you; nothing
-  moves a card; **Needs you** filters to what waits on you.
+- **The home**: two tabs. **Agents**: your assistant and your agents on top, and under
+  them what they need from you, a line each. **Projects**: your chats in **Needs you**,
+  **In progress** and **For later** (folded), each with its name, its project and what
+  it's doing ("Needs your answer", "Working", "Done", "Ready"), pinned on top. Each tab
+  counts what waits on you.
 - **The chat**: what you said, what Claude says, the steps it took (folded into one line you
   can open), and the cards for its questions and permissions. Under it, the box you type in,
   with the model and how Claude asks for permission.

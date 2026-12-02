@@ -412,12 +412,10 @@ function boardSent(id) {
 
 // The next thing that's your move on the home, in its order (not but: the
 // one just answered): a chat that asks you, is blocked or finished unseen
-// (its ticket says so: boardTicket), a card of yours under an agent, a
-// commitment due.
+// (its ticket says so: boardTicket), on Agents what waits on you.
 function boardNextYours(but = null) {
   if (!board.box) return null;
-  return [...board.box.querySelectorAll(".ticket.yours, .ui-group-kids > .tcard.k-bcard, .ui-group-kids > .tcard.k-due, .ui-group-kids > .tcard.k-chase")]
-    .find((t) => (!but || t.dataset.id !== but) && !t.classList.contains("loop-told")) || null;      // (a commitment you said is Done: Sent)
+  return [...board.box.querySelectorAll(".ticket.yours, .today-waiting .tcard")].find((t) => !but || t.dataset.id !== but) || null;
 }
 
 // Sent: how much more waits on you on this tab (its count, the one

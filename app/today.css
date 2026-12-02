@@ -8,19 +8,22 @@
 .today-summary-text { min-width: 0; flex-shrink: 50; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* The home (today.js todayNodes): a tab at a time, Agents or Projects, in
-   the page's column; its groups (an agent's, a project's) a little apart. */
+   the page's column; its lists a little apart. */
 .home-part { display: flex; flex-direction: column; gap: var(--group-gap); min-width: 0; margin-top: 6px; }
 .home .tsec { margin-top: 0; }
 .home-none { flex-wrap: wrap; justify-content: space-between; }
-/* Projects' Complete all, by Needs you, a section head's button (not the
-   row's title size); your score at the row's end. */
+/* Agents: every agent's row, one under the other, on top. */
+.home-agents { display: flex; flex-direction: column; gap: var(--card-gap); }
+/* An agent's Board on its row (today.js todayAgentBoard): lit when its
+   cards wait on you, their count by it. */
+.tbtn.agent-board { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+.tbtn.agent-board .glyph svg { width: 16px; height: 16px; }
+.tbtn.agent-board.yours { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, var(--button-border)); }
+/* Your score at the summary's end; Projects' Complete all by it, a section
+   head's button (not the row's title size). */
+.today-summary .ui-score-box { margin-left: auto; }
 .today-summary .today-all { margin-left: auto; white-space: nowrap; font-size: var(--caption); min-height: var(--control-h-small); padding: 4px 10px; }
 .today-summary .today-all + * { margin-left: 0; }
-/* A project's head: its name in its color, how many chats, what needs you,
-   + a new chat in it. */
-.home-project-extra { display: inline-flex; align-items: center; gap: 6px; text-transform: none; letter-spacing: 0; }
-.home-project-new { height: var(--control-h-small); min-height: var(--control-h-small); min-width: var(--control-h-small); }
-.tsec-head .pchip { max-width: none; font-size: inherit; letter-spacing: inherit; }
 .today-clear { margin: 2px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
 .today-clear .glyph { color: var(--success); }
 .today-note { margin: 6px 2px 0; font-size: var(--caption); color: var(--text-muted); }

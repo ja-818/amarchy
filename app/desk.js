@@ -2021,7 +2021,6 @@ function deskMenu() {
       : s && uiPreviews(s).length ? { label: "Open the preview", icon: "preview", key: "Ctrl+Alt+O", act: () => uiPreviewGo(s) } : null,
     s && desk.current ? { label: "View", icon: "status", desk: true, group: () => ({ title: "View", items: viewItems() }) } : null,
     s && desk.current ? { label: "This chat", icon: "more", desk: true, group: () => ({ title: s.task || where(s), items: sessionItems(s) }) } : null,
-    !open && !board.query && !boardsUI.open ? { label: todayUI.needsOnly ? "Show everything" : "Only what needs you", icon: "waiting", act: () => todayNeedsOnly(!todayUI.needsOnly) } : null,
     s && isAgent(s) && boardsOf(s).length ? { label: boardsOf(s).length > 1 ? `${s.assistant_name || "Its"} boards` : `${s.assistant_name || "Its"} board`, icon: "board",
       detail: boardsOf(s).length > 1 ? "" : boardsOf(s)[0].title, group: boardsOf(s).length > 1 ? () => ({ title: "Boards",
         items: boardsOf(s).map((b) => ({ label: b.title, icon: "board", detail: boardsYoursOf(b) ? `${boardsYoursOf(b)} for you` : "", act: () => boardsGo(b.key, open === s.id ? s.id : null) })) }) : undefined,

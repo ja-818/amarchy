@@ -18,47 +18,51 @@ agents and one for projects."
 
 - The bar: the Ⓐ, **Agents | Projects** (each with what's your move there),
   the search, New chat. The same on the phone and a computer.
-- Under the bar: **Needs you** (the tab shown, filtered to what waits on you)
-  and your score; on Projects, Complete all.
+- Under the bar: your score; on Projects, Complete all. Each tab's count is
+  what's your move in it (the Needs you filter is gone: Projects' Needs you is
+  the list itself).
 - Tab switches; Ctrl+Alt+↑ / ↓ are Agents / Projects. The app opens on the tab
   you were on (Chats from before is Projects, Tasks is Agents).
 
 ## Agents
 
-Your assistant first, then your agents, in their order. Each agent is a group:
+Julian, after a day with the cards under each agent: "I just need to see all
+my agents on top, so I can easily write to them … the work I'll do it in the
+boards inside the agent."
 
-- **Its row**: picture, name, last message, unread, typing…; asking you
-  something, the question and its buttons right there (as before).
-- **Under it, what it needs from you**: the first card of each of its boards
-  that waits on you, with its buttons (Approve, Discard…). Press one and the
-  next moves up; "N more on Posts" opens the board. Your assistant's
-  commitments (your loops file) that are due now, the same way.
-- **Its missions**: the chats it started (or that work in its own folder),
-  as their usual cards.
-- An agent with nothing for you (nothing unread, no question, no card, no
-  mission) shrinks to its face, in one row of faces at the end. A tap opens
-  its chat.
-- **Its board beside its chat**: on a computer the side panel's Board, open by
-  itself on an agent's chat; on the phone Board on its bar, Chat | Board.
-  Every card of yours on each of its boards, with its buttons; Open for the
-  whole board.
+- **Every agent on top**, your assistant first, then the others in the order
+  you made them: picture, name, last message, unread, typing…; asking you
+  something, the question and its buttons right there. **Board N** on its row
+  when its cards wait on you: a tap opens its chat with its board beside it.
+- **Waiting on you**, under them: a line for each card of yours on their
+  boards (whose, what, which board), agent by agent in board order, then your
+  commitments due now (your assistant's); the first few, then "N more". A tap
+  opens the agent's board beside its chat.
+- **The work is beside the agent's chat**: on a computer the side panel's
+  Board, open by itself on an agent's chat; on the phone Board on its bar,
+  Chat | Board. Every card of yours on each of its boards, with its buttons;
+  Open for the whole board.
 - "Write a task" is gone: you text the agent.
 
 ## Projects
 
-- One group per project, in your order (Order projects…), only the ones with
-  open chats. Each card as before (asks, working, done, Complete mission,
-  streaks). A card never moves because of what it does.
-- Pinned chats first in their project; **For later** is one folded group at
-  the end.
-- The project filter (All projects ▾) and the At work / Now lists are gone:
-  the groups are the order.
+Julian: "they should work as before … needs you, in progress, for later, not
+everything separated by project … so I always see first what I need to be
+working with."
+
+- Every chat (an agent's mission too, its agent's face on its card) in three
+  lists: **Needs you** (asking, blocked, finished and not seen, cut off,
+  whatever its priority), **In progress** (the rest), **For later** (what you
+  put there; folded). Pinned first in each, then the one you last wrote to.
+  Every card names its project.
+- Complete all by your score when two or more are done.
 
 ## Agents' missions
 
 - A chat an agent starts (`amarchy new` from its chat, or from a mission of
   its) is that agent's: the session keeps `by: <agent id>`. A chat in an
-  agent's own folder is its too. The app shows them in the agent's group.
+  agent's own folder is its too. The app shows them on Projects with the
+  agent's face.
 - The mission asks you on its own card, never through the agent (the board
   is the control tower: no chat relays the others).
 - When an agent's mission reaches its goal, or you complete it, the agent is
@@ -75,3 +79,7 @@ Your assistant first, then your agents, in their order. Each agent is a group:
 2. 2026-12-02, after Julian tried it: two tabs, Agents | Projects, each with
    its count; an agent's board beside its chat (BoardPane: the side panel's
    Board, the phone's Chat | Board).
+3. 2026-12-02, after Julian tried the tabs: Agents is your agents on top and
+   Waiting on you under them (the work is beside each agent's chat); Projects
+   is Needs you, In progress, For later again, every card naming its project;
+   the Needs you filter, the agent groups and the faces are gone.

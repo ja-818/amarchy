@@ -1209,10 +1209,12 @@ class SessionView {
     this.mode = "chat";
     this.build();
     this.open();
-    // Back from its whole board, opened from its Chat | Board: its board again.
-    const back = typeof boardsUI !== "undefined" ? boardsUI.fromBoard : null;
-    if (typeof boardsUI !== "undefined") boardsUI.fromBoard = null;
-    if (back === id) this.setMode("board");
+    // Back from its whole board, opened from its Chat | Board: its board
+    // again (another chat opened on the way keeps it for when you're back).
+    if (typeof boardsUI !== "undefined" && boardsUI.fromBoard === id) {
+      boardsUI.fromBoard = null;
+      this.setMode("board");
+    }
     this.seen = setInterval(() => this.markSeen(), 10000);
     this.markSeen();
   }

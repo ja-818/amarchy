@@ -24,13 +24,7 @@
   --avatar-head: 40px;        /* over its chat */
   --avatar-inline: 32px;      /* in a button (Settings → Agents) */
   --avatar-big: 128px;        /* over its empty chat, in its sheet */
-  --avatar-face: 48px;        /* a quiet agent's face, in the home's row of faces (uiFaces) */
-  --face-width: 92px;         /* each face in that row */
-  /* A group (uiGroup): an agent's row, and what's its under it, joined by
-     a rule of its color down their left. */
-  --group-rule: 2px;
-  --group-indent: 12px;
-  --group-gap: 16px;          /* between one group and the next */
+  --group-gap: 16px;          /* between one list of cards and the next (the home's, an agent's boards beside its chat) */
   /* A chat that answered and you haven't opened since (uiCard unseen). */
   --unseen: var(--accent);
   --unseen-wash: 24%;         /* how much of it the card's ground has */
@@ -500,20 +494,6 @@ html.keyed .chat.writing .ui-in { outline: none; }
 .acts li.done::before { background: var(--text-muted); }
 .act-text { overflow-wrap: anywhere; }
 .act-due { color: var(--text-muted); font-size: var(--caption); font-weight: 400; white-space: nowrap; }
-
-/* A group (uiGroup): its card on top, what's its under it, indented, a
-   rule of its color (--ph) down their left. */
-.ui-group { display: flex; flex-direction: column; gap: var(--card-gap); min-width: 0; }
-.ui-group-kids { display: flex; flex-direction: column; gap: var(--card-gap); min-width: 0;
-                 margin-left: var(--group-indent); padding-left: var(--group-indent);
-                 border-left: var(--group-rule) solid color-mix(in srgb, var(--ph, var(--accent)) 55%, transparent); }
-/* A row of faces (uiFaces): each a card of its own (kind "face"), its
-   picture over its name. */
-.ui-faces { display: flex; flex-wrap: wrap; gap: var(--card-gap); }
-.ui-faces > * { flex: 0 0 var(--face-width); min-width: 0; }
-.tcard.k-face .tcard-head { flex-direction: column; justify-content: center; gap: 6px; min-height: 0; padding: 12px 6px 10px; text-align: center; }
-.tcard.k-face .tcard-head .avatar { --avatar-size: var(--avatar-face); }
-.tcard.k-face .tcard-title { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--caption); font-weight: 700; }
 
 .tsec { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .tsec-head { margin: 0; display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 2px;

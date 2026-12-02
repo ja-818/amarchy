@@ -506,9 +506,9 @@ function tourSlides() {
       title: "Organized, for once.",
       features: () => [
         feat(TOUR_COLUMNS, 4, "Inbox zero, but for robots.",
-             "Two tabs, **Agents** and **Projects**, each counting what needs you. Each project's chats under it; pin what matters. **For later** is the guilt pile."),
+             "Two tabs, **Agents** and **Projects**, each counting what needs you. On Projects, **Needs you** first, then **In progress**; pin what matters. **For later** is the guilt pile."),
         feat(TOUR_TASKS, 4, "A to-do list that does itself.",
-             "What an agent needs from you sits right under it, and beside its chat while you text it: a post to approve, a promise to keep. Approve with a tap; comment on a card and its agent revises it."),
+             "Your agents on top, a tap to text one. What they need from you waits under them, and beside each one's chat while you text it: a post to approve, a promise to keep. Approve with a tap; comment on a card and its agent revises it."),
         feat(TOUR_LOCK, 4, "Secrets stay secret.",
              "Keys and passwords never go in the chat: Claude asks for them in a card, and they stay on your machine."),
       ],
@@ -543,7 +543,7 @@ function tourSlides() {
       art: () => [art(tourBranches(), { scale: 4 }), art(tourBot("A"), { scale: 6, cls: "bob" })],
       body: [
         "**A project** is a repo. Each chat in it is one job: it works on its own branch, you ship it, the chat's done. Next.",
-        "**An agent** is a chat that never ends. Give it a name, a face and a job (your inbox, your X account, Monday's report). It texts you like a coworker who never logs off, puts what needs you right under its name, and starts missions of its own.",
+        "**An agent** is a chat that never ends. Give it a name, a face and a job (your inbox, your X account, Monday's report). It texts you like a coworker who never logs off, keeps what needs you on a board beside its chat, and starts missions of its own.",
       ],
       actions: () => [uiButton("New project…", tourNewProject), uiButton("New agent…", () => { closeSheets(); newAgentSheet(); })],
     },

@@ -13,10 +13,6 @@
 // - uiButton: an action on a card or a section.
 // - uiSection: a small head with a count (an action at its end), its cards;
 //   folded or not.
-// - uiGroup: one card on top (an agent's row) and what's its under it (the
-//   cards it needs you for, its missions), a rule in its color joining them.
-// - uiFaces: a row of faces (each a card of its own: a picture and a name),
-//   for those with nothing to say now (your quiet agents).
 // - uiFolds, uiFold: what's long, folded under heads that each say their
 //   point (a reply's sections): a tap opens one, the rest stay heads.
 // - uiBrief: what something comes to, and a few rows label by label (a
@@ -463,22 +459,6 @@ function uiSection(kind, title, { count = null, fold = null, extra = null } = {}
     h("summary", { "aria-label": `${title}, ${count}` }, head), h("div", { class: "tsec-cards" }, ...kids));
   d.addEventListener("toggle", () => uiState.open.set(kind, d.open));
   return d;
-}
-
-// A group: head, a card (an agent's row), and under it what's its (kids:
-// the cards it needs you for, its missions), a rule in its color (hue) down
-// their left joining them to it. kind: what it is (its class); id: whose.
-function uiGroup(head, kids = [], { kind = "", hue = null, id = "" } = {}) {
-  kids = kids.flat().filter(Boolean);
-  return h("div", { class: `ui-group${kind ? ` k-${kind}` : ""}${hue !== null ? ` ph-${hue}` : ""}`, "data-group": id || null },
-    head, kids.length ? h("div", { class: "ui-group-kids" }, ...kids) : null);
-}
-
-// Faces in a row (each a card of its own, uiCard kind "face": a picture,
-// a name under it; a tap opens it), wrapping where the row runs out.
-function uiFaces(cards, { label = "" } = {}) {
-  cards = cards.filter(Boolean);
-  return cards.length ? h("div", { class: "ui-faces", role: "group", "aria-label": label || null }, ...cards) : null;
 }
 
 // Folds, one under the other in one box (uiFold each).

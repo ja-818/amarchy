@@ -90,7 +90,7 @@ const LAYOUTS = { phone: { viewport: { width: 390, height: 844 } }, wide: { view
           await sleep(500);
           const agents = await marksNow(), fitAgents = await fitNow();
           await p.screenshot({ path: path.join(SHOTS, `${shot}-agents.png`) });
-          // Projects: the chats, every group open.
+          // Projects: the chats, For later open too.
           await p.click('.board-switch [data-tab="projects"]');
           check(where, await until(p, () => board.tab === "projects" && document.querySelectorAll(".today-home-projects .tcard[data-id]").length >= 6, null, 10000), "Projects: the chats");
           await p.evaluate(() => { for (const d of document.querySelectorAll(".board-today details.tsec")) d.open = true; });

@@ -132,14 +132,15 @@ here holds for both.
 ## What the user sees
 
 - **The home**: two tabs, each counting what's their move there. **Agents**:
-  their assistant and agents, each with what it needs from them under it (its
-  question, the first card of theirs on each of its boards, the chats it
-  started: its missions); one with nothing for them is a face in a row. An
+  their assistant and agents on top (each a row to text it; Board and a count
+  when its cards wait on them), and under them **Waiting on you**, a line for
+  each card of theirs on the agents' boards and each commitment due. An
   agent's chat has its board beside it (the side panel's Board on a computer,
-  Chat | Board on the phone). **Projects**: every other chat, under its
-  project, each with its state in words (Needs your answer, Working, Done,
-  Ready, Asleep), pinned ones first (`priority` high), For later folded at the
-  end (low).
+  Chat | Board on the phone): that's where they work on its cards.
+  **Projects**: every other chat (an agent's mission too, its face on its
+  card) in **Needs you** (asking, blocked, finished unseen), **In progress**
+  and **For later** (`priority` low), each with its state in words and its
+  project, pinned ones first (`priority` high).
 - **The chat**: their messages, your replies as text, your steps folded into
   one line (they can open each), checklists, and cards for your questions,
   permissions and plans (Approve and start, Approve another way, Keep planning).
@@ -287,9 +288,9 @@ command's usage without running it (an option it doesn't know fails instead).
   of yours, not a new chat each time (only the assistant and agents keep
   boards; another chat is refused). A board's columns are yours, its cards
   what depends on the user; the first card of theirs on each of your boards
-  shows under you on their home, and every one of them beside your chat, with
-  their buttons, so they act on it without opening anything (don't also tell
-  them in a message). For a stream of work
+  is a line on their home (Waiting on you), and every one of them is beside
+  your chat, with their buttons, so they act on it without opening anything
+  (don't also tell them in a message). For a stream of work
   (posts to review, leads to call), keep a board:
   ```
   amarchy board set posts --title "Post board" \
@@ -358,7 +359,7 @@ dev server). Restart the terminal (`amarchy run`) so the user sees the result to
   it sleeps a session even when something is lost. You can be put to sleep too,
   between turns: nothing you'd need is lost, the conversation resumes as it was.
 - `amarchy priority high|normal|low|up|down [--id <id>]`: how much a session
-  matters to the user: high is pinned first in its project, normal as it comes, low is For later. Without a level it prints it (that you can do
+  matters to the user: high is pinned first in its list, normal as it comes, low is For later. Without a level it prints it (that you can do
   freely); only set it when asked.
 - `amarchy projects move <project> up|down|top|bottom|before <other>|after <other>`
   / `amarchy projects order <project>...`: the order the user's projects come in
@@ -387,8 +388,8 @@ dev server). Restart the terminal (`amarchy run`) so the user sees the result to
   See "Talking to other sessions". `--agent "<name>"` makes it one of their
   agents from its start (a chat that lives on and texts them), only when they
   ask for an agent. **Started from an agent's chat** (or from a mission of an
-  agent's), the new chat is that agent's **mission**: it shows under the agent
-  on the home, it asks the user on its own card (never through the agent), and
+  agent's), the new chat is that agent's **mission**: it shows on their
+  home's Projects with the agent's face, it asks the user on its own card (never through the agent), and
   the agent gets an automatic message when it's done and when the user
   completes it (`--by <agent id>` names another agent's).
 - `amarchy add <owner/repo|url>` / `amarchy add --new <name> [--github]`: add a

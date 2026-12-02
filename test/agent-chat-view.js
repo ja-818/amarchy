@@ -3,8 +3,8 @@
 // picture, its name over its last message (typing… while it works, what it
 // asks you when it does), when it wrote, and how many of its messages you
 // haven't read, a round count; on the home's Agents tab (the one it opens
-// on) whatever it does: asking you, its row has the answers; one read, with
-// nothing for you, just its face in a row at the end. Its chat: its messages
+// on), every one on top, whatever it does: asking you, its row has the
+// answers; one read, with nothing for you, its row too, quiet. Its chat: its messages
 // in bubbles on the left, yours on the right, each with its time (yours with
 // ticks), the day between them, its steps one quiet line, a tap away, never open by themselves; what a script
 // or another chat sent, a quiet line in the middle; three dots while it
@@ -84,14 +84,16 @@ async function run(browser, port, layout) {
     count: (c.querySelector(".ui-unread") || {}).innerText || "", complete: [...c.querySelectorAll(".tbtn")].some((b) => /Complete|Seen/.test(b.innerText)),
     pill: !!c.querySelector(".tpill") })));
   const scout = rows.find((r) => r.id === "scout-scout") || {}, jaken = rows.find((r) => r.id === "me-jaken") || {};
-  check(where, rows.map((r) => r.id).join() === "me-jaken,scout-scout" && await p.evaluate(() => board.tab === "agents" && !!document.querySelector(".board-today .today-home-agents") && !document.querySelector(".board-today .today-home-projects")),
-    `your assistant and your agents with something for you, on the Agents tab, in order (${rows.map((r) => r.id).join()})`);
+  check(where, rows.map((r) => r.id).join() === "me-jaken,scout-scout,fireship-fireship" && await p.evaluate(() => board.tab === "agents"
+    && document.querySelectorAll(".board-today .today-home-agents .home-agents .tcard.k-assistant").length === 3 && !document.querySelector(".board-today .today-home-projects")),
+    `your assistant and every agent of yours, on top of the Agents tab, in order (${rows.map((r) => r.id).join()})`);
   check(where, scout.two && scout.avatar >= 40 && scout.name === "Scout", `a row: its picture, big, and its name (${JSON.stringify(scout)})`);
   check(where, /Two posts worth a reply/.test(scout.sub), "its last message under its name");
   check(where, scout.count === "3" && scout.lit && /\d/.test(scout.time), `how many you haven't read, its time lit (${scout.count}, ${scout.time})`);
   check(where, jaken.count === "1", "your assistant's too");
-  check(where, !rows.some((r) => r.id === "fireship-fireship") && await p.evaluate(() => !!document.querySelector('.today-home-agents .ui-faces .tcard.k-face[data-id="fireship-fireship"]')),
-    "one you've read, with nothing for you: just its face, in the row at the end");
+  const fire = rows.find((r) => r.id === "fireship-fireship") || {};
+  check(where, fire.two && fire.name === "Fireship" && /12 likes/.test(fire.sub) && !fire.count && !fire.lit && await p.evaluate(() => !document.querySelector(".today-home-agents .ui-faces, .today-home-agents .k-face")),
+    `one you've read, with nothing for you: its row too, quiet (no count, its time not lit), no faces (${JSON.stringify(fire)})`);
   check(where, !rows.some((r) => r.complete || r.pill), "no Complete, no Seen, no state pill on them");
   const row = await p.evaluate(() => { const c = document.querySelector(".board-today .tcard[data-id=scout-scout]"), r = (q) => c.querySelector(q).getBoundingClientRect();
     return { side: r(".ui-unread").left > r(".tcard-sub").right - 2, under: r(".ui-unread").top >= r(".tcard-time").bottom - 1, sub: r(".tcard-sub").top >= r(".tcard-title").bottom - 1 }; });

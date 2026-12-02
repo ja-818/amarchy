@@ -144,7 +144,7 @@ const CHATS = [
   { id: "proj-perm", repo: "proj", name: "perm", task: "Deploy: the site", status: "waiting", asks: "Claude asks to run ls", engine: "chat", path: "/tmp/p", today: T({}),
     permission: { request_id: "req-9", tool: "Bash" } },
   { id: "proj-other", repo: "proj", name: "other", task: "Docs: the guide", status: "idle", engine: "chat", path: "/tmp/o", today: T({ goal: "Write the guide" }) },
-  // Your assistant: your commitments (a loop due today) under it on the home, and a board of their own.
+  // Your assistant: your commitments (a loop due today) in Waiting on you on the home, and a board of their own.
   { id: "me-jaken", repo: "me", name: "jaken", task: "Jaken", status: "idle", engine: "chat", path: "/tmp/j", assistant: "main", assistant_name: "Jaken", today: T({}) },
 ];
 const ITEMS = [
@@ -406,19 +406,19 @@ async function onTheBoard(p, where) {
   const tapped = await p.evaluate(async () => {
     const t = performance.now();
     document.querySelector('.board-switch [data-tab="agents"]').click();
-    const drawn = !!document.querySelector('.board-today .today-home-agents .ui-group[data-group="me-jaken"]') && !document.querySelector(".board-today .today-home-projects");
+    const drawn = !!document.querySelector('.board-today .today-home-agents .home-agents .tcard[data-id="me-jaken"]') && !document.querySelector(".board-today .today-home-projects");
     return { drawn, took: performance.now() - t, on: (document.querySelector(".board-switch .control.on") || {}).dataset.tab };
   });
   check(where, tapped.drawn && tapped.on === "agents" && tapped.took < 100, `the Agents tab, tapped: drawn, lit, in ${Math.round(tapped.took)} ms (${JSON.stringify(tapped)})`);
-  // The home (your commitment under your assistant), a board in its place (your commitments), the home again: its cards as they were.
+  // The home (your commitment in Waiting on you), a board in its place (your commitments), the home again: its cards as they were.
   const was = await p.evaluate(() => { window.__first = document.querySelector(".board-today > .home .tcard");
-    return !!window.__first && /Send the invoice/.test((document.querySelector('.today-home-agents .ui-group[data-group="me-jaken"]') || {}).innerText || ""); });
+    return !!window.__first && /Send the invoice/.test((document.querySelector(".today-home-agents .today-waiting") || {}).innerText || ""); });
   await p.evaluate(() => boardsOpen("commitments"));
   const shown = await until(p, () => !!document.querySelector(".board-today .ui-kanban") && /Send the invoice/.test(document.querySelector(".board-today").innerText));
   await p.evaluate(() => boardsClose());
   const home = await until(p, () => !!document.querySelector(".board-today > .home") && !document.querySelector(".board-today .ui-kanban"));
   const same = await p.evaluate(() => document.querySelector(".board-today > .home .tcard") === window.__first);
-  check(where, was && shown && home && same, `the home (your commitment under Jaken), a board, the home: the board drawn, then the home's cards as they were, not drawn again (${JSON.stringify({ was, shown, home, same })})`);
+  check(where, was && shown && home && same, `the home (your commitment waiting on you), a board, the home: the board drawn, then the home's cards as they were, not drawn again (${JSON.stringify({ was, shown, home, same })})`);
 
   // Pressed: lit the moment it's pressed (no fade in).
   const pressed = await p.evaluate(() => {
