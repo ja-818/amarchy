@@ -407,10 +407,12 @@ plugin_relink() {
 }
 
 # The processes the Ⓐ in the running bar follows amarchy with (`amarchy bar
-# --follow`, one for each bar it's on). A bar that rebuilt the Ⓐ ended them
-# (and started its own again): how a reload is known to have happened.
+# --follow`, one for each bar it's on: python running amarchy, nothing else,
+# not a shell whose command only says those words). A bar that rebuilt the Ⓐ
+# ended them (and started its own again): how a reload is known to have
+# happened.
 bar_pids() {
-  pgrep -u "$(id -u)" -f 'amarchy bar --follow' 2>/dev/null | tr '\n' ' ' || true
+  pgrep -u "$(id -u)" -f '^[^ ]*python[0-9.]* [^ ]*/amarchy bar --follow$' 2>/dev/null | tr '\n' ' ' || true
 }
 
 # A process runs ($1): there, and not a zombie (ended, its parent not told
