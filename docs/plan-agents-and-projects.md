@@ -66,7 +66,7 @@ Your assistant first, then your agents, in their order. Each agent is a group:
    completed), Needs you and the app's icon counting the agents' cards, the
    guide, README (its pictures drawn again with demo agents), tour, skill
    and the server's words.
-2. **Next**: the board inside an agent's chat, so you review its cards while
-   you text it: the side panel's **Board** tab on a computer, **Chat | Board**
-   on the phone (as Chat | Preview), each listing its cards of yours with
-   their buttons, the whole board a tap away.
+2. **Maybe next** (Julian's call: the in-app Preview panel was taken back the
+   same day): the board inside an agent's chat, so you review its cards
+   while you text it, a side panel tab on a computer and Chat | Board on the
+   phone. Until then, Board on the agent's bar opens it in the home's place.

@@ -4,8 +4,11 @@
 # config in Lua). install.sh runs this; safe to run again.
 #
 #   - the Ⓐ in the bar: the shell plugin amarchy.chats (omarchy/plugin),
-#     linked into ~/.config/omarchy/plugins and put on the bar the first
-#     time (where you move it, or whether you take it off, is yours after)
+#     linked into ~/.config/omarchy/plugins and put on the bar's right side
+#     the first time, among Omarchy's icons (where you move it, or whether
+#     you take it off, is yours after); one an amarchy from before put on
+#     the left goes to the right, once; an update that changes it has the
+#     running shell reload its plugins (it doesn't see through the link)
 #   - the key, Super+Shift+R unless `amarchy key` says another (or off), and
 #     the desktop app's window see-through as Omarchy's terminals are:
 #     omarchy/hypr/amarchy.lua, loaded from ~/.config/hypr/hyprland.lua by a
@@ -24,6 +27,9 @@
 #   omarchy/install.sh --uninstall take them all away
 #   omarchy/install.sh --menu      only the Omarchy menu's entry, its key
 #                                  hint again (amarchy key runs it)
+#   omarchy/install.sh --plugin    only the running bar on the Ⓐ's files as
+#                                  they are now, if a reload didn't go
+#                                  through (amarchy update runs it)
 #
 # Each file it changes is backed up first (<file>.amarchy-bak.<time>, the
 # last three kept), and only when what it writes is new. The running shell
@@ -32,13 +38,14 @@
 
 set -euo pipefail
 
-uninstall=0 menu_only=0
+uninstall=0 menu_only=0 plugin_only=0
 for arg in "$@"; do
   case $arg in
     --uninstall) uninstall=1 ;;
     --menu) menu_only=1 ;;
+    --plugin) plugin_only=1 ;;
     -h | --help) sed -n '3,/^$/s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; exit 0 ;;
-    *) echo "usage: omarchy/install.sh [--uninstall | --menu]" >&2; exit 2 ;;
+    *) echo "usage: omarchy/install.sh [--uninstall | --menu | --plugin]" >&2; exit 2 ;;
   esac
 done
 
@@ -57,6 +64,10 @@ plugin_dir="$config/omarchy/plugins/$plugin_id"
 # The Ⓐ was put on the bar once: never again by an update (you may have
 # moved it, or taken it off).
 placed="$state/omarchy-bar-placed"
+# The Ⓐ is on the right, or was moved there once from the end of the left,
+# where an amarchy from before put it: never moved again (you may have put
+# it back).
+on_right="$state/omarchy-bar-right"
 # shell.json was made by amarchy from Omarchy's defaults (there was none):
 # gone again on --uninstall while it's still just those.
 shell_made="$state/omarchy-shell-json-made"
@@ -64,6 +75,9 @@ load_line="dofile(\"$repo/omarchy/hypr/amarchy.lua\") -- amarchy"
 # What omarchy/hypr/amarchy.lua said when Hyprland last read it: an update
 # that changes it (not the line that loads it) has Hyprland read it again.
 hypr_read="$state/omarchy-hypr-read"
+# What omarchy/plugin said when the running shell last loaded it (see
+# plugin_fresh).
+plugin_read="$state/omarchy-plugin-read"
 # What the amarchy from before put here (its plugin, "amarchy", and a theme
 # hook that ran a command it no longer has).
 old_plugin_dir="$config/omarchy/plugins/amarchy"
@@ -105,7 +119,10 @@ replace_if_changed() {
 }
 
 # Omarchy 4 is here: its shell, and Hyprland's config in Lua. Its commands
-# go on the PATH when they aren't (a session's terminal, a systemd unit).
+# go on the PATH when they aren't (a session's terminal, a systemd unit:
+# amarchy update's timer, the app's service), and OMARCHY_PATH in their
+# environment, which omarchy-shell needs to find the running shell (without
+# it, every question to the shell fails).
 omarchy_here() {
   local root=${OMARCHY_PATH:-}
   if [[ -z $root && -f /etc/omarchy.conf ]]; then
@@ -114,8 +131,14 @@ omarchy_here() {
   root=${root:-/usr/share/omarchy}
   [[ -d $root/shell && -f $hypr_conf ]] || return 1
   omarchy_root=$root
+  export OMARCHY_PATH=$root
   [[ :$PATH: == *":$root/bin:"* ]] || PATH="$PATH:$root/bin"
   command -v omarchy-shell >/dev/null
+}
+
+# Omarchy's shell (Quickshell, as quickshell or qs) runs for this user.
+shell_running() {
+  pgrep -u "$(id -u)" -x 'quickshell|qs' >/dev/null 2>&1
 }
 
 # The running shell, asked something (omarchy-shell shell <method> ...): its
@@ -125,12 +148,13 @@ shell_ask() {
   OMARCHY_SHELL_IPC_TIMEOUT=${OMARCHY_SHELL_IPC_TIMEOUT:-3} omarchy-shell shell "$@" 2>/dev/null
 }
 
-# shell.json changed by a jq filter, when there is one and the result reads.
+# shell.json changed by a jq filter ($1, its --arg's after it), when there
+# is one and the result reads.
 edit_shell_json() {
   [[ -f $shell_json ]] && command -v jq >/dev/null || return 1
   local tmp
   tmp=$(tmp_beside "$shell_json")
-  if jq "$1" "$shell_json" >"$tmp" 2>/dev/null && jq -e '.version' "$tmp" >/dev/null 2>&1; then
+  if jq "${@:2}" "$1" "$shell_json" >"$tmp" 2>/dev/null && jq -e '.version' "$tmp" >/dev/null 2>&1; then
     replace_if_changed "$shell_json" "$tmp" || true
   fi
   rm -f "$tmp"
@@ -141,6 +165,20 @@ in_shell_json() {
   [[ -f $shell_json ]] && command -v jq >/dev/null &&
     jq -e --arg id "$1" '[.plugins[]?.id, .bar.layout[]?[]?.id] | index($id)' "$shell_json" >/dev/null 2>&1
 }
+
+# Whether a widget ($2) is in one section of the bar ($1) in shell.json.
+in_bar_section() {
+  [[ -f $shell_json ]] && command -v jq >/dev/null &&
+    jq -e --arg s "$1" --arg id "$2" '(.bar.layout[$s] // []) | map(if type == "object" then .id else . end) | index($id)' \
+      "$shell_json" >/dev/null 2>&1
+}
+
+# jq: an entry ($e) on the bar's right side where Omarchy puts a widget
+# there, right after its tray (none: at the end), as the shell does.
+jq_to_right='def ids: map(if type == "object" then .id else . end);
+  def to_right($e): .bar.layout.right = ((.bar.layout.right // []) as $r
+    | ($r | ids | index("omarchy.tray")) as $t
+    | if $t == null then $r + [$e] else $r[:$t + 1] + [$e] + $r[$t + 1:] end);'
 
 # A plugin off the bar and out of shell.json: through the running shell,
 # which writes shell.json and shows it at once, and then in the file itself
@@ -326,22 +364,91 @@ look_remove() {
   return 0
 }
 
+# The Ⓐ an amarchy from before put at the end of the bar's left side: to the
+# right, among Omarchy's icons, once. Through the running shell (it moves it
+# at once), else in shell.json; one you moved elsewhere, or took off, stays
+# where it is. Tried again next time if it couldn't.
+bar_to_right() {
+  if in_bar_section left "$plugin_id"; then
+    shell_ask moveBarWidget "$plugin_id" '{"fromSection":"left","section":"right"}' >/dev/null || true
+    if in_bar_section left "$plugin_id"; then
+      edit_shell_json "$jq_to_right"' (.bar.layout.left // []) as $l
+        | ($l | ids | index($id)) as $i
+        | if $i == null then . else .bar.layout.left = ($l[:$i] + $l[$i + 1:]) | to_right($l[$i]) end' \
+        --arg id "$plugin_id" || true
+    fi
+    in_bar_section left "$plugin_id" && return 0
+    did+=("the Ⓐ to the bar's right side")
+  fi
+  mkdir -p "$state"
+  date -Is >"$on_right"
+}
+
+# The plugin's files, summed: what an update that changes the Ⓐ changes.
+plugin_sum() {
+  (cd "$repo/omarchy/plugin" && find . -type f ! -name '.*' -print0 | LC_ALL=C sort -z | xargs -0 cksum) | cksum
+}
+
+# The link to the plugin replaced by a new one to the same place, in one
+# step (a rename over it). The shell's watcher sees the plugin's entry in its
+# folder change, as when you edit a plugin, and reloads it with fresh code.
+# The new link waits under a hidden name, which the watcher ignores.
+plugin_relink() {
+  local tmp
+  tmp="$(dirname "$plugin_dir")/.$plugin_id.amarchy-new"
+  rm -f "$tmp"
+  ln -s "$repo/omarchy/plugin" "$tmp" 2>/dev/null && mv -Tf "$tmp" "$plugin_dir" 2>/dev/null && return 0
+  rm -f "$tmp"
+  return 1
+}
+
+# The running shell on the Ⓐ as this checkout has it now. The shell watches
+# its plugins folder (inotifywait -r), which doesn't follow the link into
+# this checkout: an update that changes the plugin's files goes unseen, and
+# the bar keeps the Ⓐ it loaded. So when they changed since it last loaded
+# them, it reloads them, once: through Omarchy's reloadPlugins ("for an
+# update that kept its manifest"), else (a shell without it over IPC, as
+# Omarchy 4.5, or one that can't be reached from here) by the link replaced,
+# which its own watcher takes. A link just made ($1) needs neither: the
+# shell sees the link come. With no shell running, it reads the files when
+# it starts. Whatever didn't go through is tried again: on the next update,
+# and by every amarchy update in between (--plugin).
+plugin_fresh() {
+  local now
+  now=$(plugin_sum)
+  [[ $now == "$(cat "$plugin_read" 2>/dev/null)" ]] && return 0
+  if [[ -z ${1:-} ]] && shell_running; then
+    if OMARCHY_SHELL_IPC_TIMEOUT=${OMARCHY_SHELL_IPC_TIMEOUT:-3} omarchy-shell shell reloadPlugins >/dev/null 2>&1 ||
+      plugin_relink; then
+      did+=("the Ⓐ reloaded in the bar")
+    else
+      echo "amarchy: the bar didn't reload the Ⓐ (couldn't replace $plugin_dir); tried again on the next amarchy update" >&2
+      return 0
+    fi
+  fi
+  mkdir -p "$state"
+  echo "$now" >"$plugin_read"
+}
+
 install_home() {
   old_plugin_off
-  # The Ⓐ: the plugin, a link to this checkout (an update reaches it, and the
-  # shell reloads a plugin whose files change).
+  # The Ⓐ: the plugin, a link to this checkout (an update reaches its files;
+  # plugin_fresh has the running shell load them).
+  local linked=""
   mkdir -p "$(dirname "$plugin_dir")"
   if [[ $(readlink "$plugin_dir" 2>/dev/null) != "$repo/omarchy/plugin" ]]; then
     rm -rf "$plugin_dir"
     ln -s "$repo/omarchy/plugin" "$plugin_dir"
     did+=("the Ⓐ in the bar")
+    linked=1
   fi
   shell_ask rescanPlugins >/dev/null || true
-  # On the bar the first time, at the end of its left side: through the
-  # running shell, else in shell.json (read when the shell starts).
+  # On the bar the first time, on its right side among Omarchy's icons (after
+  # the tray): through the running shell, else in shell.json (read when the
+  # shell starts).
   if [[ ! -f $placed ]]; then
     local put
-    put=$(shell_ask putBarWidget "$plugin_id" '{"section":"left"}' || true)
+    put=$(shell_ask putBarWidget "$plugin_id" '{"section":"right"}' || true)
     if [[ $put != ok ]] && ! in_shell_json "$plugin_id"; then
       # No shell.json yet (the bar as Omarchy ships it): Omarchy's own
       # defaults, as the shell writes them when it first saves a change.
@@ -350,13 +457,19 @@ install_home() {
         cp "$omarchy_root/config/omarchy/shell.json" "$shell_json"
         touch "$shell_made"
       fi
-      edit_shell_json "$(printf 'if ([.bar.layout[]?[]?.id] | index("%s")) then . else .bar.layout.left = ((.bar.layout.left // []) + [{"id":"%s"}]) end' "$plugin_id" "$plugin_id")" || true
+      edit_shell_json "$jq_to_right"' if ([.bar.layout[]?[]? | if type == "object" then .id else . end] | index($id))
+        then . else to_right({"id": $id}) end' --arg id "$plugin_id" || true
     fi
     if [[ $put == ok ]] || in_shell_json "$plugin_id"; then
       mkdir -p "$state"
       date -Is >"$placed"
+      date -Is >"$on_right"
     fi
+  elif [[ ! -f $on_right ]]; then
+    bar_to_right
   fi
+  # Last: a reload rebuilds the bar's plugins, and puts or moves wait for none.
+  plugin_fresh "$linked"
   hypr_line "$load_line"
   menu_entry
   look_install
@@ -404,7 +517,7 @@ remove_home() {
     did+=("the Ⓐ in the bar")
   fi
   shell_ask rescanPlugins >/dev/null || true
-  rm -f "$placed"
+  rm -f "$placed" "$on_right" "$plugin_read"
   hypr_line ""
   menu_block ""
   look_remove
@@ -412,6 +525,14 @@ remove_home() {
 
 if ((menu_only)); then
   if omarchy_here; then menu_entry; fi
+  exit 0
+fi
+
+if ((plugin_only)); then
+  if omarchy_here && [[ -L $plugin_dir ]]; then
+    plugin_fresh
+    ((${#did[@]})) && say "On Omarchy: $(IFS=,; echo "${did[*]}" | sed 's/,/, /g')."
+  fi
   exit 0
 fi
 
@@ -430,7 +551,7 @@ if omarchy_here; then
   # Something else of this machine's Hyprland on that key too (its own
   # bindings, a newer Omarchy): said, with how to pick another.
   [[ -x $bin_dir/amarchy ]] && "$bin_dir/amarchy" key --check 2>/dev/null | sed 's/^/  /' || true
-  echo "  Ⓐ in the bar: lights up when a chat needs you, and says how many"
+  echo "  Ⓐ in the bar (on its right): red when a chat needs you; a click opens it"
 else
   remove_home
   ((${#did[@]})) && say "Took away what an amarchy from before left on Omarchy: $(IFS=,; echo "${did[*]}" | sed 's/,/, /g')."
