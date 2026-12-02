@@ -45,11 +45,11 @@
   flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 4px 8px 12px; box-sizing: border-box;
   font: inherit; text-align: left; color: var(--text); background: none; border: 0; cursor: pointer;
 }
-.art-toggle:focus-visible, .keyed .art-toggle.ui-in { outline: 2px solid var(--accent); outline-offset: -2px; }
+.art-toggle:focus-visible, .keyed .art-toggle.ui-in { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 @media (hover: hover) { .art-head:hover { background: var(--control-hover); } }
 .art-ic {
   flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px;
-  background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent-text);
 }
 .art-ic .ic, .art-ic svg { width: 15px; height: 15px; display: block; }
 .art-message .art-ic { background: color-mix(in srgb, var(--success) 16%, transparent); color: var(--success); }
@@ -68,7 +68,7 @@
 .art-btn.primary { color: var(--primary-text); background: var(--primary-bg); border-color: var(--primary-bg); }
 /* A number alone (one of several of the same: Copy image 1 2 3): round. */
 .art-btn.num { min-width: var(--control-h); padding: 4px 0; }
-.art-btn:focus-visible, .keyed .art-btn.ui-in { outline: 2px solid var(--accent); outline-offset: 2px; }
+.art-btn:focus-visible, .keyed .art-btn.ui-in { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .art-body { display: flex; flex-direction: column; gap: 10px; padding: 0 12px 12px 52px; min-width: 0; }
 .art-pre {
   white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; padding: 10px 12px; border-radius: var(--radius-item);
@@ -86,7 +86,7 @@
 .art-field .k { flex: none; min-width: 4.5em; color: var(--text-muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; font-size: 11px; padding-top: 1px; }
 .art-todos { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
 .art-todos li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; align-items: start; font-size: var(--caption); }
-.art-todos .box { width: 16px; height: 16px; margin-top: 1px; box-sizing: border-box; display: grid; place-items: center; border: 2px solid var(--text-muted); border-radius: 4px; color: var(--on-accent); }
+.art-todos .box { width: 16px; height: 16px; margin-top: 1px; box-sizing: border-box; display: grid; place-items: center; border: 2px solid var(--text-muted); border-radius: 4px; color: var(--on-hue); }
 .art-todos .box svg { width: 10px; height: 10px; }
 .art-todos li.done .box { background: var(--success); border-color: var(--success); }
 .art-todos li.done .t { color: var(--text-muted); text-decoration: line-through; }
@@ -117,13 +117,13 @@
   border: 1px solid var(--control-border); border-radius: var(--radius-control); background: var(--control-bg); overflow-wrap: break-word;
 }
 @media (hover: hover) { .bq-opt:hover { background: var(--control-hover); } }
-.bq-opt:focus-visible, .keyed .bq-opt.ui-in { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bq-opt:focus-visible, .keyed .bq-opt.ui-in { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .bq-opt.primary { color: var(--primary-text); background: var(--primary-bg); border-color: var(--primary-bg); }
 .bq-opt.draft::after { content: "…"; }
 .bq.answered .bq-opt.primary:not(.chosen) { color: var(--text); background: var(--control-bg); border-color: var(--control-border); }
 .bq.answered .bq-opt:not(.chosen):not(.draft) { opacity: 0.6; }
-.bq-opt.chosen { color: var(--primary-text); background: var(--success); border-color: var(--success); }
-@media (hover: hover) { .bq-opt.chosen:hover { color: var(--primary-text); background: var(--success); border-color: var(--success); } }
+.bq-opt.chosen { color: var(--on-hue); background: var(--success); border-color: var(--success); }
+@media (hover: hover) { .bq-opt.chosen:hover { color: var(--on-hue); background: var(--success); border-color: var(--success); } }
 .choices.sent .bq-opt:not(.chosen) { opacity: 0.4; pointer-events: none; }
 .bq-opt:disabled { cursor: default; }
 .bq-foot { display: flex; align-items: center; gap: 12px; }

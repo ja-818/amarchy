@@ -48,7 +48,7 @@
   --button-primary-text: var(--primary-text);
   /* A section's head (uiSection). */
   --section-head: var(--text-muted);
-  --section-head-yours: var(--accent);
+  --section-head-yours: var(--accent-text);
   /* Folds (uiFolds, uiFold): a reply's sections. */
   --fold-border: var(--border);
   --fold-rule: var(--border-faint);
@@ -63,7 +63,7 @@
   --brief-radius: var(--radius-item);
   --brief-head: var(--section-head);
   --brief-label: var(--text-muted);
-  --brief-you: var(--accent);
+  --brief-you: var(--accent-text);
   /* What's yours to do (uiActions). */
   --act-mark: var(--accent);
   /* Tabs (uiTabs). */
@@ -86,7 +86,7 @@
   --composer-ghost: color-mix(in srgb, var(--text) 42%, transparent);     /* a suggestion's gray text (uiGhost): faded, on any theme */
   /* Steps toward something (uiSteps): a cloud machine coming up. */
   --steps-done: var(--success);
-  --steps-now: var(--accent);
+  --steps-now: var(--accent-text);
   --steps-failed: var(--danger);
   --steps-next: var(--text-muted);
   --steps-rule: var(--border-faint);
@@ -96,13 +96,13 @@
   --pick-radius: var(--radius-item);
   --pick-on-bg: var(--selected-bg);
   --pick-on-border: var(--selected-border);
-  --pick-badge: var(--accent);
+  --pick-badge: var(--accent-text);
   /* Your score (uiScore), badges (uiBadges), big numbers (uiTiles), a chart (uiChart), progress (uiProgress). */
   --score-flame: var(--orange, var(--warn, var(--warning)));
   --score-bg: var(--button-bg);
   --score-border: var(--button-border);
   --score-radius: var(--button-radius);     /* a button, square as the rest */
-  --score-cool: var(--cyan, var(--accent));      /* the flame while chats are stalled */
+  --score-cool: var(--cyan, var(--accent-text));      /* the flame while chats are stalled */
   --score-ring: var(--accent);
   --score-flash: var(--warn, var(--warning));
   --badge-on: var(--yellow, var(--warn, var(--warning)));
@@ -209,7 +209,7 @@ html { touch-action: manipulation; }
 .avatar.big { --avatar-size: var(--avatar-big); }
 .avatar.letter { overflow: visible; }
 .avatar.letter circle { fill: color-mix(in srgb, var(--ph, var(--accent)) 24%, var(--card-bg, var(--surface))); }
-.avatar.letter text { fill: var(--ph, var(--accent)); font-family: inherit; font-size: 54px; font-weight: 700; }
+.avatar.letter text { fill: var(--ph, var(--accent-text)); font-family: inherit; font-size: 54px; font-weight: 700; }
 /* A conversation, as a messaging app lists it (uiCard sub, count: today.js
    todayAgent): its picture, its name over its last message (or typing…), its
    time over how many you haven't read. */
@@ -218,7 +218,7 @@ html { touch-action: manipulation; }
 .tcard-main > .tcard-title { flex: none; font-weight: 700; }
 .tcard-sub { min-width: 0; font-size: var(--caption); line-height: 1.4; color: var(--text-muted);
              display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.tcard-sub .t-accent { color: var(--accent); font-weight: 700; }
+.tcard-sub .t-accent { color: var(--accent-text); font-weight: 700; }
 .tcard-sub .t-ask { color: var(--warn, var(--warning)); font-weight: 700; }
 .tcard-sub .none { font-style: italic; }
 .tcard-side { flex: none; align-self: stretch; display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: 6px; padding: 2px 0; }
@@ -325,7 +325,7 @@ html { touch-action: manipulation; }
 .machine-icon { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px; }
 .machine-icon .machine { width: 22px; height: 22px; display: inline-grid; color: var(--machine-color); }
 .machine-icon .machine svg { width: 100%; height: 100%; display: block; }
-.machine-icon.on .machine { color: var(--accent); }
+.machine-icon.on .machine { color: var(--accent-text); }
 /* Its project (or who), in its own color: a word, not a box. */
 .tcard-chip { flex: none; max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
               font-size: var(--caption); font-weight: 800; letter-spacing: 0.04em; color: var(--ph); }
@@ -337,7 +337,7 @@ html { touch-action: manipulation; }
    is each font's own. In whole pixels, as far apart as they're wide: crisp at
    any size, in the middle of its box. A frame changes eleven times a second:
    in a box of its own, nothing around it is laid out again. */
-.spinner { flex: none; width: 18px; color: var(--accent); }
+.spinner { flex: none; width: 18px; color: var(--accent-text); }
 .spin {
   display: inline-grid; place-items: center; contain: layout style;
   --dot: .16em;
@@ -370,7 +370,7 @@ html { touch-action: manipulation; }
 .tpill.t-ask { --pill: var(--warn, var(--warning)); }
 .tpill.t-late { --pill: var(--danger); }
 .tpill.t-done { --pill: var(--success); }
-.tpill.t-working, .tpill.t-running, .tpill.t-accent { --pill: var(--accent); }
+.tpill.t-working, .tpill.t-running, .tpill.t-accent { --pill: var(--accent-text); }
 .tpill.t-warn { --pill: var(--warn, var(--warning)); }
 .tpill.t-quiet { --pill: var(--text-muted); font-weight: 600; }
 /* New: filled in --unseen, a dot beating in it. */
@@ -448,7 +448,7 @@ html { touch-action: manipulation; }
 .keyed .ui-in { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 html.keyed .chat.writing .ui-in { outline: none; }
 .tbtn.primary { color: var(--button-primary-text); background: var(--button-primary-bg); border-color: var(--button-primary-bg); }
-.tbtn.chosen { color: var(--primary-text); background: var(--success); border-color: var(--success); }
+.tbtn.chosen { color: var(--on-hue); background: var(--success); border-color: var(--success); }
 .tbtn.quiet { background: none; border-color: transparent; color: var(--link); }
 @media (hover: hover) { .tbtn.quiet:hover { background: var(--control-hover); } }
 .today-more { align-self: flex-start; }
@@ -525,7 +525,7 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
 /* One of many (a new chat's projects): one row, scrolling sideways. */
 .ui-tabs.scroll { flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
 .ui-tabs.scroll::-webkit-scrollbar { display: none; }
-.tab-count { min-width: 20px; padding: 1px 6px; border-radius: 10px; background: var(--tab-count-bg); color: var(--on-accent);
+.tab-count { min-width: 20px; padding: 1px 6px; border-radius: 10px; background: var(--tab-count-bg); color: var(--on-hue);
              font-size: var(--caption); line-height: 18px; text-align: center; }
 
 /* ---- the search box (uiSearch) */
@@ -654,7 +654,7 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
 .ui-menu .menu-item .label { flex-direction: row; align-items: center; gap: 10px; }
 .ui-menu-text { display: flex; flex-direction: column; min-width: 0; }
 .ui-menu-search { margin: 0 0 10px; }
-@media (hover: hover) { .ui-brand.ui-action:hover { color: var(--accent); } }
+@media (hover: hover) { .ui-brand.ui-action:hover { color: var(--accent-text); } }
 /* The bar's one thing to do: outlined, its key beside its words. */
 .ui-action {
   flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
@@ -701,7 +701,7 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
 .head-name { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
 .head-name .task { font-size: var(--title); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .head-sub { font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.head-sub.t-accent { color: var(--accent); }
+.head-sub.t-accent { color: var(--accent-text); }
 .head-sub.t-ask { color: var(--warn, var(--warning)); }
 .head-title .tcard-chip { max-width: 22%; }
 /* Where it stands: a box of the buttons' size, neutral, its tone a dot. */
@@ -923,7 +923,7 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
 .ui-slide { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 560px; margin: auto; }
 .ui-slide-art { display: flex; align-items: flex-end; justify-content: center; flex-wrap: wrap; gap: 12px 18px;
                 min-height: 110px; margin-bottom: 4px; }
-.ui-slide-kicker { font-size: var(--caption); font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+.ui-slide-kicker { font-size: var(--caption); font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--accent-text); }
 .ui-slide-title { margin: -4px 0 2px; font-size: var(--display); line-height: 1.15; font-weight: 800; color: var(--text); text-wrap: balance; }
 .ui-slide-line { margin: 0; font-size: var(--body); line-height: 1.5; color: var(--text); text-wrap: pretty; }
 .ui-slide-line b { font-weight: 800; }
@@ -976,7 +976,7 @@ body.desk .ui-slides-stage .ui-scroll { margin-inline: calc(-1 * (var(--control-
 .ui-slide-status { display: flex; }
 .ui-slide-status .tpill { white-space: normal; }
 .ui-keycaps { display: flex; gap: 10px; align-items: flex-end; }
-.ui-keycap { display: grid; place-items: center; width: 56px; height: 56px; font: inherit; font-size: 24px; font-weight: 800; color: var(--accent);
+.ui-keycap { display: grid; place-items: center; width: 56px; height: 56px; font: inherit; font-size: 24px; font-weight: 800; color: var(--accent-text);
              background: var(--control-bg); border: 2px solid var(--control-border); border-bottom-width: 6px; border-radius: var(--radius-control); }
 @media (prefers-reduced-motion: no-preference) {
   .ui-keycap { animation: ui-keycap 2.4s steps(1) infinite; }
@@ -1011,7 +1011,7 @@ body.desk .ui-slides-stage .ui-scroll { margin-inline: calc(-1 * (var(--control-
 .ui-drop-text b, .ui-drop-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-drop-text small { color: var(--text-muted); font-size: var(--caption); }
 .ui-drop-row.on .ui-drop-text b { color: var(--selected-text); }
-.ui-drop-on { flex: none; margin-left: auto; display: inline-grid; place-items: center; color: var(--accent); }
+.ui-drop-on { flex: none; margin-left: auto; display: inline-grid; place-items: center; color: var(--accent-text); }
 .ui-drop-on svg { width: 16px; height: 16px; }
 /* A dot in a thing's color (a project's: --ph), in a row's icon's place or by its name. */
 .ui-dot { display: block; width: 10px; height: 10px; border-radius: 50%; background: var(--ph, currentColor); }
@@ -1054,7 +1054,7 @@ body.desk .ui-slides-stage .ui-scroll { margin-inline: calc(-1 * (var(--control-
 .ui-pick-row.on .ui-pick-text small { color: inherit; opacity: .8; }
 .ui-pick-badge { font-size: var(--caption); font-weight: 700; color: var(--pick-badge); }
 .ui-pick-aside { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.ui-pick-check { flex: none; width: 1em; display: inline-grid; place-items: center; color: var(--accent); }
+.ui-pick-check { flex: none; width: 1em; display: inline-grid; place-items: center; color: var(--accent-text); }
 .ui-pick-check .glyph, .ui-pick-check svg { width: 1em; height: 1em; display: block; }
 
 
@@ -1129,7 +1129,7 @@ body.desk .ui-slides-stage .ui-scroll { margin-inline: calc(-1 * (var(--control-
 .tcard.k-bcard .bcard-tools { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 2px; }
 .tcard.k-bcard .bcard-tool .glyph svg { width: 18px; height: 18px; }
 @media (hover: hover) { .tcard.k-bcard .bcard-tool:hover { color: var(--text); background: var(--button-hover-bg); } }
-.tcard.k-bcard .bcard-tool.on { color: var(--accent); }
+.tcard.k-bcard .bcard-tool.on { color: var(--accent-text); }
 .tcard.k-bcard .tcard-actions { justify-content: flex-start; }
 .art-toggle.static { cursor: default; }
 @media (hover: hover) { .art-head:has(> .art-toggle.static):hover { background: none; } }

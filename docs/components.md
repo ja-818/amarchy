@@ -84,7 +84,7 @@ A theme can set any of them in its `vars`, and every screen changes at once:
 | `--card-pad-x`, `--card-gap` | Inside a card, between cards |
 | `--avatar-list`, `--avatar-card`, `--avatar-head`, `--avatar-inline`, `--avatar-big` | Your assistant's or an agent's picture (`avatar`): its row on the home (64px), any other card of its (40px), over its chat (40px), in a button (32px), over its empty chat and in its sheet (128px) |
 | `--group-gap` | The gap between one list of cards and the next: the home's (your agents, Waiting on you; Needs you, In progress, For later) and an agent's boards beside its chat |
-| `--unseen`, `--unseen-wash` | A chat that answered and you haven't opened (an unseen card, the New pill): its color (the accent) and how much of it the card's ground has |
+| `--unseen`, `--unseen-wash` | A chat that answered and you haven't opened (an unseen card, the New pill): its color (the accent, as a fill: `--accent`) and how much of it the card's ground has |
 | `--pill-radius`, `--pill-border-width`, `--pill-border-mix` | A pill's corners and rule (square as the buttons: `--button-radius`) (how much of its tone the rule has) |
 | `--machine-color`, `--machine-off-color`, `--machine-off-opacity`, `--machine-icon-size` | The machine a chat is on (`uiMachine`), its icon's size, and a card whose machine doesn't answer: dimmed this much |
 | `--move-color`, `--move-failed-color` | A chat moving to another machine or waiting to (`uiMoveNote`), and the mark of one that didn't move |

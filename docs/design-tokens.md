@@ -35,7 +35,9 @@ from it.
 | `--text` | Text | `foreground` (`menu.text`) |
 | `--text-muted` | Secondary text: meta lines, hints, placeholders | `foreground` dimmed as Qt's `darker(140)`, eased off until it has 5:1 on the surface (WCAG AA, with a margin) |
 | `--text-selection` | Behind text you select | `selection` |
-| `--accent` | The theme's accent: titles, what's in use, focus | `accent` |
+| `--accent` | The theme's accent as it is, as the Omarchy shell paints it: what fills, outlines or marks (a button, the focus ring, a dot, an edge, what's in use) | `accent` |
+| `--accent-text` | The accent as text on the surfaces: titles, links, status words | `accent` darkened (or on a dark theme lightened) in OKLCH, its hue kept, until it has 4.5:1 on the surface and its raised and sunken shades (`readable`); `accent` itself when it has that already. A theme that doesn't give it wears `--accent` |
+| `--on-accent` | Text on an accent fill (the primary button, the on segment, the mic while it listens, "New") | `background` or `foreground`, whichever reads better on `accent`, pushed further from it (hue kept) when neither has 4.5:1. A theme that doesn't give it wears `--surface` |
 | `--border-faint` | Hairlines: under a bar, around code | `foreground` at 12% |
 | `--border` | Rules: between groups, in tables | `foreground` at 20% |
 | `--border-menu` | A menu's border | `menu.border` (the active border's foreground) |
@@ -45,7 +47,7 @@ from it.
 | `--control-bg` / `--control-border` | A button or field at rest | `foreground` at 4% / 40% |
 | `--control-hover` / `--control-selected` / `--control-pressed` | Hovered, on, pressed | `foreground` at 8% / 18% / 22% |
 | `--radius` | Corners | the theme's `rounding` (0: square) |
-| `--red` `--yellow` `--green` `--blue` `--magenta` `--cyan` `--orange` | The theme's hues, for what needs a color by name | the same names |
+| `--red` `--yellow` `--green` `--blue` `--magenta` `--cyan` `--orange` | The theme's hues, for what needs a color by name | the same names, made readable on the surfaces as `--accent-text` is (hue kept) |
 | `--font` | The font picked in the app | Settings, Look (not the theme) |
 
 `color-scheme` (light or dark) comes with them, from the palette's `mode` or
@@ -59,13 +61,13 @@ in `app/ui.css`: see [components.md](components.md).
 | Token | Made from | Used for |
 | --- | --- | --- |
 | `--surface-glass` | `--surface` at 88% | The app over your wallpaper, edge to edge |
-| `--on-accent` | `--surface` | Text on an accent fill (the on segment, the mic while it listens, "New") |
-| `--link` | `--accent` | Links, actions in words (`[ browse ]`) |
+| `--on-hue` | `--surface` | Text on a fill of a hue (the tick on `--success`, the count on `--danger`): each hue is readable on the surface, so the surface reads on it |
+| `--link` | `--accent-text` | Links, actions in words (`[ browse ]`) |
 | `--focus-ring` | `--accent` | The keyboard's focus outline |
 | `--danger` `--warning` `--success` `--info` | red, yellow, green, blue | Errors, closing, a tool that failed or worked |
 | `--bubble-user-bg` / `--bubble-user-text` / `--bubble-user-edge` / `--bubble-user-mark` | `--selected-bg`, `--text`, `--accent`, `--text-muted` | What you said: its band, text, left edge and `>` |
 | `--claude-mark` | `--text` | Claude's `●` |
-| `--code-text` | `--accent` | `inline code` |
+| `--code-text` | `--accent-text` | `inline code` |
 | `--code-bg` / `--code-border` | `--control-bg`, `--border-faint` | A code block |
 | `--diff-add` / `--diff-del` | green, red | Added and removed lines (for B2) |
 | `--diff-add-bg` / `--diff-del-bg` | green, red at 15% | Their background, as Claude Code's |
@@ -74,7 +76,7 @@ in `app/ui.css`: see [components.md](components.md).
 | `--chat-them-bg` / `--chat-them-text` / `--chat-them-border` | `--surface` at 94%, `--text`, `--border` | Your assistant's or an agent's bubbles (its chat, a messaging app's) |
 | `--chat-you-bg` / `--chat-you-text` / `--chat-you-border` | `--accent` at 24% on `--surface`, `--text`, `--accent` at 45% | Yours there |
 | `--chat-bubble-radius` | `--radius-bubble` | Their corners: square as the app's, unless a theme rounds them (and the day's mark, the quiet lines) |
-| `--chat-stamp` / `--chat-read` | `--text-muted`, `--accent` | A message's time; your ticks once its Claude has it |
+| `--chat-stamp` / `--chat-read` | `--text-muted`, `--accent-text` | A message's time; your ticks once its Claude has it |
 | `--chat-day-bg` | `--surface` at 90% | The day between messages, the quiet lines in the middle (steps, what a script sent) |
 | `--unread-bg` / `--unread-text` | `--accent`, `--on-accent` | How many messages you haven't read (a round count), and a row's time while there are some |
 | `--step-icon` | `--text-muted` | The icon of one of Claude's steps |
@@ -129,6 +131,9 @@ them a terminal falls back on `--text`, `--surface` and `--text-selection`.
    same as before until a theme sets it, and add it here.
 4. Use it in the component. A component never uses a hue or a base token
    for a role that has its own token (a link is `--link`, not `--accent`).
+   The accent as text (a title, a status word, an icon beside words) is
+   `--accent-text`; `--accent` only fills, outlines or marks, and words on
+   a fill of it are `--on-accent`.
 
 `app_look_vars` for every theme in themes/ gives exactly the base tokens in
 app.css, and Tokyo Night's values are app.css's defaults: keep it so.

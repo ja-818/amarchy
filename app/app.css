@@ -24,7 +24,14 @@
   --text: #a9b1d6;
   --text-muted: #9aa1c3;
   --text-selection: #292e42;
+  /* the theme's accent as it is (as the Omarchy shell paints it), for what
+     fills, outlines or marks: a button, a focus ring, a dot, an edge; the
+     same hue made readable as text on the surfaces (a title, a link, a
+     status word); and the text on a fill of it. A theme that gives only
+     --accent (one of your own from before) wears it for all three. */
   --accent: #7aa2f7;
+  --accent-text: var(--accent);
+  --on-accent: var(--surface);
   /* lines: hairlines (under a bar, around code), rules (between groups,
      tables), and the borders of menus and popups (a gradient, maybe) */
   --border-faint: rgb(169 177 214 / 0.12);
@@ -60,8 +67,8 @@
   /* The app over your wallpaper, edge to edge: your theme's background a
      little see-through, as the terminals are (and omalauncher's glass). */
   --surface-glass: color-mix(in srgb, var(--surface) 88%, transparent);
-  --on-accent: var(--surface);          /* text on an accent fill */
-  --link: var(--accent);
+  --on-hue: var(--surface);             /* text on a fill of a hue (a done tick on --success, a count on --danger): each is readable on the surface */
+  --link: var(--accent-text);
   --focus-ring: var(--accent);
   --danger: var(--red);
   --warning: var(--yellow);
@@ -74,7 +81,7 @@
   --bubble-user-edge: var(--accent);
   --bubble-user-mark: var(--text-muted);
   --claude-mark: var(--text);
-  --code-text: var(--accent);           /* `inline` code */
+  --code-text: var(--accent-text);      /* `inline` code */
   --code-bg: var(--control-bg);         /* a code block */
   --code-border: var(--border-faint);
   /* changes, as Claude Code shows them */
@@ -101,7 +108,7 @@
   --chat-you-border: color-mix(in srgb, var(--accent) 45%, transparent);
   --chat-bubble-radius: var(--radius-bubble);   /* square as the rest of the app, unless a theme rounds them */
   --chat-stamp: var(--text-muted);
-  --chat-read: var(--accent);
+  --chat-read: var(--accent-text);
   --chat-day-bg: color-mix(in srgb, var(--surface) 90%, transparent);
   /* how many messages you haven't read (ui.js uiUnread) */
   --unread-bg: var(--accent);
@@ -191,7 +198,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px
 
 /* A label that opens a section (PanelSectionHeader). */
 .section {
-  color: var(--accent);
+  color: var(--accent-text);
   margin: 20px 0 8px;
 }
 
@@ -251,7 +258,7 @@ body::before {
 }
 .control:active, .control.on { background: var(--control-selected); }
 .control.on { color: var(--selected-text); }
-.control.accent { border-color: var(--accent); color: var(--accent); }
+.control.accent { border-color: var(--accent); color: var(--accent-text); }
 .control.accent:active { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .control.wide { width: 100%; margin-top: 10px; min-height: var(--control-h); font-weight: 700; }
 a.control { color: inherit; text-decoration: none; }     /* a page to open, worn as a button */
@@ -326,7 +333,7 @@ a.control { color: inherit; text-decoration: none; }     /* a page to open, worn
 .row .meta { margin-top: 2px; }
 .row .side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-size: var(--caption); }
 .row .age { color: var(--text-muted); }
-.prio.high { color: var(--accent); }
+.prio.high { color: var(--accent-text); }
 .sleep { opacity: 0.75; font-size: var(--caption); line-height: 1; }
 .sleep.waking { animation: waking 1.2s ease-in-out infinite; }
 @keyframes waking { 50% { opacity: 1; } }
@@ -338,7 +345,7 @@ a.control { color: inherit; text-decoration: none; }     /* a page to open, worn
 .state.idle, .state.asleep { opacity: 0.8; }
 .state.waiting, .state.working { color: var(--selected-text); }
 .state.working { padding: 0; }      /* not the chat's .working line, whose name it shares */
-.state.done { color: var(--accent); }
+.state.done { color: var(--accent-text); }
 .state.interrupted { color: var(--warn, var(--warning)); }
 .empty { text-align: center; color: var(--text-muted); padding: 48px 24px; }
 
@@ -352,7 +359,7 @@ a.control { color: inherit; text-decoration: none; }     /* a page to open, worn
                       font-size: 15px; line-height: 24px; border-radius: 50%; opacity: 1;
                       background: var(--surface); box-shadow: 0 0 0 1px var(--border); }
 .avatar-wrap .state.idle, .avatar-wrap .state.asleep { color: var(--text-muted); }
-.assistant-name { font-weight: 700; color: var(--accent); }
+.assistant-name { font-weight: 700; color: var(--accent-text); }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
 
 .status-line {
@@ -363,7 +370,7 @@ a.control { color: inherit; text-decoration: none; }     /* a page to open, worn
 }
 .status { font-weight: 700; }
 .status.is-waiting { color: var(--warning); }
-.status.is-working, .status.is-running { color: var(--accent); }
+.status.is-working, .status.is-running { color: var(--accent-text); }
 .status.is-done { color: var(--success); }
 .preview {
   margin-top: 3px;
@@ -381,11 +388,11 @@ a.control { color: inherit; text-decoration: none; }     /* a page to open, worn
   padding: 36px 20px 24px;
   text-align: center;
 }
-.welcome-mark { font-size: 56px; line-height: 1; color: var(--accent); }
+.welcome-mark { font-size: 56px; line-height: 1; color: var(--accent-text); }
 .welcome h2 { margin: 4px 0 0; font-size: var(--display); line-height: 1.2; color: var(--text); }
 .welcome p { margin: 0; font-size: var(--body); line-height: 1.5; color: var(--text); }
 .welcome p.muted { color: var(--text-muted); }
-.welcome p.welcome-pitch { font-weight: 700; color: var(--accent); }
+.welcome p.welcome-pitch { font-weight: 700; color: var(--accent-text); }
 .welcome-actions { display: flex; flex-direction: column; gap: 10px; width: 100%; margin-top: 10px; }
 .empty .big { font-size: var(--title); font-weight: 700; color: var(--text); margin-bottom: 6px; }
 
@@ -453,7 +460,7 @@ th { font-weight: 700; }
 }
 .prompt textarea::placeholder, .field::placeholder { color: var(--text-muted); }
 .send, .stop { width: 44px; height: 48px; flex: none; display: grid; place-items: center; font-size: 20px; padding: 0; }
-.send { color: var(--accent); }
+.send { color: var(--accent-text); }
 /* Hold to dictate: lit while it listens, the bar too. */
 .mic {
   width: 44px; height: 48px; flex: none; display: grid; place-items: center; font-size: 20px; padding: 0;
@@ -675,7 +682,7 @@ body.desk .sheet .head::before { display: none; }
 }
 
 .toast.act { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; }
-.toast.act b { flex: none; color: var(--accent); }
+.toast.act b { flex: none; color: var(--accent-text); }
 
 @keyframes fade { from { opacity: 0; } }
 @keyframes up { from { transform: translateY(24px); opacity: 0.6; } }

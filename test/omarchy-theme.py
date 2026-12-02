@@ -9,7 +9,9 @@
   files (amarchy's own when it's one of them); kept in app/custom/omarchy-live
   behind a link turned in one step;
 - made again only when what it's made from changes: a theme switched, a
-  wallpaper, a font, a light theme, the corners;
+  wallpaper, a font, a light theme, the corners; or when this amarchy makes
+  other tokens from it than the ones kept (an update that changed the look
+  code: made again and sent, Omarchy's files unchanged);
 - picked (`amarchy theme omarchy-live`), Omarchy's font comes with it;
 - sent to the machine it's paired with (PUT /api/peer/look, a real second
   amarchy server): there in the app's Look and its theme.css, with its
@@ -337,6 +339,23 @@ def peer_test(base, desk):
               and live.get("custom"), live)
         r = desk.amarchy("theme", "--omarchy")
         check("again, nothing changed: not sent again", r.returncode == 0 and not r.stdout.strip(), r.stdout)
+        # Made by an amarchy before this one, whose look code worked a color out another way (the accent
+        # mixed toward the text: Kokirish Light's gold kept olive): Omarchy's files are the same, and an
+        # update (install.sh runs `theme --omarchy`) still makes it again with today's code, and sends it.
+        made = desk.kept()["vars"]
+        old = json.loads((desk.live / "theme.json").read_text())
+        old["vars"] = {**made, "accent": "#695916"}
+        (desk.live / "theme.json").write_text(json.dumps(old))
+        r = desk.amarchy("theme", "--omarchy")
+        check("made by an older amarchy's look code: made again and sent, Omarchy's files unchanged",
+              r.returncode == 0 and "made from" in r.stdout and "sent to box" in r.stdout
+              and desk.kept()["vars"] == made, r.stdout + r.stderr)
+        code, _, look = box.ask("GET", "/api/look")
+        live = next((t for t in look.get("themes", []) if t["key"] == "omarchy-live"), {})
+        check("the server has today's tokens", code == 200 and live.get("colors", [None] * 3)[2] == made["accent"],
+              live.get("colors"))
+        r = desk.amarchy("theme", "--omarchy")
+        check("and then nothing again", r.returncode == 0 and not r.stdout.strip(), r.stdout)
 
         code, _, look = box.ask("POST", "/api/look", {"theme": "omarchy-live"})
         check("picked on the server, its font with it", code == 200 and look.get("theme") == "omarchy-live"

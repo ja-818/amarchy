@@ -18,8 +18,7 @@
    cards wait on you, their count by it. */
 .tbtn.agent-board { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
 .tbtn.agent-board .glyph svg { width: 16px; height: 16px; }
-.tbtn.agent-board.yours { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, var(--button-border)); }
-
+.tbtn.agent-board.yours { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 55%, var(--button-border)); }
 .today-clear { margin: 2px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
 .today-clear .glyph { color: var(--success); }
 .today-note { margin: 6px 2px 0; font-size: var(--caption); color: var(--text-muted); }
@@ -100,7 +99,7 @@ body:not(.desk) .toast { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px
 .tcard mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: var(--text); border-radius: 3px; padding: 0 1px; }
 .tcard-text.found { display: flex; gap: 8px; align-items: baseline; }
 .found-who { flex: none; font-size: var(--caption); font-weight: 800; color: var(--text-muted); min-width: 3.4em; }
-.found-who.you { color: var(--accent); }
+.found-who.you { color: var(--accent-text); }
 
 /* Ask your assistant about a task: a box the card's width, its buttons under it. */
 .tcard-askbox { display: flex; flex-direction: column; gap: 8px; padding: 2px 14px 0; }
@@ -121,7 +120,7 @@ body:not(.desk) .toast { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px
                   background: color-mix(in srgb, var(--success) 22%, var(--surface)); color: var(--success);
                   font-size: var(--title); letter-spacing: 0.02em; animation: complete-in .35s ease-out both; }
 .tcard-complete .tick { width: 40px; height: 40px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
-                        background: var(--success); color: var(--on-accent); font-size: 22px; animation: complete-tick .5s cubic-bezier(.2, 1.6, .4, 1) .1s both; }
+                        background: var(--success); color: var(--on-hue); font-size: 22px; animation: complete-tick .5s cubic-bezier(.2, 1.6, .4, 1) .1s both; }
 .tcard-complete .tick .glyph svg { width: 22px; height: 22px; }
 @keyframes complete-in { from { opacity: 0; } }
 @keyframes complete-tick { from { transform: scale(0) rotate(-30deg); } }
@@ -146,7 +145,7 @@ body:not(.desk) .toast { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px
                 animation: mission-pop .5s cubic-bezier(.2, 1.4, .4, 1) both; }
 @keyframes mission-pop { from { transform: scale(.7); opacity: 0; } }
 .mission-tick { width: 64px; height: 64px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-                background: var(--success); color: var(--on-accent); animation: complete-tick .55s cubic-bezier(.2, 1.7, .4, 1) .12s both; }
+                background: var(--success); color: var(--on-hue); animation: complete-tick .55s cubic-bezier(.2, 1.7, .4, 1) .12s both; }
 .mission-tick .glyph svg { width: 34px; height: 34px; }
 .mission-kicker { font-size: calc(var(--title) * 1.6); font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--success);
                   text-shadow: 0 0 18px color-mix(in srgb, var(--success) 45%, transparent); }
@@ -182,7 +181,7 @@ body:not(.desk) .toast { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px
 .missions-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; min-width: 0;
                 background: var(--card-bg); border: var(--card-border-width) solid var(--card-border); border-radius: var(--card-radius); }
 .missions-task { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
-.missions-pr { flex: none; font-size: var(--caption); color: var(--accent); text-decoration: none; }
+.missions-pr { flex: none; font-size: var(--caption); color: var(--link); text-decoration: none; }
 .missions-when { flex: none; font-size: var(--caption); color: var(--text-muted); }
 @media (prefers-reduced-motion: reduce) {
   .mission, .mission-card, .mission-tick, .mission-bar span, .mission-earned .tpill { animation: none !important; }

@@ -9222,21 +9222,95 @@ def wcag_contrast(a, b):
     return (hi + 0.05) / (lo + 0.05)
 
 
+def oklch(c):
+    """A color's OKLCH (lightness 0-1, chroma, hue in radians): the space
+    where darkening or lightening a color keeps the hue you see."""
+    import math
+
+    def linear(v):
+        v /= 255
+        return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+    r, g, b = (linear(v) for v in c[:3])
+    l_, m_, s_ = (math.copysign(abs(x) ** (1 / 3), x) for x in (
+        0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b,
+        0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b,
+        0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b))
+    L = 0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_
+    a = 1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_
+    bb = 0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_
+    return L, math.hypot(a, bb), math.atan2(bb, a)
+
+
+def from_oklch(L, C, H, alpha=1.0):
+    """The sRGB color of an OKLCH one (see oklch) as (r, g, b, alpha), its
+    chroma cut back as far as it must be for sRGB to have it (same lightness,
+    same hue); None when even a gray of that lightness isn't in sRGB."""
+    import math
+
+    def rgb(chroma):
+        a, b = chroma * math.cos(H), chroma * math.sin(H)
+        l, m, s = (x ** 3 for x in (L + 0.3963377774 * a + 0.2158037573 * b,
+                                    L - 0.1055613458 * a - 0.0638541728 * b,
+                                    L - 0.0894841775 * a - 1.2914855480 * b))
+        return (4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+                -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+                -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)
+
+    def inside(x):
+        return all(-1e-6 <= v <= 1 + 1e-6 for v in x)
+    lo, hi = 0.0, C
+    if not inside(rgb(hi)):
+        if not inside(rgb(0.0)):
+            return None
+        for _ in range(24):         # the most chroma sRGB has at this lightness and hue
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if inside(rgb(mid)) else (lo, mid)
+        hi = lo
+
+    def encode(v):
+        v = min(max(v, 0.0), 1.0)
+        return round(255 * (12.92 * v if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055))
+    return (*(encode(v) for v in rgb(hi)), alpha)
+
+
 def readable(c, surfaces, fg, target=4.5):
-    """A color the app uses as text too, eased toward the text color in tenths
-    until it has the target contrast on every surface it sits on (the surface,
-    the raised and the sunken one, and the glass over a wallpaper that lightens
-    or darkens them); itself when it has it already."""
+    """A color the app uses as text, darkened (or, on a dark theme, lightened)
+    toward the text's side until it has the target contrast on every surface
+    it sits on (the surface, the raised and the sunken one): itself when it
+    has it already. It's done in OKLCH, its hue kept (a gold stays a darker
+    gold, never the text's own hue: mixing toward a green text made it olive),
+    its chroma cut only as far as sRGB must, and no further than it must
+    (the first of each hundredth of lightness that has it). The text color
+    itself when none does."""
     def ok(x):
         return min(wcag_contrast(x, b) for b in surfaces) >= target
     if ok(c):
         return c
-    for tenth in range(1, 11):
-        t = tenth / 10
-        m = (*(round(c[i] * (1 - t) + fg[i] * t) for i in range(3)), c[3])
-        if ok(m):
-            return m
+    L, C, H = oklch(c)
+    down = oklch(fg)[0] < L         # the text is darker: so is the readable color
+    for step in range(1, 101):
+        lightness = L - step / 100 if down else L + step / 100
+        x = from_oklch(lightness, C, H, c[3]) if 0 <= lightness <= 1 else None
+        if x is None:
+            break
+        if ok(x):
+            return x
     return fg
+
+
+def on_color(c, bg, fg, target=4.5):
+    """What text on a fill of c is (a button's words on the accent): the
+    theme's text or its surface, whichever reads better on it; pushed further
+    from it (darker, or lighter, its hue kept) when even that hasn't the
+    target contrast, as a mid-tone accent may have with both (the one that
+    gets there, else the one that comes closest)."""
+    picks = sorted((bg, fg), key=lambda x: wcag_contrast(x, c), reverse=True)
+    if wcag_contrast(picks[0], c) >= target:
+        return picks[0]
+    pushed = [readable(x, [c], (0, 0, 0, 1.0) if oklch(x)[0] < oklch(c)[0] else (255, 255, 255, 1.0), target)
+              for x in picks]
+    return next((x for x in pushed if wcag_contrast(x, c) >= target),
+                max(pushed, key=lambda x: wcag_contrast(x, c)))
 
 
 def app_look_vars(colors, shell, rounding):
@@ -9275,7 +9349,12 @@ def app_look_vars(colors, shell, rounding):
     fg = color("menu", "text", base("foreground", "#a9b1d6"))
     # The surfaces the text sits on: the surface, and the raised and the sunken one.
     surfaces = [bg, base("lighter_background", "#24283b"), base("dark_background", "#13141c")]
-    accent = readable(base("accent", "#7aa2f7"), surfaces, fg)     # a title, a status word: text on the surface too
+    # The theme's accent as it is (as the Omarchy shell paints it): what fills, outlines and marks
+    # (a button, a focus ring, a dot, the edge of what you said). As text on the surface (a title, a
+    # status word, a link) it's made readable, its hue kept; on a fill of it, the text or the surface,
+    # whichever reads.
+    accent = base("accent", "#7aa2f7")
+    accent_text = readable(accent, surfaces, fg)
     border, angle = colors_of(section("popups").get("border", "hyprland.active-border"))
     border = border or [accent]
     # Hyprland's 0deg runs left to right, CSS's bottom to top.
@@ -9297,13 +9376,15 @@ def app_look_vars(colors, shell, rounding):
                                      if min(wcag_contrast(c, b) for b in surfaces) >= 5.0), fg)),
         "text-selection": css_rgba(base("selection", "#292e42")),
         "accent": css_rgba(accent),
+        "accent-text": css_rgba(accent_text),
+        "on-accent": css_rgba(on_color(accent, bg, fg)),
         "border-faint": css_rgba(fg, 0.12),
         "border": css_rgba(fg, 0.2),
         "border-menu": css_rgba(color("menu", "border", fg), number("menu", "border-alpha", 1.0)),
         "border-popup": gradient,
         "border-popup-solid": css_rgba(border[0]),
         "selected-bg": css_rgba(color("menu", "selected-background", fg), number("menu", "selected-background-alpha", 0.08)),
-        "selected-text": css_rgba(color("menu", "selected-text", accent)),
+        "selected-text": css_rgba(color("menu", "selected-text", accent_text)),
         "selected-border": css_rgba(color("menu", "selected-border", fg), number("menu", "selected-border-alpha", 0.25)),
         "control-bg": css_rgba(fg, number("controls", "normal-fill-alpha", 0.04)),
         "control-border": css_rgba(color("controls", "normal-border", fg), number("controls", "normal-border-alpha", 0.4)),
@@ -9313,7 +9394,7 @@ def app_look_vars(colors, shell, rounding):
         "control-pressed": css_rgba(fg, number("controls", "pressed-fill-alpha", 0.22)),
         "radius": f"{rounding}px",
     }
-    # Its hues, by name.
+    # Its hues, by name: as text on the surface too (a status word, a pill), so made readable the same way.
     for key, fallback in (("red", "#f7768e"), ("yellow", "#e0af68"), ("green", "#9ece6a"), ("blue", "#7aa2f7"),
                           ("magenta", "#ad8ee6"), ("cyan", "#449dab"), ("orange", "#eb927b")):
         out[key] = css_rgba(readable(base(key, fallback), surfaces, fg))
@@ -26315,7 +26396,9 @@ def cmd_key(args):
 # Omarchy's theme-set hook, and a systemd path unit (amarchy-omarchy-look.path,
 # installed by omarchy/install.sh) for the wallpaper, the font, the theme's
 # name and your shell.toml and looknfeel.lua. Made the same as last time and
-# sent everywhere already, it does nothing.
+# sent everywhere already, it does nothing: the same files, and the same
+# tokens this amarchy makes from them (an update whose look code makes them
+# otherwise has it made again and sent: install.sh runs it).
 #
 # It goes only this way, never with the sync of your other themes
 # (themes_value): two ways would race, and an older one could be taken over
@@ -26400,9 +26483,13 @@ def omarchy_font():
             "files": files}
 
 
-def omarchy_live_make():
-    """"Omarchy (live)" as this desktop's Omarchy theme is now: {"theme": its
-    theme.json, "files": {name: bytes}, "sig"}, or a string saying why not."""
+def omarchy_live_tokens():
+    """The app's tokens from this desktop's Omarchy theme as it is now (its
+    colors.toml, its shell.toml and yours over it, the corners): (vars, mode),
+    or a string saying why not. Cheap (no picture cut, no font read), so the
+    check that it's made as it is already (omarchy_live_locked) makes them
+    too: an amarchy whose look code changed makes it again, though Omarchy's
+    files didn't."""
     import tomllib
     theme_dir = OMARCHY_CURRENT / "theme"
     try:
@@ -26417,7 +26504,16 @@ def omarchy_live_make():
             shell = toml_merge(shell, tomllib.loads(f.read_text()))
         except (OSError, tomllib.TOMLDecodeError):
             pass
-    variables, mode = app_look_vars(colors, shell or look_shell(colors, {}), omarchy_rounding(theme_dir))
+    return app_look_vars(colors, shell or look_shell(colors, {}), omarchy_rounding(theme_dir))
+
+
+def omarchy_live_make():
+    """"Omarchy (live)" as this desktop's Omarchy theme is now: {"theme": its
+    theme.json, "files": {name: bytes}, "sig"}, or a string saying why not."""
+    tokens = omarchy_live_tokens()
+    if isinstance(tokens, str):
+        return tokens
+    variables, mode = tokens
     try:
         name = (OMARCHY_CURRENT / "theme.name").read_text().strip()[:40]
     except OSError:
@@ -26525,7 +26621,8 @@ def omarchy_live_due(name):
 
 def omarchy_live_inputs():
     """What "Omarchy (live)" is made from, as a signature that changes with
-    any of it (cheap: no picture cut, no font read)."""
+    any of it (cheap: no picture cut, no font read). Its tokens aren't in it:
+    omarchy_live_locked makes them and compares them with the ones kept."""
     h = hashlib.sha1()
     theme_dir = OMARCHY_CURRENT / "theme"
     for f in (theme_dir / "colors.toml", theme_dir / "shell.toml", theme_dir / "hyprland.lua",
@@ -26544,6 +26641,7 @@ def omarchy_live_inputs():
         h.update(sh("fc-match", "monospace", "-f", "%{family}|%{file}").stdout.encode())
     h.update(str(omarchy_rounding(theme_dir)).encode())
     h.update(machine_label().encode())
+    h.update(f"{LOOK_PHONE}|{LOOK_WIDE}|{LOOK_QUALITY}".encode())      # how the wallpaper is cut: an amarchy that cuts it otherwise makes it again
     return h.hexdigest()
 
 
@@ -26568,7 +26666,16 @@ def omarchy_live_locked(force):
     inputs = omarchy_live_inputs()
     paired = machines_read()
     sent = last.get("sent") if isinstance(last.get("sent"), dict) else {}
-    if (not force and inputs == last.get("inputs") and (CUSTOM / OMARCHY_LIVE / "theme.json").is_file()
+    try:
+        kept = json.loads((CUSTOM / OMARCHY_LIVE / "theme.json").read_text())
+    except (OSError, ValueError):
+        kept = None
+    tokens = omarchy_live_tokens()
+    # Kept with the tokens this amarchy makes from it: one made by an amarchy before (its look code since
+    # changed: a color worked out another way) is made again and sent, though Omarchy's files are the same.
+    same = isinstance(kept, dict) and isinstance(tokens, tuple) and kept.get("vars") == tokens[0] \
+        and kept.get("mode") == tokens[1]
+    if (not force and inputs == last.get("inputs") and same
             and all(sent.get(m["name"]) == last.get("sig") for m in paired)):
         return [], True     # made and sent as it is already
     for _ in range(3):
@@ -26579,11 +26686,14 @@ def omarchy_live_locked(force):
         if now == inputs:
             break
         inputs = now        # it changed while it was made (a theme switch under way): again
-    if last.get("sig") != made["sig"]:
+    # What's kept here isn't it (not there, or made with other tokens): kept again, and sent everywhere again.
+    stale = not (isinstance(kept, dict) and kept.get("vars") == made["theme"]["vars"]
+                 and kept.get("mode") == made["theme"]["mode"])
+    if last.get("sig") != made["sig"] or stale:
         sent = {}
     tried = last.get("tried") if isinstance(last.get("tried"), dict) else {}
     out, ok = [], True
-    if force or last.get("sig") != made["sig"] or not (CUSTOM / OMARCHY_LIVE / "theme.json").is_file():
+    if force or last.get("sig") != made["sig"] or stale:
         why = look_custom_put(OMARCHY_LIVE, made["theme"], made["files"])
         if why:
             return [f"couldn't keep it here: {why}"], False

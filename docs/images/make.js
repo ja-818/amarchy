@@ -247,11 +247,11 @@ const CSS = `
   .gh-mark img { width: 52px; height: 52px; display: block; }
   .gh-bots { display: flex; align-items: flex-end; gap: 16px; }
   .gh h1 { margin: 0; font-size: 58px; line-height: 1.06; font-weight: 800; letter-spacing: -0.04em; color: #c0caf5; }
-  .gh h1 em { font-style: normal; color: var(--accent); }
+  .gh h1 em { font-style: normal; color: var(--accent-text); }
   .gh-sub { margin: 0; max-width: 540px; font-size: 24px; line-height: 1.4; color: var(--text); letter-spacing: -0.01em; }
   .gh-chips { display: flex; gap: 10px; }
   .gh-chip { font-size: 17px; font-weight: 600; padding: 8px 13px; border: 1px solid var(--border); color: var(--text); background: color-mix(in srgb, var(--surface) 80%, transparent); }
-  .gh-chip b { color: var(--accent); }
+  .gh-chip b { color: var(--accent-text); }
   .gh-win { position: absolute; z-index: 2; overflow: hidden; border-radius: 12px; background: var(--surface);
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 24%, transparent), 0 30px 80px rgba(0, 0, 0, .6); }
   .gh-bar { height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 14px; background: #101119; }
