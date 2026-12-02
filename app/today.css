@@ -19,11 +19,7 @@
 .tbtn.agent-board { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
 .tbtn.agent-board .glyph svg { width: 16px; height: 16px; }
 .tbtn.agent-board.yours { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, var(--button-border)); }
-/* Your score at the summary's end; Projects' Complete all by it, a section
-   head's button (not the row's title size). */
-.today-summary .ui-score-box { margin-left: auto; }
-.today-summary .today-all { margin-left: auto; white-space: nowrap; font-size: var(--caption); min-height: var(--control-h-small); padding: 4px 10px; }
-.today-summary .today-all + * { margin-left: 0; }
+
 .today-clear { margin: 2px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
 .today-clear .glyph { color: var(--success); }
 .today-note { margin: 6px 2px 0; font-size: var(--caption); color: var(--text-muted); }
@@ -48,7 +44,10 @@
 .chat-open .tasks-board { display: none; }
 .desk-root:not(.chat-open) .stage { display: none; }
 .board-head { flex: none; }
-/* The bar (ui.css .ui-bar): the Ⓐ, Chats | Tasks, the search, New chat. */
+/* The bar (ui.css .ui-bar): the Ⓐ, Agents | Projects, the search, your
+   score, New chat (on the phone two rows: the search and the score under). */
+.board-break { display: none; }
+.board-score { flex: none; display: inline-flex; }
 .board-head-in .board-search { flex: 1; min-width: 0; margin: 0 4px; }
 .board-gap { flex: 1; }
 .board-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; outline: none; }
@@ -70,8 +69,10 @@
 .home-view .tasks-board { position: relative; inset: auto; z-index: auto; flex: 1; min-height: 0; }
 @media (max-width: 719px) {
   .board-head-in { flex-wrap: wrap; row-gap: 10px; padding-top: 10px; padding-bottom: 4px; }
-  .board-head-in .board-search { order: 3; flex-basis: 100%; margin: 0; }
-  .board-head-in .board-new-btn { margin-left: auto; }
+  .board-head-in .board-new-btn { margin-left: auto; order: 1; }
+  .board-head-in .board-break { display: block; flex-basis: 100%; height: 0; order: 2; }
+  .board-head-in .board-search { order: 3; flex: 1 1 0; min-width: 0; margin: 0; }
+  .board-head-in .board-score { order: 4; }
   .board-scroll .today { padding-top: 10px; padding-bottom: 40px; }
   .board-new { padding-top: 10px; }
   .board-starting { padding-top: 10px; }

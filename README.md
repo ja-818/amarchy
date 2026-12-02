@@ -25,9 +25,9 @@ One board says which one needs you and what for. You answer with a tap.
 ## What you get
 
 - **A board that says who needs you.** Two tabs, **Agents** and **Projects**, each counting
-  what waits on you there. Projects puts what **Needs you** first, then what's **In
-  progress**, then **For later**. Agents has all your agents on top, a tap to text one, and
-  what they need from you under them. A chat's question shows on its card: answer it
+  what waits on you there. Projects has **At work** (folded, on top), then **Now** and **For
+  later** in the order you decide; **Needs you** filters to what waits on you. Agents has all
+  your agents on top, a tap to text one, and what they need from you under them. A chat's question shows on its card: answer it
   there, without opening the chat.
 - **Briefings, not walls of text.** Every reply opens with what happened, what was checked and
   what's on you. Your choices are buttons; the details stay folded until you want them.
@@ -136,11 +136,11 @@ More in the guide: [On Omarchy](docs/guide.md#on-omarchy).
 
 ## The app
 
-- **The home**: two tabs. **Agents**: your assistant and your agents on top, and under
-  them what they need from you, a line each. **Projects**: your chats in **Needs you**,
-  **In progress** and **For later** (folded), each with its name, its project and what
-  it's doing ("Needs your answer", "Working", "Done", "Ready"), pinned on top. Each tab
-  counts what waits on you.
+- **The home**: two tabs, your streak on the bar. **Agents**: your assistant and your
+  agents on top, and under them what they need from you, a line each. **Projects**: your
+  chats in **At work** (folded, on top), **Now** (pinned on top) and **For later**, each
+  with its name, its project and what it's doing ("Needs your answer", "Working",
+  "Done", "Ready"); **Needs you** filters to what waits on you. Each tab counts it.
 - **The chat**: what you said, what Claude says, the steps it took (folded into one line you
   can open), and the cards for its questions and permissions. Under it, the box you type in,
   with the model and how Claude asks for permission.

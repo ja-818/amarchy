@@ -6,12 +6,13 @@
 // all four. A line, or Board, opens his chat with his board beside it (on a
 // computer the side panel's Board, open by itself; on the phone Chat |
 // Board): every post of yours there with Approve; Approve there takes it off
-// everywhere; Open, the whole board, Back his chat again. Projects: your
-// chats in three lists, Needs you (one finished, not seen), In progress
-// (the rest, an agent's mission among them with its face) and For later,
-// each card naming its project. Each tab counts what's your move in it. Tab
-// goes from one tab to the other. The same cards and words on the phone and
-// wide. With screenshots.
+// everywhere; Open, the whole board, Back his chat again. Projects, as it
+// always was: At work on top, folded (one working), Now (the rest, an
+// agent's mission among them with its face) and For later, folded; each card
+// naming its project; Needs you shows only what waits on you (one finished,
+// not seen). Your score is on the bar, not a row of its own. Each tab counts
+// what's your move in it. Tab goes from one tab to the other. The same cards
+// and words on the phone and wide. With screenshots.
 //
 //   node test/home-view.js          both layouts
 //   node test/home-view.js phone    one layout (phone | wide)
@@ -65,6 +66,14 @@ am.main(["agents", "gilfoyle-gilfoyle", "--name", "Gilfoyle"])
 am.main(["agents", "calcifer-calcifer", "--name", "Calcifer"])
 am.main(["priority", "low", "--id", "amarchy-later"])
 am.write_file(am.STATUS / "amarchy-fab", "idle"); am.mark_unseen("amarchy-fab")      # (finished, not seen: it needs you)
+real_view = am.session_view
+def session_view():
+    ss = real_view()
+    for s in ss:
+        if s["id"] == "houston-os-jev":
+            s["status"] = "working"      # (at work: its Claude isn't running here, so it's said so)
+    return ss
+am.session_view = session_view
 am.main(["projects", "order", "houston-os", "amarchy", "jaken", "fireship", "gilfoyle", "calcifer"])
 real = am.run_amarchy
 def run_amarchy(*args, **kw):
@@ -214,6 +223,13 @@ async function run(browser, base, layout) {
   check(where, JSON.stringify(shape.tabs) === JSON.stringify([["agents", true, "4"], ["projects", false, "1"]]),
     `two tabs: Agents (on, 4: Hades' posts), Projects (1: a chat finished, not seen) (${JSON.stringify(shape.tabs)})`);
   check(where, !shape.projects, "Agents: no chats of your projects on it");
+  check(where, await p.evaluate(() => !!document.querySelector(".board-head .board-score .ui-score") && !document.querySelector(".board-today .ui-score")
+    && !document.querySelector(".board-today .today-summary")), "your score on the bar; no row of its own");
+  if (layout === "phone") check(where, await p.evaluate(() => {
+    const s = document.querySelector(".board-head .board-search").getBoundingClientRect(), sc = document.querySelector(".board-head .board-score").getBoundingClientRect(),
+          t = document.querySelector(".board-head .board-switch").getBoundingClientRect();
+    return Math.abs(s.top - sc.top) < 8 && sc.top > t.bottom - 2 && sc.right <= innerWidth;
+  }), "the phone: the score by the search, under the tabs, in the screen");
   // Every agent on top, in order; Hades' with his Board and its count.
   const rows = (shape.agents || {}).rows || [];
   check(where, rows.map((r) => r.id).join() === "jaken-jaken,fireship-fireship,gilfoyle-gilfoyle,calcifer-calcifer",
@@ -243,16 +259,18 @@ async function run(browser, base, layout) {
   });
   check(where, remote === "ja:calc-calc", `a chat in the folder of an agent on another machine: its (${remote})`);
 
-  // Projects: Needs you, In progress, For later; every card its project;
-  // an agent's mission among them with its face.
+  // Projects, as it always was: At work on top, folded; Now; For later,
+  // folded; every card its project; an agent's mission with its face.
   await p.click('.board-switch [data-tab="projects"]');
   check(where, await until(p, () => !!document.querySelector(".today-home-projects") && !document.querySelector(".today-home-agents")), "Projects: its tab, no agents on it");
   const pshape = await p.evaluate(SHAPE);
   const secs = pshape.projects || [];
-  check(where, secs.map((x) => x.head).join("|") === "Needs you|In progress|For later", `Needs you, In progress, For later (${secs.map((x) => x.head)})`);
-  check(where, (secs[0] || {}).cards && secs[0].cards.join() === "Refactor: Agents and Projects", `Needs you: the one finished, not seen (${(secs[0] || {}).cards})`);
-  check(where, (secs[1] || {}).cards && ["Workflow: JEV architecture", "CTO: review the agent", "O-1: Alma petition"].every((t) => secs[1].cards.includes(t)) && secs[1].cards.length === 3,
-    `In progress: the rest, Gilfoyle's and Jaken's missions among them (${(secs[1] || {}).cards})`);
+  check(where, secs.map((x) => x.head).join("|") === "At work|Now|For later", `At work, Now, For later (${secs.map((x) => x.head)})`);
+  check(where, await p.evaluate(() => { const d = document.querySelector(".today-working"); return !!d && d.tagName === "DETAILS" && !d.open && /1 working/.test(d.querySelector(".tsec-head").textContent); }),
+    "At work: folded, on top, with how many are working");
+  check(where, (secs[0] || {}).cards && secs[0].cards.join() === "Workflow: JEV architecture", `in it, the one working (${(secs[0] || {}).cards})`);
+  check(where, (secs[1] || {}).cards && ["Refactor: Agents and Projects", "CTO: review the agent", "O-1: Alma petition"].every((t) => secs[1].cards.includes(t)) && secs[1].cards.length === 3,
+    `Now: the rest, Gilfoyle's and Jaken's missions among them (${(secs[1] || {}).cards})`);
   check(where, (secs[2] || {}).cards && secs[2].cards.join() === "Docs: the guide's pictures", `For later: what you put there (${(secs[2] || {}).cards})`);
   check(where, secs.every((x) => x.chips.length === x.cards.length), `every card names its project (${JSON.stringify(secs.map((x) => x.chips))})`);
   check(where, await p.evaluate(() => {
@@ -260,6 +278,14 @@ async function run(browser, base, layout) {
     return !!g && !!g.querySelector(".tcard-head .avatar") && !!j && !j.querySelector(".tcard-head .avatar");
   }), "an agent's mission wears its face; your own chat doesn't");
   check(where, await p.evaluate(() => { const d = document.querySelector(".today-forlater"); return !!d && d.tagName === "DETAILS" && !d.open; }), "For later: folded");
+  check(where, await p.evaluate(() => /Needs you\s*1/.test((document.querySelector(".today-summary .ui-filter") || {}).textContent || "")), "Needs you: 1, over the list");
+  // Needs you: only what waits on you (the one finished, not seen).
+  await p.click(".today-summary .ui-filter");
+  check(where, await until(p, () => { const c = [...document.querySelectorAll(".today-home-projects .tcard[data-id]")].map((x) => x.dataset.id);
+    return c.join() === "amarchy-fab" && !document.querySelector(".today-working"); }), "Needs you: only the one finished, not seen");
+  await p.screenshot({ path: path.join(SHOTS, `${where}-needs.png`), fullPage: false });
+  await p.click(".today-summary .ui-filter");
+  await until(p, () => !!document.querySelector(".today-working"));
   check(where, await p.evaluate(() => store.get("board-tab") === "projects"), "the tab kept for next time");
   await p.screenshot({ path: path.join(SHOTS, `${where}-projects.png`), fullPage: false });
   shapes[where] = { agents: shape, projects: pshape };

@@ -138,9 +138,10 @@ here holds for both.
   agent's chat has its board beside it (the side panel's Board on a computer,
   Chat | Board on the phone): that's where they work on its cards.
   **Projects**: every other chat (an agent's mission too, its face on its
-  card) in **Needs you** (asking, blocked, finished unseen), **In progress**
-  and **For later** (`priority` low), each with its state in words and its
-  project, pinned ones first (`priority` high).
+  card), each with its state in words and its project: At work (folded, on
+  top), then two lists the user decides, Now (pinned ones on top) and For
+  later (`priority` high, normal and low); Needs you filters to what waits
+  on them.
 - **The chat**: their messages, your replies as text, your steps folded into
   one line (they can open each), checklists, and cards for your questions,
   permissions and plans (Approve and start, Approve another way, Keep planning).
@@ -359,7 +360,7 @@ dev server). Restart the terminal (`amarchy run`) so the user sees the result to
   it sleeps a session even when something is lost. You can be put to sleep too,
   between turns: nothing you'd need is lost, the conversation resumes as it was.
 - `amarchy priority high|normal|low|up|down [--id <id>]`: how much a session
-  matters to the user: high is pinned first in its list, normal as it comes, low is For later. Without a level it prints it (that you can do
+  matters to the user: high is pinned on top of Now, normal is Now, low is For later. Without a level it prints it (that you can do
   freely); only set it when asked.
 - `amarchy projects move <project> up|down|top|bottom|before <other>|after <other>`
   / `amarchy projects order <project>...`: the order the user's projects come in

@@ -506,7 +506,7 @@ function tourSlides() {
       title: "Organized, for once.",
       features: () => [
         feat(TOUR_COLUMNS, 4, "Inbox zero, but for robots.",
-             "Two tabs, **Agents** and **Projects**, each counting what needs you. On Projects, **Needs you** first, then **In progress**; pin what matters. **For later** is the guilt pile."),
+             "Two tabs, **Agents** and **Projects**, each counting what needs you. On Projects, **At work** on top; **Now** is what you're on: pin what matters. **For later** is the guilt pile."),
         feat(TOUR_TASKS, 4, "A to-do list that does itself.",
              "Your agents on top, a tap to text one. What they need from you waits under them, and beside each one's chat while you text it: a post to approve, a promise to keep. Approve with a tap; comment on a card and its agent revises it."),
         feat(TOUR_LOCK, 4, "Secrets stay secret.",

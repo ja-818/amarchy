@@ -7,8 +7,8 @@
 // own folder) are on Projects, among your chats, its picture on the card
 // and its project named, not under it on Agents. Never a mission: no
 // Complete on its card, its head, its menu or its keys, no Stalled, no Done
-// to complete, not new, no priority; Complete all, on Projects, counts the
-// chats and not it. Working, it says typing… on its row, never a card on
+// to complete, not new, no priority; Complete all, in the head of Projects'
+// Now, counts the chats and not it. Working, it says typing… on its row, never a card on
 // Projects. Asking you something, it's your move like any chat's, on the
 // Agents tab still (its row has the question, the tab counts it). Its chat:
 // its name and picture on the bar, "Message Fireship" in the box, no Done
@@ -146,13 +146,13 @@ async function run(browser, port, layout) {
     return { fresh: ids(q.fresh), done: ids(q.done), stale: ids(q.stale), ready: ids(q.ready), agents: ids(q.agents), stalled: missionIsStalled(row("fireship-fireship")) }; });
   check(where, JSON.stringify(parts.agents) === JSON.stringify(["scout-scout", "fireship-fireship"]) && ![...parts.fresh, ...parts.done, ...parts.stale, ...parts.ready].some((id) => /scout|fireship-fireship/.test(id)) && !parts.stalled,
         `not new, done, stalled or ready, as a mission is (${JSON.stringify(parts)})`);
-  check(where, await p.evaluate(() => !document.querySelector(".today-summary .today-all")), "Agents: no Complete all (nothing of it to complete)");
+  check(where, await p.evaluate(() => !document.querySelector(".board-today .today-all")), "Agents: no Complete all (nothing of it to complete)");
   await p.screenshot({ path: path.join(SHOTS, `${where}-agents.png`), fullPage: true });
   await p.locator(".board-today .today-home-agents .home-agents").screenshot({ path: path.join(SHOTS, `${where}-agent-rows.png`) });      // (the agents' rows, on top)
   // A chat in its folder: its mission, on Projects among your chats, its agent's picture on its card and its project named; not under it on Agents.
   check(where, order.projects.includes("fireship-ideas") && !order.others.includes("fireship-ideas"), `a chat in its folder: on Projects, not on Agents (${order.projects.join(", ")})`);
   await tab(p, "projects");
-  check(where, /Complete all 2/.test(await p.evaluate(() => (document.querySelector(".today-summary .today-all") || {}).innerText || "")), "Projects: Complete all counts the chats, not the agent");
+  check(where, /Complete all 2/.test(await p.evaluate(() => (document.querySelector(".today-now .tsec-head .today-all") || {}).innerText || "")), "Projects: Complete all, in Now's head, counts the chats, not the agent");
   const mission = await p.evaluate(() => {
     const c = document.querySelector(".today-home-projects .tcard[data-id=fireship-ideas]"), own = document.querySelector(".today-home-projects .tcard[data-id=proj-later]");
     const lead = c && c.querySelector(".tcard-head .avatar");

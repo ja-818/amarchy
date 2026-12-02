@@ -1,30 +1,35 @@
 // The home, in a browser (docs/plan-agents-and-projects.md): two tabs,
 // Agents | Projects, one drawn at a time, with the chats and commitments of
-// a day. Each tab counts what's your move in it (Agents: your commitments
-// due, whom to follow up; Projects: a question, a permission, a new reply),
-// and its list of what's yours counts the same (Waiting on you, Needs you);
-// no filter. The tab is kept: over a chat opened and back, a board opened
-// and closed, a reload; an old Chats | Tasks is Projects | Agents. Agents:
-// your assistant's row on top (Board 3 on it, never to finish), then
-// Waiting on you, a line each with his face (whom to follow up, what's due
-// by tomorrow, how late). A line opens his chat with his board beside it (a
-// computer's side panel, the phone's Chat | Board): there Done, Follow up,
-// Ask and New chat are told to him; "2 more commitments" opens their board
-// in the home's place (#/b/commitments), Back is his chat; ticked off, they
-// go from the home, his row stays. Projects: Needs you (asking, blocked,
-// new, cut off, whatever its priority), In progress (the rest), For later
-// folded; in each pinned first, then the one you last wrote to; a card
-// never moves in its list for what it does (sent to, working, running), and
-// goes up to Needs you while it needs you; every card names its project;
-// Complete all by the score. A chat's question answered on its card (sent
-// after Undo), a permission allowed, a done chat's Complete (asked first
-// while something it started still runs: "Running · what", never done), a
-// stalled one's Ask status, Resume on one cut off; a merge on the score;
-// Your missions. Tab and Ctrl+Alt+↑ / ↓ switch Agents and Projects; sent
-// from a chat, the next that's your move on its tab lit. And a reply's goal
-// block: never shown, the chat's goal and state. The same tabs, rows,
-// lines, lists, cards, pills and buttons on the phone and on a computer,
-// tab by tab. With screenshots.
+// a day; your score on the bar, by the search (on the phone the bar's
+// second row). Each tab counts what's your move in it (Agents: your
+// commitments due, whom to follow up; Projects: a question, a permission, a
+// new reply), and what's yours there counts the same (Agents' Waiting on
+// you, Projects' Needs you). The tab is kept: over a chat opened and back, a
+// board opened and closed, a reload; an old Chats | Tasks is Projects |
+// Agents. Agents, no row over it: your assistant's row on top (Board 3 on
+// it, never to finish), then Waiting on you, a line each with his face (whom
+// to follow up, what's due by tomorrow, how late). A line opens his chat
+// with his board beside it (a computer's side panel, the phone's Chat |
+// Board): there Done, Follow up, Ask and New chat are told to him; "2 more
+// commitments" opens their board in the home's place (#/b/commitments),
+// Back is his chat; ticked off, they go from the home, his row stays.
+// Projects, as the Chats list always was: At work on top, folded, with how
+// many (working, running); Now, Complete all in its head with two done or
+// more; For later folded, its head saying how many in it need you. In each
+// pinned first, then the one you last wrote to; a chat at work is At work,
+// done back in its place (nothing else moves a card); one for later that's
+// new is in Now until you see it (one asking stays there). Every card names
+// its project. Needs you over it (its button, or the Amarchy menu's Only
+// what needs you): only what waits on you, in Now and For later, no At
+// work; "Nothing needs you." with nothing. A chat's question answered on
+// its card (sent after Undo), a permission allowed, a done chat's Complete
+// (asked first while something it started still runs: "Running · what",
+// never done), a stalled one's Ask status, Resume on one cut off; a merge
+// on the score; Your missions. Tab and Ctrl+Alt+↑ / ↓ switch Agents and
+// Projects; sent from a chat, the next that's your move on its tab lit. And
+// a reply's goal block: never shown, the chat's goal and state. The same
+// bar, tabs, rows, lines, lists, cards, pills and buttons on the phone and
+// on a computer, tab by tab. With screenshots.
 //
 //   node test/today-view.js          both layouts
 //   node test/today-view.js phone    one layout (phone | wide)
@@ -228,8 +233,25 @@ const click = (p, sel, label) => p.evaluate(({ sel, label }) => {
 }, { sel, label });
 
 // The chats of a part of the home, by id, in the order it shows them
-// (sel: Needs you, In progress, For later).
+// (sel: At work, Now, For later).
 const ids = (p, sel) => p.evaluate((sel) => [...board.box.querySelectorAll(`${sel} .tcard[data-id]`)].map((c) => c.dataset.id), sel);
+
+// Your score: on the bar, by the search (tasks.js boardBuild); its flash by it.
+const SCORE = ".board-head .board-score .ui-score";
+const FLASH = ".board-head .board-score .ui-score-flash";
+
+// The Amarchy menu (the Ⓐ: a computer's picker, the phone's sheet): the
+// item with these words tapped (false: it isn't there), the menu closed.
+const menuPick = (p, label) => p.evaluate(async (label) => {
+  document.querySelector(".board-head .ui-brand").click();
+  await new Promise((r) => setTimeout(r, 100));
+  const it = [...document.querySelectorAll(".picker .picker-row, .sheet .menu-item")].find((x) => (x.querySelector(".ui-menu-text") || x.querySelector(".label")).firstChild.textContent.trim() === label);
+  if (it) it.click();
+  const shut = document.querySelector(".picker-close");
+  if (shut) shut.click();
+  closeSheets();
+  return !!it;
+}, label);
 
 // A tap on a button of a commitment in sight (in Jaken's board beside his
 // chat, or on #/b/commitments), by its words and the button's.
@@ -251,47 +273,57 @@ const tab = (p, which) => p.evaluate((t) => boardTab(t), which)
   .then(() => until(p, (t) => board.tab === t && !!document.querySelector(`.board-today .home > .today-home-${t}`)
     && !document.querySelector(`.board-today .today-home-${t === "agents" ? "projects" : "agents"}`), which));
 
-// The tabs as they are: each [which, on, its count], the count of the
-// list of what's yours on the tab shown (Agents: Waiting on you; Projects:
-// Needs you), whether a Needs you filter is anywhere (none any more), and
-// what's your move on each and in all (today.js todayCount).
+// The tabs as they are: each [which, on, its count], the count of what's
+// yours on the tab shown (Agents: Waiting on you's head; Projects: Needs
+// you, the filter over it), how many filters there are and whether a row
+// is over the tab (Projects: Needs you's alone; Agents: none), and what's
+// your move on each and in all (today.js todayCount).
 const tabs = (p) => p.evaluate(() => ({
   tabs: [...document.querySelectorAll(".board-switch .control")].map((t) => [t.dataset.tab, t.classList.contains("on"), (t.querySelector(".tab-count") || {}).textContent || ""]),
-  needs: (document.querySelector(`.board-today ${board.tab === "agents" ? ".today-home-agents .today-waiting" : ".today-home-projects .today-needs"} .tsec-count`) || {}).textContent || "",
-  filter: !!document.querySelector(".ui-filter"),
+  needs: (document.querySelector(board.tab === "agents" ? ".board-today .today-home-agents .today-waiting .tsec-count" : ".board-today .today-summary .ui-filter .tab-count") || {}).textContent || "",
+  filter: document.querySelectorAll(".ui-filter").length,
+  summary: [...document.querySelectorAll(".board-today .today-summary > *")].map((c) => c.className),
   agents: todayCount(app.view, "agents"), projects: todayCount(app.view, "projects"), all: todayCount(app.view), on: board.tab }));
 
-// Each tab's count is its own, its list of what's yours counts the same,
-// the two make all.
+// Each tab's count is its own, what's yours there counts the same (Agents'
+// Waiting on you, Projects' Needs you, its only filter, alone over it; on
+// Agents no row over it), the two make all.
 async function tabCounts(p, where, what) {
   const t = await tabs(p);
   const n = (x) => (x ? String(x) : "");
+  const row = t.on === "agents" ? !t.filter && !t.summary.length : t.filter === 1 && t.summary.length === 1 && /\bui-filter\b/.test(t.summary[0]);
   check(where, JSON.stringify(t.tabs) === JSON.stringify([["agents", t.on === "agents", n(t.agents)], ["projects", t.on === "projects", n(t.projects)]])
-        && t.needs === n(t[t.on]) && !t.filter && t.all === t.agents + t.projects,
-        `${what}: each tab its count, ${t.on === "agents" ? "Waiting on you" : "Needs you"} the same (${JSON.stringify(t)})`);
+        && t.needs === n(t[t.on]) && row && t.all === t.agents + t.projects,
+        `${what}: each tab its count, ${t.on === "agents" ? "Waiting on you the same, no row over it" : "Needs you the same, alone over it"} (${JSON.stringify(t)})`);
   return t;
 }
 
-// A running chat (its turn over, what it started still at it): In progress
-// with what runs, not Done, new or stalled, no Complete on its card, not
-// needing you; completing it anyway asks first, saying the run stops. It
-// ended: Working in the same place, then Done and new: up in Needs you.
+// A running chat (its turn over, what it started still at it): At work
+// with what runs (its head counts it: 1 working · 1 running), not Done, new
+// or stalled, no Complete on its card, not needing you; completing it anyway
+// asks first, saying the run stops. It ended: Working, At work still, in
+// its place; then Done and new: back in Now, in its place, the rest unmoved.
 async function running(p, where) {
   await tab(p, "agents");
   check(where, await p.evaluate(() => !document.querySelector(".tcard[data-id=proj-run]")), "a running chat: not on Agents");
   check(where, await tab(p, "projects"), "Projects");
-  const was = await ids(p, ".today-progress");
+  const was = await ids(p, ".today-working"), nowWas = await ids(p, ".today-now");
   check(where, await p.evaluate((what) => {
-    const c = document.querySelector(".today:not([hidden]) .today-progress .tcard[data-id=proj-run]");
+    const c = document.querySelector(".today:not([hidden]) .today-working .tcard[data-id=proj-run]");
     return !!c && c.querySelector(".tpill.t-running").textContent.includes(`Running · ${what}`);
-  }, RUNNING), "a running chat: In progress, Running · what runs");
-  check(where, await p.evaluate(() => document.querySelectorAll(".tcard[data-id=proj-run]").length === 1), "only there: not in Needs you, nor For later");
+  }, RUNNING), "a running chat: At work, Running · what runs");
+  check(where, await p.evaluate(() => document.querySelectorAll(".tcard[data-id=proj-run]").length === 1), "only there: not in Now, nor For later");
+  check(where, await p.evaluate(() => /1 working · 1 running/.test(document.querySelector(".today-working .tsec-head").textContent)), "At work counts it: 1 working · 1 running");
   check(where, await p.evaluate(() => { const x = todayParts(app.view); return ![...x.asks, ...x.blocked, ...x.fresh, ...x.done].some((s) => s.id === "proj-run"); }),
         "it doesn't need you, and isn't done");
   check(where, await p.evaluate(() => ![...document.querySelectorAll(".tcard[data-id=proj-run] .tbtn")].some((b) => /Complete/.test(b.innerText))), "no Complete mission on it");
-  await p.evaluate(() => document.querySelector(".tcard[data-id=proj-run]").scrollIntoView({ block: "center" }));
+  // (At work opened for the shot, folded again after: as it starts.)
+  await p.evaluate(() => { const d = document.querySelector(".today-working"); d.open = true; document.querySelector(".tcard[data-id=proj-run]").scrollIntoView({ block: "center" }); });
+  await sleep(100);
   await p.screenshot({ path: path.join(SHOTS, `${where}-running.png`) });
-  await p.evaluate(() => { board.scroll.scrollTop = 0; });
+  await p.evaluate(() => { document.querySelector(".today-working").open = false; board.scroll.scrollTop = 0; });
+  await sleep(50);
+  await p.evaluate(() => uiState.open.delete("working"));
   await p.evaluate(() => todayComplete(row("proj-run")));
   check(where, await until(p, (what) => { const s = document.querySelector(".sheet"); return !!s && s.textContent.includes(`Stops what's still running: ${what}`) && /Stop it and complete/.test(s.textContent); }, RUNNING),
         "Complete anyway: asked first, saying the run stops");
@@ -300,89 +332,110 @@ async function running(p, where) {
   await p.screenshot({ path: path.join(SHOTS, `${where}-running-close.png`) });
   await p.evaluate(() => closeSheets());
   check(where, !p.posts.some((x) => /proj-run\/close/.test(x.url)), "nothing closed");
-  // It ended: Claude goes on (Working, in its place), then it's done, as any chat: new, it needs you.
+  // It ended: Claude goes on (Working, At work still, in its place), then it's done, as any chat: new, back in Now.
   const set = (o) => p.evaluate((o) => { app.view = { ...app.view, sessions: app.view.sessions.map((x) => (x.id === "proj-run" ? { ...x, ...o } : x)) }; refresh(); }, o);
   await set({ status: "working", running: "", background: 0 });
-  check(where, await until(p, () => /Working/.test((document.querySelector(".today:not([hidden]) .today-progress .tcard[data-id=proj-run] .tpill") || {}).textContent || "")), "the run ended: Working");
-  const working = await ids(p, ".today-progress");
-  check(where, JSON.stringify(working) === JSON.stringify(was), `in the same place In progress (${working.join(", ")})`);
+  check(where, await until(p, () => /Working/.test((document.querySelector(".today:not([hidden]) .today-working .tcard[data-id=proj-run] .tpill") || {}).textContent || "")
+                                   && /2 working/.test(document.querySelector(".today-working .tsec-head").textContent)), "the run ended: Working, At work (2 working)");
+  const working = await ids(p, ".today-working");
+  check(where, JSON.stringify(working) === JSON.stringify(was), `in the same place in At work (${working.join(", ")})`);
   await set({ status: "idle", unseen: true });
-  check(where, await until(p, () => /Done · new/.test((document.querySelector(".today:not([hidden]) .today-needs .tcard[data-id=proj-run] .tpill") || {}).textContent || "")),
-        "then Done · new: up in Needs you");
-  const now = await ids(p, ".today-progress");
-  check(where, JSON.stringify(now) === JSON.stringify(was.filter((id) => id !== "proj-run")), `and the rest In progress unmoved (${now.join(", ")})`);
+  check(where, await until(p, () => /Done · new/.test((document.querySelector(".today:not([hidden]) .today-now .tcard[data-id=proj-run] .tpill") || {}).textContent || "")),
+        "then Done · new: back in Now");
+  const now = await ids(p, ".today-now"), sorted = await p.evaluate((now) => todaySort(app.view, app.view.sessions.filter((s) => now.includes(s.id))).map((s) => s.id), now);
+  check(where, JSON.stringify(now.filter((id) => id !== "proj-run")) === JSON.stringify(nowWas) && JSON.stringify(now) === JSON.stringify(sorted)
+        && JSON.stringify(await ids(p, ".today-working")) === JSON.stringify(was.filter((id) => id !== "proj-run")),
+        `in its place in Now, the rest unmoved (${now.join(", ")})`);
   // Back as the test's chats are (the list as the host sends it).
   await p.evaluate((chats) => { app.view = { ...app.view, sessions: chats.map((c) => ({ ...c })) }; refresh(); }, CHATS);
-  await until(p, () => !!document.querySelector(".today:not([hidden]) .tcard[data-id=proj-run] .tpill.t-running"));
+  await until(p, () => !!document.querySelector(".today:not([hidden]) .today-working .tcard[data-id=proj-run] .tpill.t-running"));
 }
 
-// Projects: Needs you (asking, blocked, new, cut off: whatever its
-// priority), In progress (the rest), For later folded at the end (low, not
-// needing you); in each, pinned first, then the one you last wrote to.
-// What a chat does never moves its card in its list (sent to, working);
-// needing you, it goes up to Needs you until it doesn't (one for later
-// too). Every card names its project. No filter: the score alone on the
-// summary's row (on Projects, Complete all by it), in the width.
+// Projects, as the Chats list always was: At work on top, folded (its
+// head says how many are working, how many running), Now, For later folded
+// at the end (low, not new); in each, pinned first, then the one you last
+// wrote to. At work is what a chat does: sent to or working, it's there;
+// done, back in its place in Now, the rest unmoved. One for later that's
+// new is in Now until you see it; asking, it stays in For later, its head
+// saying it needs you. Every card names its project. Over it Needs you
+// alone (your score is on the bar), counted as Projects' tab: on, only what
+// waits on you, in Now and For later (in sight), no At work; the Amarchy
+// menu's Only what needs you does the same. On Agents nothing over it, no
+// such item in the menu. All in the width.
 async function sortChecks(p, where) {
   const change = (id, o) => p.evaluate(([id, o]) => { app.view = { ...app.view, sessions: app.view.sessions.map((x) => (x.id === id ? { ...x, ...o, today: { ...x.today, ...(o.today || {}) } } : x)) }; refresh(); }, [id, o]);
   const pill = (id) => p.evaluate((id) => ((document.querySelector(`.tcard[data-id="${id}"] .tpill`) || {}).textContent || "").replace(/^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/, ""), id);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   // The chats as the server has them: what was answered or marked seen here
   // before, this server's list never says (its next list would undo it).
-  await p.evaluate((chats) => { ahead.clear(); todayUI.sent.clear(); todayUI.seen.clear(); app.view = { ...app.view, sessions: chats.map((c) => ({ ...c })) }; refresh(); }, CHATS);
-  // The summary: the score on its right, in the width; on Projects Complete all by it.
-  const row1 = () => p.evaluate(() => { const r = document.querySelector(".today-summary"), rr = r.getBoundingClientRect(), s = r.querySelector(".ui-score-box").getBoundingClientRect();
-    const all = r.querySelector(".today-all"), a = all && all.getBoundingClientRect();
-    return { row: !a || Math.abs((a.top + a.bottom) - (s.top + s.bottom)) < 4, right: rr.right - s.right < 8 && s.left >= rr.left,
-             inside: !a || (a.left >= rr.left && a.right <= s.left), all: !!all, kids: r.children.length, filter: !!document.querySelector(".ui-filter"),
-             done: todayParts(app.view).done.filter((x) => !isAgent(x)).length,
+  await p.evaluate((chats) => { ahead.clear(); todayUI.sent.clear(); todayUI.seen.clear(); todayUI.needsOnly = false; app.view = { ...app.view, sessions: chats.map((c) => ({ ...c })) }; refresh(); }, CHATS);
+  // Over the tab: on Agents nothing, on Projects Needs you alone; your score on the bar, once, in the width.
+  const over = () => p.evaluate(() => {
+    const r = document.querySelector(".board-today .today-summary"), f = r && r.querySelector(".ui-filter"), sc = document.querySelector(".board-head .board-score");
+    const b = sc && sc.getBoundingClientRect();
+    return { box: [...board.box.children].map((c) => c.className), kids: r ? [...r.children].map((c) => c.className) : null,
+             filter: f ? [f.firstChild.textContent, (f.querySelector(".tab-count") || {}).textContent || "", f.getAttribute("aria-pressed")] : null,
+             score: !!document.querySelector(".board-head .board-score > .ui-score-box > .ui-score"), scores: document.querySelectorAll(".ui-score").length,
+             inBox: !!board.box.querySelector(".ui-score, .ui-score-box"), bar: !!b && b.width > 0 && b.left >= 0 && b.right <= innerWidth,
+             all: [...board.box.querySelectorAll(".today-all")].map((a) => [(a.closest(".tsec-head") && a.closest(".tsec").className) || a.parentElement.className, a.textContent]),
+             done: todayParts(app.view).done.filter((x) => !isAgent(x) && x.priority !== "low").length,
+             tab: (document.querySelector('.board-switch [data-tab="projects"] .tab-count') || {}).textContent || "",
              over: document.documentElement.scrollWidth <= innerWidth }; });
   await tab(p, "agents");
-  const box = await row1();
-  check(where, box.right && box.over && !box.all && box.kids === 1 && !box.filter, `Agents: the score alone, on the right, in the width; no Needs you filter (${JSON.stringify(box)})`);
+  const box = await over();
+  check(where, box.kids === null && same(box.box, ["home"]) && box.score && box.scores === 1 && !box.inBox && box.bar && box.over && !box.all.length && !box.filter,
+        `Agents: nothing over it (no Needs you, no Complete all); your score on the bar, in the width (${JSON.stringify(box)})`);
   check(where, await p.evaluate(() => { const kids = [...document.querySelector(".board-today .home").children], part = kids[0], in_ = part ? [...part.children] : [];
     return kids.length === 1 && part.matches(".today-home-agents:not(.tsec)") && in_.length === 2 && in_[0].matches(".home-agents") && in_[1].matches("section.tsec.today-waiting")
       && !!in_[0].querySelector(":scope > .ticket:first-child > .tcard.k-assistant[data-id=me-jaken]") && !document.querySelector(".board-today .ui-group, .board-today .ui-faces"); }),
         "Agents: your agents' rows (your assistant's first), then Waiting on you; no groups, no faces");
   const aHeads = await p.evaluate(() => [...board.box.querySelectorAll(".tsec .tsec-title")].map((t) => t.textContent));
-  check(where, JSON.stringify(aHeads) === JSON.stringify(["Waiting on you"]), `Agents: one head, Waiting on you (${aHeads.join(", ")})`);
+  check(where, same(aHeads, ["Waiting on you"]), `Agents: one head, Waiting on you (${aHeads.join(", ")})`);
+  check(where, !(await menuPick(p, "Only what needs you")) && await p.evaluate(() => !todayUI.needsOnly && !document.querySelector(".picker, .sheet-back")),
+        "Agents: the Amarchy menu has no Only what needs you");
   await tab(p, "projects");
-  const box2 = await row1();
-  check(where, box2.row && box2.right && box2.inside && box2.over && box2.all === (box2.done >= 2) && !box2.filter,
-        `Projects: Complete all (two done or more) and the score on one row, on its right, in the width (${JSON.stringify(box2)})`);
+  const box2 = await over();
+  check(where, same(box2.box, ["today-summary", "home"]) && box2.kids.length === 1 && /\bui-filter\b/.test(box2.kids[0]) && box2.filter[0] === "Needs you" && box2.filter[1] === box2.tab
+        && box2.filter[1] === "3" && box2.filter[2] === "false" && box2.score && box2.scores === 1 && !box2.inBox && box2.bar && box2.over,
+        `Projects: Needs you alone over it, counted as its tab (3); your score on the bar, not here; in the width (${JSON.stringify(box2)})`);
+  check(where, same(box2.all, box2.done >= 2 ? [["tsec today-now", `Complete all ${box2.done}`]] : []), `Complete all (two done or more: ${box2.done}) in Now's head, nowhere else (${JSON.stringify(box2.all)})`);
   const heads = await p.evaluate(() => [...board.box.querySelectorAll(".tsec .tsec-title")].map((t) => t.textContent));
-  check(where, JSON.stringify(heads) === JSON.stringify(["Needs you", "In progress", "For later"]), `Projects: Needs you, In progress, For later (${heads.join(", ")})`);
+  check(where, same(heads, ["At work", "Now", "For later"]), `Projects: At work, Now, For later (${heads.join(", ")})`);
   check(where, await p.evaluate(() => { const kids = [...document.querySelector(".board-today .home").children], part = kids[0], in_ = part ? [...part.children] : [];
-    return kids.length === 1 && part.matches(".today-home-projects:not(.tsec)") && in_.length === 3 && in_[0].matches("section.today-needs") && in_[1].matches("section.today-progress")
-      && in_[2].matches("details.today-forlater") && !document.querySelector(".board-today .ui-group, .board-today .ui-faces, .board-today .tcard.k-assistant, .board-today .today-waiting"); }),
-        "Projects: only your chats, in its three lists; no agent on it");
-  // What's in each list: Needs you all that needs you and only that; the rest In progress, pinned first; For later what's low.
+    return kids.length === 1 && part.matches(".today-home-projects:not(.tsec)") && in_.length === 3 && in_[0].matches("details.today-working") && !in_[0].open
+      && in_[1].matches("section.today-now") && in_[2].matches("details.today-forlater") && !in_[2].open
+      && !document.querySelector(".board-today .ui-group, .board-today .ui-faces, .board-today .tcard.k-assistant, .board-today .today-waiting, .board-today .today-needs, .board-today .today-progress"); }),
+        "Projects: only your chats: At work on top, folded, then Now, then For later, folded; no agent on it");
+  // What's in each: At work what's working and running, pinned first; Now the rest but what's low (all that needs you there); For later what's low.
   const lists = await p.evaluate(() => {
     const x = todayParts(app.view), need = (id) => [...x.asks, ...x.blocked, ...x.fresh].some((s) => s.id === id);
     const of = (sel) => [...board.box.querySelectorAll(`.today-home-projects ${sel} .tcard[data-id]`)].map((c) => c.dataset.id);
     const count = (sel) => (board.box.querySelector(`.today-home-projects ${sel} .tsec-count`) || {}).textContent || "";
-    return { needs: of(".today-needs"), progress: of(".today-progress"), later: of(".today-forlater"),
-             counts: [count(".today-needs"), count(".today-progress"), count(".today-forlater")],
-             should: app.view.sessions.filter((s) => !isAgent(s) && need(s.id)).map((s) => s.id).sort(),
+    const head = (sel) => (board.box.querySelector(`.today-home-projects ${sel} .tsec-head`) || {}).textContent || "";
+    const mine = todaySort(app.view, app.view.sessions.filter((s) => !isAgent(s) && !s.setup && !todayUI.closing.has(s.id)));      // (as the home has them: not one being closed)
+    return { working: of(".today-working"), now: of(".today-now"), later: of(".today-forlater"),
+             counts: [count(".today-working"), count(".today-now"), count(".today-forlater")], heads: [head(".today-working"), head(".today-forlater")],
+             busy: mine.filter(todayBusy).map((s) => s.id), sorted: mine.map((s) => s.id), should: mine.filter((s) => need(s.id)).map((s) => s.id),
+             done: mine.filter((s) => [...x.done, ...x.stale].includes(s) && s.priority !== "low").map((s) => s.id),
              chips: [...board.box.querySelectorAll(".today-home-projects .tcard[data-id]")].map((c) => [c.dataset.id, (c.querySelector(".tcard-chip") || {}).textContent || "", projectName(row(c.dataset.id).repo)]) };
   });
-  check(where, JSON.stringify(lists.needs) === JSON.stringify(["proj-ask", "proj-fresh", "proj-perm"]) && JSON.stringify(lists.needs.slice().sort()) === JSON.stringify(lists.should)
-        && lists.counts[0] === String(lists.needs.length) && lists.counts[0] === await text(p, '.board-switch [data-tab="projects"] .tab-count'),
-        `Needs you: what waits on you (a question, a permission, one new), and only that; counted as on its tab (${JSON.stringify(lists)})`);
-  check(where, lists.progress[0] === "proj-work" && /Working/.test(await pill("proj-work")) && ["proj-done2", "proj-run"].every((id) => lists.progress.includes(id))
-        && !lists.progress.some((id) => lists.should.includes(id) || id === "proj-later") && lists.counts[1] === String(lists.progress.length),
-        `In progress: the rest, a working one pinned first, Working on its card (${lists.progress.join(", ")})`);
-  check(where, JSON.stringify(lists.later) === JSON.stringify(["proj-later"]) && lists.counts[2] === "1", `For later: the low one, not In progress (${lists.later.join(", ")})`);
+  check(where, same(lists.working, ["proj-work", "proj-run"]) && same(lists.working, lists.busy) && lists.counts[0] === "2" && /1 working · 1 running/.test(lists.heads[0])
+        && /Working/.test(await pill("proj-work")),
+        `At work: the one working (pinned, first) and the one running, its head says so (${JSON.stringify([lists.working, lists.heads[0]])})`);
+  check(where, same(lists.now, lists.sorted.filter((id) => !lists.working.includes(id) && !lists.later.includes(id))) && lists.should.every((id) => lists.now.includes(id))
+        && lists.done.length && lists.done.every((id) => lists.now.includes(id)) && lists.counts[1] === String(lists.now.length),
+        `Now: the rest, in order, all that needs you among them, done and stalled ones too (${lists.now.join(", ")})`);
+  check(where, same(lists.should, ["proj-ask", "proj-fresh", "proj-perm"]) && String(lists.should.length) === box2.filter[1],
+        `Needs you counts what waits on you (a question, a permission, one new) (${lists.should.join(", ")})`);
+  check(where, same(lists.later, ["proj-later"]) && lists.counts[2] === "1" && !/need/.test(lists.heads[1]), `For later: the low one, not in Now; nothing of it needs you (${lists.later.join(", ")})`);
   check(where, lists.chips.every(([, chip, name]) => chip && chip === name) && lists.chips.some(([, chip]) => chip === "Other"),
         `every card names its project (${lists.chips.map((c) => c.join(":")).join(", ")})`);
-  check(where, await p.evaluate(() => !document.querySelector(".today-forlater").open), "For later starts folded");
-  const now = await ids(p, ".today-progress");
+  const now = lists.now;
 
-  // Sent to: Working on its card the moment you send, before the server
-  // says a word (its Claude may be waking with it), in its place; not
-  // taken, as it was.
-  const quiet = await p.evaluate(() => { const x = todayParts(app.view);
-    return [...document.querySelectorAll(".today-progress .tcard[data-id]")].map((c) => c.dataset.id)
-      .filter((id) => [...x.ready, ...x.done, ...x.fresh].some((s) => s.id === id)).pop(); });
+  // Sent to: At work the moment you send, Working, before the server says a
+  // word (its Claude may be waking with it); not taken, back in its place.
+  const quiet = await p.evaluate((now) => { const x = todayParts(app.view);
+    return now.filter((id) => [...x.ready, ...x.done, ...x.fresh].some((s) => s.id === id)).pop(); }, now);
   const was = await pill(quiet);
   await p.evaluate((id) => {
     const real = api;
@@ -390,83 +443,120 @@ async function sortChecks(p, where) {
     sendTo(id, { text: "go on" }).catch(() => {});
     api = real;
   }, quiet);
-  check(where, await until(p, (id) => /Working/.test((document.querySelector(`.tcard[data-id=${id}] .tpill`) || {}).textContent || ""), quiet), `sent to: Working on its card at once (${quiet})`);
-  check(where, JSON.stringify(await ids(p, ".today-progress")) === JSON.stringify(now), "in its place");
+  check(where, await until(p, (id) => /Working/.test((document.querySelector(`.today-working .tcard[data-id=${id}] .tpill`) || {}).textContent || ""), quiet)
+        && same(await ids(p, ".today-now"), now.filter((id) => id !== quiet)), `sent to: At work at once, Working on its card (${quiet})`);
   await new Promise((r) => setTimeout(r, 1500));      // (the server's lists, which say idle, don't take it back)
-  check(where, /Working/.test(await pill(quiet)), "and it stays so while the server hasn't said so");
+  check(where, (await ids(p, ".today-working")).includes(quiet) && /Working/.test(await pill(quiet)), "and it stays there while the server hasn't said so");
   await p.evaluate(() => window.sendRefused());
-  await until(p, (id) => !/Working/.test((document.querySelector(`.tcard[data-id=${id}] .tpill`) || {}).textContent || ""), quiet);
+  await until(p, (id) => !!document.querySelector(`.today-now .tcard[data-id=${id}]`), quiet);
   const back = await pill(quiet);      // (as it was: but for a minute gone by, "10 min ago" now 11)
-  check(where, back.replace(/\d+/g, "#") === was.replace(/\d+/g, "#") && JSON.stringify(await ids(p, ".today-progress")) === JSON.stringify(now), `not taken: as it was (${was} → ${back})`);
+  check(where, back.replace(/\d+/g, "#") === was.replace(/\d+/g, "#") && same(await ids(p, ".today-now"), now), `not taken: back in its place, as it was (${was} → ${back})`);
   await p.evaluate((id) => { const real = api; api = () => Promise.resolve({}); sendTo(id, { text: "/model" }); api = real; }, quiet);
   await new Promise((r) => setTimeout(r, 300));
-  check(where, !/Working/.test(await pill(quiet)), "a command (/model) starts nothing");
+  check(where, !(await ids(p, ".today-working")).includes(quiet) && !/Working/.test(await pill(quiet)), "a command (/model) moves nothing");
 
-  // Working: Working on its card, in its place. Then done and new: it
-  // needs you, up in Needs you, the rest unmoved; seen, back in its place.
+  // Working: At work. Then done and new: back in its place in Now, the rest unmoved; seen, there still.
   await change(quiet, { status: "working" });
-  check(where, await until(p, (id) => /Working/.test((document.querySelector(`.tcard[data-id=${id}] .tpill`) || {}).textContent || ""), quiet)
-        && JSON.stringify(await ids(p, ".today-progress")) === JSON.stringify(now), "working: Working, in its place");
+  check(where, await until(p, (id) => !!document.querySelector(`.today-working .tcard[data-id=${id}]`), quiet) && same(await ids(p, ".today-now"), now.filter((id) => id !== quiet)),
+        "working: At work");
   await change(quiet, { status: "idle", unseen: true, today: { state: "done" } });
-  check(where, await until(p, (id) => !!document.querySelector(`.today-needs .tcard[data-id=${id}]`) && /Done/.test(document.querySelector(`.today-needs .tcard[data-id=${id}] .tpill`).textContent), quiet)
-        && JSON.stringify(await ids(p, ".today-progress")) === JSON.stringify(now.filter((id) => id !== quiet)), "stopped, done and new: up in Needs you, the rest In progress unmoved");
+  check(where, await until(p, (now) => JSON.stringify([...document.querySelectorAll(".today-now .tcard[data-id]")].map((c) => c.dataset.id)) === JSON.stringify(now), now)
+        && /Done/.test(await pill(quiet)) && same(await ids(p, ".today-working"), lists.working), "stopped, done and new: back in its place in Now, the rest unmoved");
   await change(quiet, { unseen: false });
-  check(where, await until(p, (now) => JSON.stringify([...document.querySelectorAll(".today-progress .tcard[data-id]")].map((c) => c.dataset.id)) === JSON.stringify(now), now),
-        "seen: back In progress, in its place");
+  check(where, await until(p, (id) => !todayParts(app.view).fresh.some((s) => s.id === id) && !/new/.test(document.querySelector(`.tcard[data-id=${id}] .tpill`).textContent), quiet)
+        && same(await ids(p, ".today-now"), now), "seen: there still");
+  // One for later working: At work too (For later gone with its last); asking: back in For later, its head saying so.
   await change("proj-later", { status: "working" });
-  check(where, await until(p, () => /Working/.test((document.querySelector(".today-forlater .tcard[data-id=proj-later] .tpill") || {}).textContent || "")),
-        "one in For later working: still in For later, Working");
-  const needsWas = Number(await text(p, ".today-needs .tsec-count"));
+  check(where, await until(p, () => !!document.querySelector(".today-working .tcard[data-id=proj-later]") && !document.querySelector(".today-forlater")
+                                   && /2 working · 1 running/.test(document.querySelector(".today-working .tsec-head").textContent)),
+        "one in For later working: At work too (2 working · 1 running)");
+  const needsWas = Number(await text(p, ".today-summary .ui-filter .tab-count"));
   await change("proj-later", { status: "waiting", asks: "Claude asks to run x" });
   await until(p, () => !!document.querySelector(".tcard.k-ask[data-id=proj-later]"));
-  check(where, (await ids(p, ".today-needs")).includes("proj-later") && !(await p.$(".today-forlater")), "then asking: up in Needs you, For later gone with its last");
-  const count = await text(p, ".today-needs .tsec-count");
+  check(where, same(await ids(p, ".today-forlater"), ["proj-later"]) && !(await ids(p, ".today-now")).includes("proj-later"), "then asking: back in For later, not up in Now");
+  check(where, /1 needs you/i.test(await text(p, ".today-forlater .tsec-head")), `and its head says so (${(await text(p, ".today-forlater .tsec-head")).replace(/\s+/g, " ")})`);
+  const count = await text(p, ".today-summary .ui-filter .tab-count");
   check(where, Number(count) === needsWas + 1 && count === await text(p, '.board-switch [data-tab="projects"] .tab-count'), `Needs you counts it, as Projects' tab does (${needsWas} → ${count})`);
   await change("proj-later", { status: "idle", asks: "" });
-  check(where, await until(p, () => !!document.querySelector(".today-forlater .tcard[data-id=proj-later]")), "answered: back in For later");
-  // New (it answered, unseen): up in Needs you until you see it, then back in For later.
+  check(where, await until(p, () => !!document.querySelector(".today-forlater .tcard[data-id=proj-later]") && !/need/.test(document.querySelector(".today-forlater .tsec-head").textContent)),
+        "answered: in For later, its head quiet");
+  // New (it answered, unseen): up in Now until you see it, then back in For later.
   await change("proj-later", { unseen: true, today: { state: "done" } });
-  check(where, await until(p, () => !!document.querySelector(".today-needs .tcard[data-id=proj-later]")), "one in For later, new: up in Needs you");
+  check(where, await until(p, () => !!document.querySelector(".today-now .tcard[data-id=proj-later]")), "one in For later, new: up in Now");
   check(where, !(await p.$(".today-forlater .tcard[data-id=proj-later]")), "and not in For later too");
   await p.evaluate(() => document.querySelector(".tcard[data-id=proj-later]").scrollIntoView({ block: "center" }));
   await p.screenshot({ path: path.join(SHOTS, `${where}-later-new.png`) });
   await p.evaluate(() => { board.scroll.scrollTop = 0; });
   await change("proj-later", { unseen: false, today: { state: "" } });
-  check(where, await until(p, () => !!document.querySelector(".today-forlater .tcard[data-id=proj-later]")), "seen: back in For later");
-  const moved = now.filter((id) => id !== quiet && id !== "proj-work").pop();
+  check(where, await until(p, () => !!document.querySelector(".today-forlater .tcard[data-id=proj-later]") && !document.querySelector(".today-now .tcard[data-id=proj-later]")),
+        "seen: back in For later");
+  const moved = now.filter((id) => id !== quiet && id !== "proj-perm" && id !== now[0]).pop();
   await change(moved, { today: { you_at: Math.floor(Date.now() / 1000) } });
-  const wrote = await ids(p, ".today-progress");
-  check(where, wrote[0] === "proj-work" && wrote[1] === moved, `you wrote to it: first In progress after what's pinned (${wrote.join(", ")})`);
+  const wrote = await ids(p, ".today-now");
+  check(where, wrote[0] === moved && same(wrote.slice(1), now.filter((id) => id !== moved)), `you wrote to it: first in Now (${wrote.join(", ")})`);
 
-  // Moved by you (the chat's menu: Pinned, Now, For later): pinned first in its list, for later, back In progress.
+  // Needs you: only what waits on you, in Now and For later (one asking
+  // there, in sight), no At work; tapped again, everything. Plain keys only
+  // move: o isn't it. The Amarchy menu's Only what needs you, the same.
+  await change("proj-later", { status: "waiting", asks: "Claude asks to run x" });
+  await until(p, () => !!document.querySelector(".today-forlater .tcard.k-ask[data-id=proj-later]"));
+  await p.click(".today-summary .ui-filter");
+  check(where, await until(p, () => todayUI.needsOnly && !!document.querySelector(".today-summary .ui-filter.on[aria-pressed=true]")), "Needs you tapped: on");
+  const only = await p.evaluate(() => {
+    const x = todayParts(app.view), need = (s) => [...x.asks, ...x.blocked, ...x.fresh].includes(s);
+    const of = (sel) => [...board.box.querySelectorAll(`.today-home-projects ${sel} .tcard[data-id]`)].map((c) => c.dataset.id);
+    const d = document.querySelector(".today-forlater-needs");
+    return { now: of(".today-now"), later: of(".today-forlater-needs"), open: !!d && d.open, working: !!document.querySelector(".today-working"),
+             heads: [...board.box.querySelectorAll(".tsec .tsec-title")].map((t) => t.textContent),
+             all: [...board.box.querySelectorAll(".tcard[data-id]")].map((c) => c.dataset.id).sort(),
+             should: app.view.sessions.filter((s) => !isAgent(s) && need(s)).map((s) => s.id).sort(), complete: !!board.box.querySelector(".today-all") };
+  });
+  check(where, same(only.all, only.should) && same(only.later, ["proj-later"]) && !only.now.includes("proj-later") && !only.working && same(only.heads, ["Now", "For later"]) && !only.complete,
+        `Needs you: only what waits on you, in Now and For later; no At work (${JSON.stringify(only)})`);
+  check(where, only.open, "For later's in sight too");
+  await p.screenshot({ path: path.join(SHOTS, `${where}-needs-you.png`) });
+  await p.keyboard.press("o");
+  await sleep(150);
+  check(where, await p.evaluate(() => todayUI.needsOnly), "o: nothing (plain keys only move)");
+  await p.click(".today-summary .ui-filter");
+  check(where, await until(p, () => !todayUI.needsOnly && !!document.querySelector(".today-working") && !document.querySelector(".today-summary .ui-filter.on")), "its button again: everything");
+  check(where, await menuPick(p, "Only what needs you") && await until(p, () => todayUI.needsOnly && !document.querySelector(".today-working") && !!document.querySelector(".today-summary .ui-filter.on")),
+        "the Amarchy menu on Projects: Only what needs you");
+  check(where, await menuPick(p, "Show every chat") && await until(p, () => !todayUI.needsOnly && !!document.querySelector(".today-working")), "and Show every chat: everything again");
+  await change("proj-later", { status: "idle", asks: "" });
+
+  // Moved by you (the chat's menu: Pinned, Now, For later): pinned first in Now, for later, back in Now.
   const prio = (id, level) => p.evaluate(({ id, level }) => priorityNow(row(id), level), { id, level });
   await p.route("**/priority", (r) => r.fulfill({ json: {} }));
   await prio("proj-perm", "high");
-  check(where, await until(p, () => !!document.querySelector(".today-needs .tcard[data-id=proj-perm] .prio.high")), "pinned: its flag on");
+  check(where, await until(p, () => !!document.querySelector(".today-now .tcard[data-id=proj-perm] .prio.high")), "pinned: its flag on");
   await change("proj-perm", { priority: "high" });
-  check(where, await until(p, () => document.querySelector(".today-needs .tcard[data-id]").dataset.id === "proj-perm"), "pinned: first in Needs you");
+  check(where, await until(p, () => document.querySelector(".today-now .tcard[data-id]").dataset.id === "proj-perm"), "pinned: first in Now");
   await prio("proj-perm", "normal");
   check(where, await until(p, () => !document.querySelector(".tcard[data-id=proj-perm] .prio.high")), "Now: its flag off");
   await change("proj-perm", { priority: "normal" });
   await prio("proj-done2", "low");
-  check(where, await until(p, () => !!document.querySelector(".today-forlater .tcard[data-id=proj-done2]") && !document.querySelector(".today-progress .tcard[data-id=proj-done2]")),
-        "For later: there, not In progress");
+  check(where, await until(p, () => !!document.querySelector(".today-forlater .tcard[data-id=proj-done2]") && !document.querySelector(".today-now .tcard[data-id=proj-done2]")),
+        "For later: there, not in Now");
   await change("proj-done2", { priority: "low" });
   await p.evaluate(() => { document.querySelector(".today-forlater").open = true; document.querySelector(".today-forlater").scrollIntoView(); });
   await p.screenshot({ path: path.join(SHOTS, `${where}-for-later.png`) });
   await prio("proj-done2", "normal");
-  check(where, await until(p, () => !!document.querySelector(".today-progress .tcard[data-id=proj-done2]")), "Now again: back In progress");
+  check(where, await until(p, () => !!document.querySelector(".today-now .tcard[data-id=proj-done2]")), "Now again: back in Now");
   await change("proj-done2", { priority: "normal", unseen: true });
-  check(where, await until(p, () => !!document.querySelector(".today-needs .tcard[data-id=proj-done2]")), "new: in Needs you");
+  check(where, await until(p, () => !!document.querySelector(".today-now .tcard[data-id=proj-done2]") && todayParts(app.view).fresh.some((s) => s.id === "proj-done2")
+                                   && /Done · new/.test(document.querySelector(".tcard[data-id=proj-done2] .tpill").textContent)), "new (Done · new): in Now");
   await prio("proj-done2", "low");
   check(where, await until(p, () => !!document.querySelector(".today-forlater .tcard[data-id=proj-done2]")), "For later on a new one: seen, so in For later");
   await change("proj-done2", { priority: "normal", unseen: false });
   await p.unroute("**/priority");
-  await p.evaluate(() => { document.querySelector(".today-forlater").open = false; uiState.open.delete("forlater"); board.scroll.scrollTop = 0; });
+  await p.evaluate(() => { document.querySelector(".today-forlater").open = false; board.scroll.scrollTop = 0; });
+  await sleep(50);
+  await p.evaluate(() => uiState.open.delete("forlater"));
   // Back as the test's chats are.
   await p.evaluate((chats) => { ahead.clear(); todayUI.seen.clear(); app.view = { ...app.view, sessions: chats.map((c) => ({ ...c })) }; refresh(); }, CHATS);
-  check(where, await until(p, () => !!document.querySelector(".today-progress .tcard[data-id=proj-done2]") && !!document.querySelector(".today-forlater .tcard[data-id=proj-later]")
-                                   && !!document.querySelector(".today-needs .tcard[data-id=proj-fresh]")),
+  check(where, await until(p, () => !!document.querySelector(".today-now .tcard[data-id=proj-done2]") && !!document.querySelector(".today-forlater .tcard[data-id=proj-later]")
+                                   && !!document.querySelector(".today-now .tcard.k-fresh[data-id=proj-fresh]") && !!document.querySelector(".today-working .tcard[data-id=proj-work]")),
         "back as it was");
 }
 
@@ -601,10 +691,11 @@ async function interrupted(p, where) {
   await set({ interrupted: true, sleeping: true });
   check(where, await until(p, () => { const c = document.querySelector(".today:not([hidden]) .tcard[data-id=proj-later] .tpill");
                                        return !!c && c.textContent === "Interrupted" && c.classList.contains("t-warn"); }), "a turn cut off: its card says Interrupted");
-  check(where, await p.evaluate((n) => todayCount(app.view) === n.all + 1 && todayCount(app.view, "projects") === n.projects + 1 && todayParts(app.view).fresh.some((s) => s.id === "proj-later"), needs),
-        "it needs you (Resume): under Needs you, counted on Projects");
-  check(where, await p.evaluate(() => !!document.querySelector(".today-needs .tcard[data-id=proj-later]") && !document.querySelector(".today-forlater .tcard[data-id=proj-later]")),
-        "one for later: up in Needs you until it's carried on");
+  check(where, await p.evaluate((n) => todayCount(app.view) === n.all + 1 && todayCount(app.view, "projects") === n.projects + 1 && todayParts(app.view).fresh.some((s) => s.id === "proj-later")
+    && (document.querySelector(".today-summary .ui-filter .tab-count") || {}).textContent === String(n.projects + 1), needs),
+        "it needs you (Resume): counted on Projects, in its Needs you");
+  check(where, await p.evaluate(() => !!document.querySelector(".today-now .tcard[data-id=proj-later]") && !document.querySelector(".today-forlater .tcard[data-id=proj-later]")),
+        "one for later: up in Now until it's carried on");
   check(where, await p.evaluate(() => statusWords(row("proj-later")) === "Interrupted" && statusTone(row("proj-later")) === "interrupted"), "its state in words: Interrupted, asleep or not");
   await p.evaluate(() => { const c = document.querySelector(".today:not([hidden]) .tcard[data-id=proj-later]"); const sec = c && c.closest("details"); if (sec) sec.open = true; c && c.scrollIntoView(); });
   check(where, await until(p, () => [...document.querySelectorAll(".today:not([hidden]) .tcard[data-id=proj-later] .tbtn.resume.primary")].some((b) => b.textContent === "Resume")), "its card: Resume");
@@ -669,19 +760,19 @@ async function common(p, where) {
   check(where, await p.evaluate(() => { const r = document.querySelector(".today-home-agents .home-agents > .ticket:first-child > .tcard.k-assistant[data-id=me-jaken]"), b = r && r.querySelector(".tbtn.agent-board");
     return !!r && !/Complete/.test(r.innerText) && !!b && b.classList.contains("yours") && /^Board\s*3$/.test(b.textContent.trim()); }),
         "your assistant: the first in Agents, its row on top, never to finish, Board 3 on it");
-  check(where, !(await p.$(".today-summary .today-all")), "no Complete all on Agents");
+  check(where, !(await p.$(".board-today .today-all, .board-today .today-summary, .board-today .ui-filter")), "no Complete all on Agents, no Needs you: nothing over it");
   check(where, await p.evaluate(() => !document.querySelector(".tcard.unseen")), "nothing unseen on Agents: nothing lit");
   check(where, await p.evaluate(() => !document.querySelector(".today-opt.primary")), "no option is pushed on you (Agents)");
   await p.evaluate(() => { document.querySelectorAll(".toast:not(.undo-toast)").forEach((t) => t.remove()); board.scroll.scrollTop = 0; });
   await p.screenshot({ path: path.join(SHOTS, `${where}-agents.png`) });
-  // Projects: every other chat, Needs you, In progress, For later at the end.
+  // Projects: every other chat, At work, Now, For later at the end.
   await tab(p, "projects");
   const t = await text(p, ".today:not([hidden])");
-  check(where, /For later/i.test(t) && !(await p.$(".board-today .tcard[data-id=me-jaken]")) && !/per-minute/.test(t), "Projects: For later at its end, no agent on it");
-  check(where, /Submit it now\?/.test(await text(p, ".today-needs")) && /Claude asks to run gcloud/.test(await text(p, ".today-needs")), "a chat's question and a permission are your move: in Needs you");
-  check(where, /Study: T3 vs amarchy/.test(await text(p, ".today-progress")) && /Stalled/.test(await text(p, ".tcard[data-id=proj-quiet]")), "done chats In progress; a stalled one says so");
-  check(where, /^Complete all 2$/.test((await text(p, ".today-summary .today-all")).trim()), "Complete all, with two done, by the score on Projects");
-  check(where, /stale cookie/.test(await text(p, ".today-needs .tcard.k-fresh[data-id=proj-fresh]")), "finished but not seen: it needs you, with what it said");
+  check(where, /At work/i.test(t) && /\bNow\b/i.test(t) && /For later/i.test(t) && !(await p.$(".board-today .tcard[data-id=me-jaken]")) && !/per-minute/.test(t), "Projects: At work, Now, For later at its end, no agent on it");
+  check(where, /Submit it now\?/.test(await text(p, ".today-now")) && /Claude asks to run gcloud/.test(await text(p, ".today-now")), "a chat's question and a permission are your move: in Now");
+  check(where, /Study: T3 vs amarchy/.test(await text(p, ".today-now")) && /Stalled/.test(await text(p, ".today-now .tcard[data-id=proj-quiet]")), "done chats in Now; a stalled one says so");
+  check(where, /^Complete all 2$/.test((await text(p, ".today-now .tsec-head .today-all")).trim()) && !(await p.$(".today-summary .today-all")), "Complete all, with two done, in Now's head");
+  check(where, /stale cookie/.test(await text(p, ".today-now .tcard.k-fresh[data-id=proj-fresh]")), "finished but not seen: it needs you, with what it said");
   check(where, await p.evaluate(() => { const c = document.querySelector(".tcard.k-fresh[data-id=proj-fresh]"); const pill = c && c.querySelector(".tpill.t-new");
     return !!c && c.classList.contains("unseen") && /gradient/.test(getComputedStyle(c).backgroundImage) && /inset/.test(getComputedStyle(c).boxShadow)
       && !!pill && pill.innerText.trim() === "New" && !!pill.querySelector(".tpill-beat") && getComputedStyle(pill).backgroundColor !== "rgba(0, 0, 0, 0)"; }),
@@ -690,11 +781,11 @@ async function common(p, where) {
   check(where, await p.evaluate(() => [...document.querySelectorAll(".tcard.unseen")].every((c) => ["proj-fresh", "proj-ask"].includes(c.dataset.id))),
         "only what you haven't seen is lit");
   check(where, await p.evaluate(() => { const a = document.querySelector(".tcard.k-done a.tbtn"); return !!a && a.href === "https://github.com/x/y/pull/1" && /Open the PR/.test(a.innerText); }), "a done chat's Review: the link its reply gave");
-  const fresh = await tabs(p);
-  // Seen without opening: off Needs you.
+  const fresh = await tabs(p), nowWas = await ids(p, ".today-now");
+  // Seen without opening: off Needs you, where it was.
   await p.evaluate(() => { const c = document.querySelector(".tcard[data-id=proj-fresh]"); [...c.querySelectorAll(".tbtn")].find((b) => b.innerText === "Seen").click(); });
-  check(where, await until(p, () => !document.querySelector(".today-needs .tcard[data-id=proj-fresh]") && !!document.querySelector(".today-progress .tcard[data-id=proj-fresh]")),
-        "Seen: off Needs you, In progress");
+  check(where, await until(p, () => !document.querySelector(".tcard.k-fresh[data-id=proj-fresh]") && !!document.querySelector(".today-now .tcard[data-id=proj-fresh]"))
+        && JSON.stringify(await ids(p, ".today-now")) === JSON.stringify(nowWas), "Seen: off Needs you, in its place in Now");
   // (And the server's lists say so from now on, as a real one's would: not new again in 30 s, when the app lets go of what it marked here.)
   await p.evaluate(() => { window.__rows = { ...(window.__rows || {}), "proj-fresh": { unseen: false } }; });
   check(where, await p.evaluate(() => !document.querySelector(".tcard.unseen[data-id=proj-fresh]")), "seen: no longer lit");
@@ -727,13 +818,21 @@ async function common(p, where) {
   const allowed = p.posts.find((x) => /proj-perm\/answer/.test(x.url));
   check(where, !!allowed && allowed.body.choice === "allow" && allowed.body.request_id === "req-1", "allowed, once");
   const left = await tabCounts(p, where, "answered, allowed, seen");
-  check(where, left.projects === 0 && left.agents === 3 && !(await p.$(".today-needs")), `nothing left for you on Projects: no Needs you, its tab without a count; Agents' 3 as they were (${JSON.stringify(left.tabs)})`);
+  check(where, left.projects === 0 && left.agents === 3 && await p.evaluate(() => { const f = document.querySelector(".today-summary .ui-filter"); return !!f && f.disabled && !f.querySelector(".tab-count"); }),
+        `nothing left for you on Projects: Needs you without a count, nothing to show; its tab without a count; Agents' 3 as they were (${JSON.stringify(left.tabs)})`);
+  // Only what needs you anyway (the Amarchy menu's): nothing needs you, said so; its button turns it off.
+  check(where, await menuPick(p, "Only what needs you") && await until(p, () => todayUI.needsOnly && /Nothing needs you\./.test((board.box.querySelector(".today-home-projects > .today-clear") || {}).textContent || "")
+                                   && !board.box.querySelector(".tcard[data-id], .today-working, .today-now, .today-forlater-needs")),
+        "only what needs you, with nothing: Nothing needs you.");
+  await p.screenshot({ path: path.join(SHOTS, `${where}-nothing-needs-you.png`) });
+  await p.click(".today-summary .ui-filter");
+  check(where, await until(p, () => !todayUI.needsOnly && !!board.box.querySelector(".today-working") && !!board.box.querySelector(".today-now")), "its button: everything again");
 
   // Agents: your assistant's commitments, worked on in his board beside his chat.
   await tab(p, "agents");
   // Your score before anything's done today: a 3-day streak at risk, 0 of your goal of 5; a stalled chat cools it.
-  check(where, await until(p, () => { const x = document.querySelector(".today:not([hidden]) .ui-score.risk.cool"); return x && /3/.test(x.innerText) && /0\/5/.test(x.innerText); }),
-        `the score: a 3-day streak at risk, 0/5, cooled by a stalled chat (${await p.evaluate(() => { const x = document.querySelector(".today:not([hidden]) .ui-score"); return x && x.className + " " + JSON.stringify(x.innerText) + " " + JSON.stringify(app.view.missions.goal); })})`);
+  check(where, await until(p, (sel) => { const x = document.querySelector(`${sel}.risk.cool`); return x && /3/.test(x.innerText) && /0\/5/.test(x.innerText); }, SCORE),
+        `the score on the bar: a 3-day streak at risk, 0/5, cooled by a stalled chat (${await p.evaluate((sel) => { const x = document.querySelector(sel); return x && x.className + " " + JSON.stringify(x.innerText) + " " + JSON.stringify(app.view.missions.goal); }, SCORE)})`);
   const before = await p.evaluate(() => todayCount(app.view, "agents"));
   // A line of Waiting on you: his chat, his board beside it (a computer's
   // side panel, Board lit on its bar; the phone's Chat | Board), with every
@@ -839,8 +938,8 @@ async function common(p, where) {
         "Jaken's row alone on Agents, as ever (not a face)");
   await p.screenshot({ path: path.join(SHOTS, `${where}-agents-clear.png`) });
   await p.evaluate(() => boardTab("projects"));
-  check(where, await until(p, () => board.tab === "projects" && !document.querySelector(".board-today .today-needs") && !!document.querySelector(".board-today .today-progress")),
-        "and on Projects: no Needs you, nothing needs you there");
+  check(where, await until(p, () => board.tab === "projects" && !document.querySelector(".board-today .today-summary .ui-filter .tab-count") && !!document.querySelector(".board-today .today-now")),
+        "and on Projects: Needs you without a count, nothing needs you there");
   await tabCounts(p, where, "nothing for you");
   await p.evaluate(() => boardTab("agents"));
 
@@ -861,8 +960,8 @@ async function common(p, where) {
     refresh();
     missionsWatch();
   }, mergedAt);
-  check(where, await until(p, () => /Merged ✓/.test((document.querySelector(".today:not([hidden]) .ui-score-flash") || {}).innerText || ""), null, 8000), "a merge: Merged ✓ flashes by the score");
-  check(where, await until(p, () => { const x = document.querySelector(".today:not([hidden]) .ui-score"); return x && !x.matches(".risk") && /4/.test(x.innerText) && /1\/5/.test(x.innerText); }),
+  check(where, await until(p, (sel) => /Merged ✓/.test((document.querySelector(sel) || {}).innerText || ""), FLASH, 8000), "a merge: Merged ✓ flashes by the score, on the bar");
+  check(where, await until(p, (sel) => { const x = document.querySelector(sel); return x && !x.matches(".risk") && /4/.test(x.innerText) && /1\/5/.test(x.innerText); }, SCORE),
         "the score counts it: a 4-day streak, 1/5");
   check(where, /Merged ✓/.test(await text(p, ".tcard[data-id=proj-done] .tpill")), "its card: Merged ✓ and when");
   await p.screenshot({ path: path.join(SHOTS, `${where}-merged-card.png`) });
@@ -893,14 +992,14 @@ async function common(p, where) {
   check(where, await until(p, () => !!document.querySelector(".undo-toast") && /Mission complete/.test(document.querySelector(".undo-toast").innerText) && !document.querySelector(".sheet")), "then closed, with Undo");
   await sleep(5600);
   check(where, p.posts.some((x) => /proj-done\/close/.test(x.url)), "closed once Undo's gone");
-  check(where, /1\/5/.test(await text(p, ".today:not([hidden]) .ui-score")), "the score as it was: completing doesn't count again");
+  check(where, /1\/5/.test(await text(p, SCORE)), "the score as it was: completing doesn't count again");
 
   // One not merged: closed, said not to count; the stalled flame warm again.
   check(where, await click(p, ".tcard[data-id=proj-quiet] .tbtn", "Complete mission"), "the stalled one completed");
   check(where, await until(p, () => /Closed/i.test((document.querySelector(".mission-kicker") || {}).innerText || "") && /doesn't count/.test(document.querySelector(".mission-stats").innerText)),
         "not merged: CLOSED, it doesn't count");
   await p.evaluate(() => { const m = document.querySelector(".mission"); if (m) m.remove(); });
-  check(where, await until(p, () => !document.querySelector(".today:not([hidden]) .ui-score.cool")), "nothing stalled: the flame's warm again");
+  check(where, await until(p, (sel) => !!document.querySelector(sel) && !document.querySelector(`${sel}.cool`), SCORE), "nothing stalled: the flame's warm again");
   check(where, /Done · not merged/.test(await text(p, ".tcard[data-id=proj-done2] .tpill")), "a done chat not merged says so");
 
   // The last done one, not merged: all clear told, quietly.
@@ -912,11 +1011,11 @@ async function common(p, where) {
   await p.screenshot({ path: path.join(SHOTS, `${where}-closed.png`) });
   await p.evaluate(() => { const m = document.querySelector(".mission"); if (m) m.remove(); });
   await p.evaluate(() => [...document.querySelectorAll(".undo-toast .text-btn")].pop().click());
-  check(where, await until(p, () => /1\/5/.test(document.querySelector(".today:not([hidden]) .ui-score").innerText)), "Undo: the score as it was");
+  check(where, await until(p, (sel) => /1\/5/.test(document.querySelector(sel).innerText), SCORE), "Undo: the score as it was");
 
   // A fast reply: a flash by the score.
   await p.evaluate(() => { app.view.missions = { ...app.view.missions, replies: { n: 3, fast: 2, streak: 2, best: 4 } }; missionsWatch(); });
-  check(where, await until(p, () => /Fast reply ×2/.test((document.querySelector(".today:not([hidden]) .ui-score-flash") || {}).innerText || "")), "a fast reply flashes by the score");
+  check(where, await until(p, (sel) => /Fast reply ×2/.test((document.querySelector(sel) || {}).innerText || ""), FLASH), "a fast reply flashes by the score");
 
   // A badge earned (the server says so): its own moment, once.
   // (Kept by the list's seed too: the next list from the host says it's earned.)
@@ -929,7 +1028,7 @@ async function common(p, where) {
   check(where, !(await p.$(".mission.badge")), "and only once");
 
   // Your missions: a tap on the score.
-  await p.evaluate(() => document.querySelector(".today:not([hidden]) .ui-score").click());
+  await p.evaluate((sel) => document.querySelector(sel).click(), SCORE);
   check(where, await until(p, () => !!document.querySelector(".sheet .ui-tiles")), "the score opens Your missions");
   await sleep(500);
   const sheetSays = () => p.evaluate(() => ({
@@ -950,7 +1049,7 @@ async function common(p, where) {
   // Your goal: one more, kept by the server; then back.
   await p.evaluate(() => document.querySelector('.sheet [aria-label="More: Daily goal"]').click());
   check(where, await until(p, () => (document.querySelector(".sheet .ui-stepper-value") || {}).innerText === "6"), "the daily goal raised to 6");
-  check(where, await until(p, () => /1\/6/.test(document.querySelector(".today:not([hidden]) .ui-score").innerText)), "the score says 1/6");
+  check(where, await until(p, (sel) => /1\/6/.test(document.querySelector(sel).innerText), SCORE), "the score says 1/6");
   await p.evaluate(() => document.querySelector('.sheet [aria-label="Less: Daily goal"]').click());
   check(where, await until(p, () => (document.querySelector(".sheet .ui-stepper-value") || {}).innerText === "5"), "and back to 5");
   await p.evaluate(() => closeSheets());
@@ -973,14 +1072,16 @@ async function common(p, where) {
 }
 
 // The home as a structure, for the phone's and the computer's to be
-// compared, tab by tab: the bar's parts, and on each tab (Agents, then
-// Projects) the tabs as they are (which is on, their counts), the summary
-// (the score, Complete all), the part shown and only it: its agents' rows
-// (whose, pill, buttons: Board), its lists (Waiting on you, Needs you, In
-// progress, For later: head, count, open or folded, each card's chat or
-// words, pill, buttons, "N more"). Only the layout may differ.
+// compared, tab by tab: the bar's parts and your score on it, and on each
+// tab (Agents, then Projects) the tabs as they are (which is on, their
+// counts), what's over the tab (Agents: nothing; Projects: Needs you, its
+// count, on or off), the part shown and only it: its agents' rows (whose,
+// pill, buttons: Board), its lists (Waiting on you; At work, Now, For
+// later: head with its pill or Complete all, count, open or folded, each
+// card's chat or words, pill, buttons, "N more"). Only the layout may differ.
 const SHAPE = () => {
   const bar = [...document.querySelector(".board-head-in").children].map((c) => c.className.split(" ").pop());
+  const score = (document.querySelector(".board-head .board-score") || {}).textContent || "";
   const card = (c) => [c.dataset.id || (c.querySelector(".tcard-title") || {}).textContent, (c.querySelector(".tcard-sub") || {}).textContent || "",
     ((c.querySelector(".tpill") || {}).textContent || "").replace(/^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/, ""), [...c.querySelectorAll(".tcard-actions .tbtn")].map((x) => x.textContent.trim()).join("|"),
     (c.querySelector(".tcard-chip") || {}).textContent || "", !!c.querySelector(".tcard-head .avatar")];
@@ -991,11 +1092,11 @@ const SHAPE = () => {
       more: [...s.querySelectorAll(".bsec-more, .today-more")].map((b) => b.textContent.trim()) })),
     old: p.querySelectorAll(".ui-group, .ui-faces, .ui-filter").length });
   const was = board.tab;
-  const out = { bar };
+  const out = { bar, score };
   for (const t of ["agents", "projects"]) {
     boardTab(t);
     out[t] = { tabs: [...document.querySelectorAll(".board-switch .control")].map((b) => [b.dataset.tab, b.classList.contains("on"), b.textContent.trim()]),
-               summary: [...document.querySelector(".today-summary").children].map((c) => [c.className, c.textContent.replace(/\s+/g, "")]),
+               summary: [...document.querySelectorAll(".board-today .today-summary > *")].map((c) => [c.className, c.textContent.replace(/\s+/g, ""), c.getAttribute("aria-pressed"), c.disabled]),
                home: [...document.querySelector(".board-today .home").children].map(part) };
   }
   boardTab(was);
@@ -1079,10 +1180,14 @@ async function phone(browser, port) {
   shapes.phone = await p.evaluate(SHAPE);
   await shotLoops(p, where);
   await sortChecks(p, where);
-  check(where, await p.evaluate(() => { const b = document.querySelector(".board-head-in .ui-brand").getBoundingClientRect(), s = document.querySelector(".board-search").getBoundingClientRect();
-                                        const w = document.querySelector(".board-head-in .board-switch").getBoundingClientRect();
-                                        return s.top >= Math.max(b.bottom, w.bottom) - 1 && Math.abs(w.top - b.top) < 8 && w.right <= innerWidth && s.width > 300 && document.documentElement.scrollWidth <= innerWidth; }),
-        "its bar fits the phone: Agents | Projects by the Ⓐ, the search on a row of its own, nothing wider than the screen");
+  const bar = await p.evaluate(() => { const r = (sel) => document.querySelector(`.board-head-in ${sel}`).getBoundingClientRect();
+    const b = r(".ui-brand"), w = r(".board-switch"), n = r(".board-new-btn"), s = r(".board-search"), sc = r(".board-score");
+    const mid = (x) => (x.top + x.bottom) / 2;
+    return { first: Math.abs(w.top - b.top) < 8 && Math.abs(mid(n) - mid(b)) < 8 && w.right <= n.left && n.right <= innerWidth,
+             second: s.top >= Math.max(b.bottom, w.bottom, n.bottom) - 1 && Math.abs(mid(sc) - mid(s)) < 8 && sc.left >= s.right - 1 && sc.right <= innerWidth && sc.width > 0,
+             search: Math.round(s.width), fits: document.documentElement.scrollWidth <= innerWidth }; });
+  check(where, bar.first && bar.second && bar.search > 200 && bar.fits,
+        `its bar fits the phone, two rows: the Ⓐ, Agents | Projects and + on one; the search and your score by it on the next; nothing wider than the screen (${JSON.stringify(bar)})`);
   check(where, await p.evaluate(() => getComputedStyle(document.querySelector(".board-search input")).fontSize === "16px"), "the search at 16px: iOS doesn't zoom in on it");
   // + : first which project (the last one you used lit); a tap on it: the new chat's box at the top of the board, its keyboard up; Not now: away.
   await p.evaluate(() => document.querySelector(".board-new-btn").click());
@@ -1159,9 +1264,11 @@ async function wide(browser, port) {
   check(where, await until(p, () => !!document.querySelector(".tasks-board .board-today .today-home-agents")
                                    && getComputedStyle(document.querySelector(".stage")).display === "none"), "launched: the board, the whole window, on Agents");
   check(where, await p.evaluate(() => !document.querySelector(".panel, .ball, .board-classic, .today-btn")), "no list beside it: the board is the only layout");
-  check(where, await p.evaluate(() => { const kids = [...document.querySelector(".board-head-in").children];
-    return kids.length === 4 && [".ui-brand", ".board-switch.ui-tabs", ".board-search", ".board-new-btn.ui-action"].every((sel, i) => kids[i].matches(sel)); }),
-        "the bar: the Ⓐ (its menu), Agents | Projects, the search, New chat (outlined)");
+  check(where, await p.evaluate(() => { const kids = [...document.querySelector(".board-head-in").children].filter((c) => getComputedStyle(c).display !== "none");
+    const top = (c) => c.getBoundingClientRect().top, mid = (c) => (c.getBoundingClientRect().top + c.getBoundingClientRect().bottom) / 2;
+    return kids.length === 5 && [".ui-brand", ".board-switch.ui-tabs", ".board-search", ".board-score", ".board-new-btn.ui-action"].every((sel, i) => kids[i].matches(sel))
+      && !!kids[3].querySelector(".ui-score") && kids.every((c) => Math.abs(mid(c) - mid(kids[0])) < 8) && kids.every((c, i) => !i || c.getBoundingClientRect().left >= kids[i - 1].getBoundingClientRect().right - 1); }),
+        "the bar, one row: the Ⓐ (its menu), Agents | Projects, the search, your score, New chat (outlined)");
   // One bar for both: the board's and an open chat's are .ui-bar, their slots one height.
   check(where, await p.evaluate(() => !!document.querySelector(".board-head-in.ui-bar") && !!document.querySelector(".desk-head.ui-bar")), "the board's bar and a chat's are one bar");
   await p.keyboard.press("m");
@@ -1371,7 +1478,7 @@ async function wide(browser, port) {
   check(where, await p.evaluate(() => document.activeElement === board.search), "/: the search box");
   await p.keyboard.type("json");
   check(where, await until(p, () => /Eval: json-render/.test(board.box.innerText) && !!board.box.querySelector(".tcard mark")
-                                   && !board.box.querySelector(".ui-score, .today-home-agents")), "a chat by its name, the word lit, instead of the home");
+                                   && !board.box.querySelector(".ui-filter, .today-home-agents, .today-home-projects")), "a chat by its name, the word lit, instead of the home");
   await p.evaluate(() => { board.search.value = ""; });
   await p.keyboard.type("pricing");
   check(where, await until(p, () => /Study: T3 vs amarchy/.test(board.box.innerText) && /pricing table for C21/.test(board.box.innerText)
@@ -1383,11 +1490,11 @@ async function wide(browser, port) {
   check(where, await p.evaluate(() => !!board.query && /pricing/.test(board.box.innerText)), "back: the search as it was");
   await p.evaluate(() => board.search.focus());
   await p.keyboard.press("Escape");
-  check(where, await until(p, () => !board.query && !!board.box.querySelector(".today-summary .ui-score") && board.tab === "agents" && !!board.box.querySelector(".today-home-agents")), "Esc: the home again, on Agents as it was");
+  check(where, await until(p, () => !board.query && board.tab === "agents" && !!board.box.querySelector(".today-home-agents") && !board.box.querySelector(".today-summary")), "Esc: the home again, on Agents as it was");
   // A tab tapped while searching: that tab, the search gone.
   await p.evaluate(() => board.search.focus());
   await p.keyboard.type("json");
-  await until(p, () => !!board.query && !board.box.querySelector(".ui-score"));
+  await until(p, () => !!board.query && !board.box.querySelector(".today-home-agents"));
   await p.click('.board-switch [data-tab="projects"]');
   check(where, await until(p, () => !board.query && !board.search.value && board.tab === "projects" && !!board.box.querySelector(".today-home-projects")), "a tab tapped while searching: that tab, the search gone");
   await p.evaluate(() => boardTab("agents"));

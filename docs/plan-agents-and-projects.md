@@ -18,9 +18,9 @@ agents and one for projects."
 
 - The bar: the Ⓐ, **Agents | Projects** (each with what's your move there),
   the search, New chat. The same on the phone and a computer.
-- Under the bar: your score; on Projects, Complete all. Each tab's count is
-  what's your move in it (the Needs you filter is gone: Projects' Needs you is
-  the list itself).
+- Your score (the streak, today's merges) on the bar, by the search: no row of
+  its own. On Projects, Needs you under the bar. Each tab's count is what's
+  your move in it.
 - Tab switches; Ctrl+Alt+↑ / ↓ are Agents / Projects. The app opens on the tab
   you were on (Chats from before is Projects, Tasks is Agents).
 
@@ -46,16 +46,14 @@ boards inside the agent."
 
 ## Projects
 
-Julian: "they should work as before … needs you, in progress, for later, not
-everything separated by project … so I always see first what I need to be
-working with."
+Julian: "they should work as before", then "We had 'Working' or something and
+that was on top, but collapsed … do exactly that."
 
-- Every chat (an agent's mission too, its agent's face on its card) in three
-  lists: **Needs you** (asking, blocked, finished and not seen, cut off,
-  whatever its priority), **In progress** (the rest), **For later** (what you
-  put there; folded). Pinned first in each, then the one you last wrote to.
-  Every card names its project.
-- Complete all by your score when two or more are done.
+- Exactly the old Chats list, without the agents (they're on Agents): At work
+  on top, folded, with how many are working and running; Now (pinned on top,
+  then the one you last wrote to; Complete all on its head); For later,
+  folded. Needs you, over them, shows only what waits on you.
+- Every card names its project; an agent's mission wears its agent's face.
 
 ## Agents' missions
 
@@ -83,3 +81,5 @@ working with."
    Waiting on you under them (the work is beside each agent's chat); Projects
    is Needs you, In progress, For later again, every card naming its project;
    the Needs you filter, the agent groups and the faces are gone.
+4. 2026-12-02: Projects exactly as the old Chats list (At work folded on top,
+   Now, For later, Needs you); the score on the bar.

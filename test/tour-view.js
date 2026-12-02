@@ -125,7 +125,7 @@ async function run(browser, port, layout) {
   check(where, !/install\.sh|amarchy app on|git clone/.test(all), "nothing on installing it");
   const features = { "touch grass": /touch grass/, worktree: /worktree/, "chats nap": /sleeps to free memory/, briefings: /Briefings/,
     dictation: /\bmic\b/, notifications: /notification/, "Ship it": /Ship it/, Preview: /Preview/, terminal: /terminal in your pocket/i,
-    "Agents | Projects, two tabs": /Two tabs[\s\S]*Agents[\s\S]*Projects[\s\S]*counting what needs you[\s\S]*Needs you[\s\S]*In progress[\s\S]*For later/,
+    "Agents | Projects, two tabs": /Two tabs[\s\S]*Agents[\s\S]*Projects[\s\S]*counting what needs you[\s\S]*At work[\s\S]*Now[\s\S]*For later/,
     "your agents on top, their cards beside each chat": /agents on top[\s\S]*beside each one's chat[\s\S]*Approve with a tap/, secrets: /Keys and passwords/,
     dopamine: /dopamine[\s\S]*40 badges/, keys: /Ctrl\+Alt[\s\S]*Esc[\s\S]*stops Claude/ };
   const missing = Object.entries(features).filter(([, re]) => !re.test(all)).map(([k]) => k);

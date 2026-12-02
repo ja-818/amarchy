@@ -102,15 +102,25 @@ with what's your move in it on its tab, the same on the phone and on a computer:
   on which board), and your commitments due now (your assistant's); a tap on one
   opens its agent's board beside its chat. See [Your agents](#your-agents) and
   [Your agents' boards](#your-agents-boards).
-- **Projects**: your chats in three lists. **Needs you** first: what asks you, is
-  blocked, finished and you haven't seen, or was cut off, whatever its priority:
-  what to work on now. **In progress**: the rest (at work, ready, done to
-  complete). **For later**, folded: what you put there. In each, **pinned** chats
-  (the flag) first, then the one you last wrote to; every card names its project.
-  A chat an agent started (its mission) is here too, its agent's face on its card.
+- **Projects**: your chats, in lists you decide, every card naming its project. A
+  chat an agent started (its mission) is here too, its agent's face on its card.
+  - **At work**: on top, folded, every chat Claude is working on, with how many.
+    Once it stops, a chat is back in its place in Now or For later. A chat goes
+    there the moment you send it something, a sleeping one too, while its Claude
+    wakes with it.
+  - **Now**: what you're working on. Every new chat starts here. **Pinned** ones
+    (the flag) always stay on top: what matters most.
+  - **For later**: under Now, folded. A chat you put here stays until you bring it
+    back, wherever it was; its head counts what needs you in it.
+
+  Inside each, the chat you last wrote to comes first. A chat's state (Asks you,
+  New, Done) is a label on its card and never moves it, so nothing shifts while you
+  read. **Needs you**, over them, shows only the chats waiting on you, For later's
+  too.
 
 Each tab counts what's your move in it: on Agents, what an agent asks you, your
-agents' cards and your commitments due; on Projects, the chats in Needs you. The
+agents' cards and your commitments due; on Projects, the chats waiting on you. Your
+score (the streak, today's merges) is on the bar, by the search. The
 app's icon counts both, plus the messages from your assistant and your agents you
 haven't read. `Tab` goes from one tab to the other,
 and `Ctrl+Alt+↑` / `↓` are Agents and Projects; the app opens on the one you were on
@@ -388,11 +398,13 @@ host's chats without anything else installed.
 - **Agents**: every agent of yours on top (its question's buttons on its row;
   **Board** and how many, when its cards wait on you), and under them **Waiting on
   you**, a line for each of what they need from you.
-- **Projects**: your chats in **Needs you** (what asks you, what's blocked, what
-  was interrupted, **Resume**; what finished that you haven't opened yet), **In
-  progress** and **For later**, pinned ones first, each naming its project. A done
-  chat's **Review** opens the link its last reply gave, **Complete mission** closes
-  it, with Undo; **Complete all**, by your score, closes every done one.
+- **Projects**: every chat a card (its project, its state, its goal and what it
+  last said, its question's buttons), in **At work** (folded), **Now** and **For
+  later**: pinned on top, then the one you last wrote to.
+  **Needs you** shows only what asks you, what's blocked, what was interrupted
+  (**Resume**) and what finished that you haven't opened yet. A done chat's
+  **Review** opens the link its last reply gave, **Complete mission** closes it,
+  with Undo; **Complete all**, on Now's head, closes every done one.
 - **An agent's chat** has its board beside it: the side panel's **Board**, open by
   itself (every card of yours on its boards, with their buttons, Comment and Edit;
   **Open** for the whole board), so you review what it needs while you text it.
@@ -415,7 +427,7 @@ host's chats without anything else installed.
     5/5**, **Day 5 streak**, your rank); **All clear** when nothing else needs
     you. Completing one that wasn't merged closes it quietly, **Closed**: it
     doesn't count.
-  - **Your score**, by the summary: the streak's flame (days in a row with a
+  - **Your score**, on the bar: the streak's flame (days in a row with a
     merge: dim and pulsing while today has none yet; cooled while chats are
     stalled) and today's merges, a ring filling to your daily goal. Answering a
     question or permission within 2 minutes is a **fast reply**: a flash by the
@@ -461,7 +473,8 @@ host's chats without anything else installed.
   pasted** into it (`⌘V`, `Ctrl+V`), or a picture dropped on it or picked, goes
   with what you wrote: Claude sees it with its first message. `Enter` starts it
   and you stay on the board, on with the rest (as after sending any chat
-  something): it's In progress on Projects, and in **Needs you** once it's done. `Esc` in its empty box (or `Ctrl+Alt+←`) puts it away.
+  something): it works under **At work**, and shows under **Needs you** once it's
+  done. `Esc` in its empty box (or `Ctrl+Alt+←`) puts it away.
 - **A chat opened**, with a click or the keys (`Enter` on its card), takes the
   whole window, the keys in its box: write (or, when it asks you something, on
   its card: answer, approve). `↑` with nothing above it in the box goes up onto
@@ -1391,14 +1404,15 @@ amarchy secret forget NAME [--project <name>|--all]       # also: secret rm
 
 **Today** is the app's home, the same on the phone and on a computer: the board,
 its bar (the **Ⓐ**, **Agents** | **Projects**, the search, **New chat**: a **+** on
-the phone), your score, then the tab you're on. It's what to do, without reading
+the phone; your score by the search), then the tab you're on. It's what to do, without reading
 any chat, each thing on the card of whoever needs it (never on a tab of its own),
 each tab counting what's your move in it:
 
 - **What's your move** is on its card, with its buttons: what a chat asks you (tap
   one and the answer goes to the chat; **Other…** opens it to say more), a
   permission's **Allow** and **Deny**, a secret to give (**Answer** opens the chat
-  at its card), a chat that's blocked: on Projects, under **Needs you**. On Agents,
+  at its card), a chat that's blocked: on Projects (**Needs you** there shows only
+  them). On Agents,
   under your agents, **Waiting on you**: a line for each card their boards wait on
   you for ([Your agents' boards](#your-agents-boards)), and for the people to chase
   today and your commitments due by tomorrow (late ones in red); a tap opens its

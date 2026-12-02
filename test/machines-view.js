@@ -297,7 +297,7 @@ async function tab(p, which) {
         const m = c && c.querySelector(".ui-machine.off");
         return c && c.classList.contains("machine-off") && m ? `${m.getAttribute("aria-label")} · ${c.querySelector(".tpill").textContent}` : null;
       }, card("beta:proj-one")), 20000);
-      await p.evaluate(() => { for (const d of document.querySelectorAll(".board-today details.tsec")) d.open = true; });     // (For later: open)
+      await p.evaluate(() => { for (const d of document.querySelectorAll(".board-today details.tsec")) d.open = true; });     // (At work and For later: open)
       check(where, !!dim && /^beta is off · Off$/.test(dim), `beta off: its card dimmed, its icon "beta is off", its badge Off (${dim})`);
       check(where, await p.evaluate((sel) => !document.querySelector(`${sel} .tcard-actions`) || !!document.querySelector(`${sel} .tcard-actions button`), card("beta:proj-one")),
             "its buttons stay (what you answer waits for it)");
