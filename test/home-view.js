@@ -231,6 +231,19 @@ async function run(browser, base, layout) {
     return !!c && /houston/i.test((c.querySelector(".tcard-chip") || {}).textContent || "") && !!own && !own.querySelector(".tcard-chip");
   }), "an agent's mission names its project (not one in its own folder)");
 
+  // A chat in the folder of an agent on another machine (its server only
+  // knows its own): that agent's too.
+  const remote = await p.evaluate(() => {
+    const agent = { id: "ja:calc-calc", sid: "calc-calc", machine: "ja", repo: "calc", assistant: "agent", assistant_name: "Calc" };
+    const chat = { id: "calc-x", repo: "calc", assistant: "", owner: "" };
+    const was = app.view.sessions;
+    app.view.sessions = [...was, agent, chat];
+    const own = homeOwner(chat);
+    app.view.sessions = was;
+    return own;
+  });
+  check(where, remote === "ja:calc-calc", `a chat in the folder of an agent on another machine: its (${remote})`);
+
   // Projects: houston-os, then amarchy (your order), For later folded; no agent's mission there.
   const secs = shape.projects ? shape.projects.sections : [];
   check(where, shape.projects && /Projects/i.test(shape.projects.head), `a Projects part (${shape.projects && shape.projects.head})`);

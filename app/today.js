@@ -32,6 +32,7 @@ const TODAY_NUDGE = "Where does this stand? Finish what's left for this chat's g
 const TODAY_UNDO = 3500;            // ms an answer waits for Undo before it goes
 const TODAY_UNDO_CLOSE = 5000;      // ms a close waits for Undo
 const TODAY_SHOW = 5;               // Finish's rows before "+N more"
+const HOME_LOOPS = 3;               // your commitments due now under your assistant on the home; the rest on their board
 const todayUI = {
   asking: new Map(),    // tasks whose box is open: key -> "ask" (Ask Jaken) or "session" (New chat)
   askText: new Map(),   // what you wrote in it, kept across redraws
@@ -181,9 +182,16 @@ function todayTasks(v) {
 // board: the one that started it, or whose folder it's in (bin/amarchy
 // mission_owner). "" for every other chat.
 function homeOwner(s) {
-  if (!s || isAgent(s) || !s.owner) return "";
-  const key = keyNamed(s, s.owner);
-  return isAgent(rowOf(key)) ? key : "";
+  if (!s || isAgent(s)) return "";
+  if (s.owner) {
+    const key = keyNamed(s, s.owner);
+    if (isAgent(rowOf(key))) return key;
+  }
+  // In the folder of an agent on another machine of yours (its server only
+  // knows its own agents): that agent's, your assistant's first.
+  const rows = (app.view && app.view.sessions) || [];
+  const theirs = rows.filter((a) => isAgent(a) && a.repo && a.repo === s.repo).sort((a, b) => (a.assistant === "main" ? 0 : 1) - (b.assistant === "main" ? 0 : 1));
+  return theirs.length ? theirs[0].id : "";
 }
 
 // Your projects as the home groups them: every one with a chat of yours
@@ -1057,13 +1065,16 @@ function homeAgentsPart(home) {
 function homeAgentCards(v, p, a) {
   const out = [];
   if (a.assistant === "main" && v.today) {
-    for (const l of [...p.chaseNow, ...p.dueNow]) {
+    // The most pressing few (whom to chase, then what's due, the longest
+    // overdue first in each); the rest a tap away, on their board.
+    const now = [...p.chaseNow, ...p.dueNow];
+    for (const l of now.slice(0, HOME_LOOPS)) {
       const n = todayLoop(l, v);
       n.todayData = JSON.stringify([l, (v.today.sent || {})[l.key] || null, (v.today.assistant || {}).name]);
       out.push(n);
     }
     const loops = boardsLoops(v);
-    const rest = loops ? loops.columns.slice(1).reduce((n, c) => n + c.count, 0) : 0;
+    const rest = Math.max(0, now.length - HOME_LOOPS) + (loops ? loops.columns.slice(1).reduce((n, c) => n + c.count, 0) : 0);
     if (rest) out.push(boardsMore(loops, rest, `${rest} more commitment${rest === 1 ? "" : "s"}`));
   }
   for (const b of boardsLedBy(a)) {

@@ -97,8 +97,9 @@ nothing waits behind a tab you forget to open:
 - **Agents**: your assistant, then your agents, as a messaging app lists its
   chats. Under each, what it needs from you: what it asks, the first card of
   yours on each of its boards (a post to approve, with **Approve** right there),
-  your commitments due now (your assistant's), and the chats it started, its
-  missions. An agent with nothing for you is just its face, in a row at the end.
+  the most pressing of your commitments due now (your assistant's), and the chats
+  it started, its missions. An agent with nothing for you is just its face, in a
+  row at the end.
   See [Your agents](#your-agents) and [Your agents' boards](#your-agents-boards).
 - **Projects**: every other chat, under its project, in the order you set
   (**Order projects…**). Each project's head says how many chats it has and how
@@ -1395,8 +1396,9 @@ of whoever needs it, so nothing waits behind a tab you forget to open:
   permission's **Allow** and **Deny**, a secret to give (**Answer** opens the chat
   at its card), a chat that's blocked; under each agent, the cards its boards wait
   on you for ([Your agents' boards](#your-agents-boards)); under your assistant,
-  the people to chase today (**Follow up**: your assistant drafts the message) and
-  your commitments due by tomorrow, late ones in red. **Needs you** counts them all
+  the three most pressing of the people to chase today (**Follow up**: your
+  assistant drafts the message) and your commitments due by tomorrow, late ones in
+  red, the rest a tap away. **Needs you** counts them all
   and shows only them; the app's icon counts the same, plus the messages from your
   assistant and your agents you haven't read.
 - **Finish**: a chat exists to reach its goal and be closed. A chat whose goal is
@@ -1697,8 +1699,9 @@ move it, or add a card for the agent to help you get done.
 - **On the home**, under its agent: the first card of yours on each of its boards
   (one in a column of yours), with its buttons, and how many more there ("3 more on
   Post board": a tap opens the board). Press one and the next comes up. Your
-  commitments (your loops file) are a board of your assistant's: what's due now and
-  whom to chase are under it, the rest a tap away ("4 more commitments"). **Needs
+  commitments (your loops file) are a board of your assistant's: the three most
+  pressing (whom to chase, what's due, the longest overdue first) are under it, the
+  rest a tap away ("4 more commitments"). **Needs
   you** counts every card of yours, and so does the app's icon. To give an agent
   something to do, text it.
 - **A board, open** (`#/b/<board>`): from the home, from **Board** on its agent's
