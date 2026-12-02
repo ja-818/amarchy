@@ -7,7 +7,8 @@
 #     linked into ~/.config/omarchy/plugins and put on the bar's right side
 #     the first time, among Omarchy's icons (where you move it, or whether
 #     you take it off, is yours after); one an amarchy from before put on
-#     the left goes to the right, once
+#     the left goes to the right, once; an update that changes it has the
+#     running shell reload its plugins (it doesn't see through the link)
 #   - the key, Super+Shift+R unless `amarchy key` says another (or off), and
 #     the desktop app's window see-through as Omarchy's terminals are:
 #     omarchy/hypr/amarchy.lua, loaded from ~/.config/hypr/hyprland.lua by a
@@ -70,6 +71,9 @@ load_line="dofile(\"$repo/omarchy/hypr/amarchy.lua\") -- amarchy"
 # What omarchy/hypr/amarchy.lua said when Hyprland last read it: an update
 # that changes it (not the line that loads it) has Hyprland read it again.
 hypr_read="$state/omarchy-hypr-read"
+# What omarchy/plugin said when the running shell last loaded it (see
+# plugin_fresh).
+plugin_read="$state/omarchy-plugin-read"
 # What the amarchy from before put here (its plugin, "amarchy", and a theme
 # hook that ran a command it no longer has).
 old_plugin_dir="$config/omarchy/plugins/amarchy"
@@ -367,15 +371,45 @@ bar_to_right() {
   date -Is >"$on_right"
 }
 
+# The plugin's files, summed: what an update that changes the Ⓐ changes.
+plugin_sum() {
+  (cd "$repo/omarchy/plugin" && find . -type f ! -name '.*' -print0 | LC_ALL=C sort -z | xargs -0 cksum) | cksum
+}
+
+# The running shell on the Ⓐ as this checkout has it now. The shell watches
+# its plugins folder (inotifywait -r), which doesn't follow the link into
+# this checkout: an update that changes the plugin's files goes unseen, and
+# the bar keeps the Ⓐ it loaded. So when they changed since it last loaded
+# them, it's asked to reload its plugins (Omarchy's reloadPlugins: "for an
+# update that kept its manifest"), once. A link just made ($1) needs none:
+# the shell sees the link come. With no shell running, it reads the files
+# when it starts; one that didn't answer is asked again next time.
+plugin_fresh() {
+  local now why
+  now=$(plugin_sum)
+  [[ $now == "$(cat "$plugin_read" 2>/dev/null)" ]] && return 0
+  if [[ -z ${1:-} ]]; then
+    if why=$(OMARCHY_SHELL_IPC_TIMEOUT=${OMARCHY_SHELL_IPC_TIMEOUT:-3} omarchy-shell shell reloadPlugins 2>&1 >/dev/null); then
+      did+=("the Ⓐ reloaded in the bar")
+    elif [[ $why != *"not running"* ]]; then
+      return 0
+    fi
+  fi
+  mkdir -p "$state"
+  echo "$now" >"$plugin_read"
+}
+
 install_home() {
   old_plugin_off
-  # The Ⓐ: the plugin, a link to this checkout (an update reaches it, and the
-  # shell reloads a plugin whose files change).
+  # The Ⓐ: the plugin, a link to this checkout (an update reaches its files;
+  # plugin_fresh has the running shell load them).
+  local linked=""
   mkdir -p "$(dirname "$plugin_dir")"
   if [[ $(readlink "$plugin_dir" 2>/dev/null) != "$repo/omarchy/plugin" ]]; then
     rm -rf "$plugin_dir"
     ln -s "$repo/omarchy/plugin" "$plugin_dir"
     did+=("the Ⓐ in the bar")
+    linked=1
   fi
   shell_ask rescanPlugins >/dev/null || true
   # On the bar the first time, on its right side among Omarchy's icons (after
@@ -403,6 +437,8 @@ install_home() {
   elif [[ ! -f $on_right ]]; then
     bar_to_right
   fi
+  # Last: a reload rebuilds the bar's plugins, and puts or moves wait for none.
+  plugin_fresh "$linked"
   hypr_line "$load_line"
   menu_entry
   look_install
@@ -450,7 +486,7 @@ remove_home() {
     did+=("the Ⓐ in the bar")
   fi
   shell_ask rescanPlugins >/dev/null || true
-  rm -f "$placed" "$on_right"
+  rm -f "$placed" "$on_right" "$plugin_read"
   hypr_line ""
   menu_block ""
   look_remove

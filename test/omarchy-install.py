@@ -36,8 +36,9 @@ def check(what, ok, detail=""):
 # The running shell: logs each call; putBarWidget, moveBarWidget and
 # setPluginEnabled write shell.json the way the shell does (a section's place
 # as Omarchy's PluginRegistry.barTarget picks it: after its anchor, else at
-# its end), unless SHELL_DOWN is there (no shell); NO_MOVE: an Omarchy
-# without moveBarWidget.
+# its end), unless SHELL_DOWN is there (no shell: it says so, as
+# omarchy-shell does) or NOT_ANSWERING (one that times out); NO_MOVE: an
+# Omarchy without moveBarWidget.
 FAKE_SHELL = r'''#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path
@@ -45,6 +46,10 @@ home = Path(os.environ["HOME"])
 with open(home / "shell-calls", "a") as f:
     f.write(" ".join(sys.argv[1:]) + "\n")
 if (home / "SHELL_DOWN").exists():
+    sys.stderr.write("omarchy-shell is not running\n")
+    sys.exit(1)
+if (home / "NOT_ANSWERING").exists():
+    sys.stderr.write("omarchy-shell is not responding\n")
     sys.exit(1)
 args = [a for a in sys.argv[1:] if a != "-q"]
 conf = home / ".config/omarchy/shell.json"
@@ -176,6 +181,9 @@ def main():
         check("asked the running shell to rescan and place it", "shell rescanPlugins" in calls
               and 'shell putBarWidget amarchy.chats {"section":"right"}' in calls, calls)
         check("a new install doesn't move it again", "moveBarWidget" not in calls, calls)
+        check("a new install doesn't reload the shell's plugins (it sees the link come)",
+              "reloadPlugins" not in calls, calls)
+        check("what the shell loaded is kept", (home / ".local/state/amarchy/omarchy-plugin-read").is_file())
         hypr = (home / ".config/hypr/hyprland.lua").read_text()
         check("hyprland.lua loads the key, at its end", hypr.rstrip().endswith(load), hypr[-200:])
         check("hyprland.lua otherwise as it was",
@@ -217,6 +225,26 @@ def main():
         check("no backup made for nothing", sorted(str(p) for p in home.rglob("*.amarchy-bak.*")) == backups)
         reloads = (home / "hyprctl-calls").read_text().count("reload")
         check("second run: Hyprland not reloaded for nothing", reloads == 1, reloads)
+        check("second run: the shell's plugins not reloaded for nothing",
+              "reloadPlugins" not in (home / "shell-calls").read_text())
+
+        # An update that changes the Ⓐ's files: the shell doesn't see them
+        # through the link, so it's asked to reload its plugins, once; one
+        # that doesn't answer is asked again next time.
+        read_plugin = home / ".local/state/amarchy/omarchy-plugin-read"
+        kept = read_plugin.read_text()
+        read_plugin.write_text("1 2\n")
+        (home / "NOT_ANSWERING").write_text("")
+        run(env)
+        check("Ⓐ changed, shell not answering: asked again next time", read_plugin.read_text() == "1 2\n"
+              and (home / "shell-calls").read_text().count("shell reloadPlugins") == 1)
+        (home / "NOT_ANSWERING").unlink()
+        r = run(env)
+        run(env)
+        check("Ⓐ changed by an update: the shell reloads its plugins, once",
+              (home / "shell-calls").read_text().count("shell reloadPlugins") == 2, (home / "shell-calls").read_text())
+        check("Ⓐ changed by an update: says so", "the Ⓐ reloaded in the bar" in r.stdout, r.stdout)
+        check("Ⓐ changed by an update: what it loaded kept", read_plugin.read_text() == kept)
 
         # An update that changes amarchy.lua (the window's rules), not the line
         # that loads it: Hyprland reads it again, once.
@@ -249,6 +277,7 @@ def main():
         check("uninstall takes the plugin link away", ".config/omarchy/plugins/amarchy.chats" not in gone)
         check("uninstall forgets the bar was placed", ".local/state/amarchy/omarchy-bar-placed" not in gone
               and ".local/state/amarchy/omarchy-bar-right" not in gone)
+        check("uninstall forgets what the shell loaded", ".local/state/amarchy/omarchy-plugin-read" not in gone)
         check("uninstall forgets what Hyprland read", not (home / ".local/state/amarchy/omarchy-hypr-read").exists())
         check("uninstall says what it took", "Took away" in r.stdout, r.stdout)
         check("uninstall takes the live theme's hook and units away", not hook.exists()
@@ -310,6 +339,9 @@ def main():
         (home / ".config/omarchy/shell.json").write_text(json.dumps(c, indent=2) + "\n")
         (home / ".local/state/amarchy").mkdir(parents=True)
         (home / ".local/state/amarchy/omarchy-bar-placed").write_text("2026-11-22T00:00:00+00:00\n")
+        # Its link, as it made it.
+        (home / ".config/omarchy/plugins").mkdir(parents=True)
+        (home / ".config/omarchy/plugins/amarchy.chats").symlink_to(REPO / "omarchy/plugin")
         return home, env
 
     def entry(home, wid="amarchy.chats"):
@@ -329,6 +361,8 @@ def main():
               and "putBarWidget" not in calls, calls)
         check("update from the left: says so", "the Ⓐ to the bar's right side" in r.stdout, r.stdout)
         check("update from the left: moved once (marker)", (home / ".local/state/amarchy/omarchy-bar-right").is_file())
+        check("update from the left: the shell loads the Ⓐ as it is now (it ran the old one), after the move",
+              calls.count("shell reloadPlugins") == 1 and calls.index("moveBarWidget") < calls.index("reloadPlugins"), calls)
         # You put it back on the left: never moved again.
         c = json.loads((home / ".config/omarchy/shell.json").read_text())
         c["bar"]["layout"]["right"] = [w for w in c["bar"]["layout"]["right"] if w.get("id") != "amarchy.chats"]
@@ -356,6 +390,13 @@ def main():
                   (home / ".local/state/amarchy/omarchy-bar-right").is_file())
             check(f"update from the left, {name}: shell.json backed up",
                   any(home.rglob("shell.json.amarchy-bak.*")))
+            calls = (home / "shell-calls").read_text()
+            if flag == "SHELL_DOWN":
+                check("update, no shell: nothing to reload, the files read when it starts",
+                      (home / ".local/state/amarchy/omarchy-plugin-read").is_file(), calls)
+            else:
+                check(f"update from the left, {name}: the shell reloads its plugins",
+                      calls.count("shell reloadPlugins") == 1, calls)
 
     # Moved elsewhere by you before (or taken off): left where it is, and not
     # tried again.
