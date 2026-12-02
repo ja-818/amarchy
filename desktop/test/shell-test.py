@@ -4,10 +4,10 @@
 # tailnet: paired, or asked which), its own page when there's nothing to
 # open or it didn't load (Try again, an address typed in), a chat's link
 # handed to the running one, closing to the tray and coming back, the page
-# knowing it's the app (and on an Omarchy desktop: see-through, the desktop's
-# wallpaper through it when it wears the desktop's look live, its whole
-# window drawn again a moment after a big change, every frame when asked,
-# as see-through as Omarchy's windows are in each mode, followed live), what it may and may not do (the microphone yes,
+# knowing it's the app (and on an Omarchy desktop: solid, the desktop through it
+# only as the compositor fades it, no wallpaper of its own when it wears the
+# desktop's look live, its whole
+# window drawn again a moment after a big change, every frame when asked), what it may and may not do (the microphone yes,
 # notifications and the shell's own commands no), links out in your browser (a
 # chat's Preview by click and key, a link in a reply), its window size kept.
 #
@@ -453,11 +453,13 @@ def fake_opener(home):
     return b
 
 
-def desktop_behind(w, color):
+def desktop_behind(w, color, fade=None):
     """A desktop behind the window, as Hyprland composes one: a window of one
     color under it, and a compositor (picom) blending what the window leaves
-    see-through. None when there's no picom here (the checks that need it
-    are skipped); else what stops them."""
+    see-through, and fading the app's window as a whole by fade (a percent,
+    as Hyprland's opacity rule does: Omarchy's, or yours). None when there's
+    no picom here (the checks that need it are skipped); else what stops
+    them."""
     if not shutil.which("picom") or not shutil.which("display"):
         return None
     tool = ["magick"] if shutil.which("magick") else ["convert"]
@@ -466,7 +468,12 @@ def desktop_behind(w, color):
     behind = subprocess.Popen(["display", "-geometry", "1280x800+0+0", "-title", "desktop", str(pic)], env=w.env,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(1.5)
-    comp = subprocess.Popen(["picom", "--backend", "xrender", "--no-fading-openclose"], env=w.env,
+    rule = []
+    if fade:        # (picom's rules, as its v13 takes them: its --opacity-rule does nothing there)
+        conf = pic.parent / "picom.conf"
+        conf.write_text(f'rules = ({{ match = "class_i = \'amarchy\'"; opacity = {fade / 100}; }});\n')
+        rule = ["--config", str(conf)]
+    comp = subprocess.Popen(["picom", "--backend", "xrender", "--no-fading-openclose", *rule], env=w.env,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(1.5)
     subprocess.run(["xdotool", "windowraise", str(w.window)], env=w.env)
@@ -517,12 +524,14 @@ def tiny_cpu(w, secs=4):
 def omarchy_desktop(remote):
     """On an Omarchy desktop (Hyprland's session, Omarchy's current theme):
     the page is told so, and <html> marked before it's drawn, and the window
-    is see-through. Wearing the desktop's look live, its page paints no
-    wallpaper and nothing under it, so the desktop's own wallpaper shows
-    through its panes as a browser shows the app's (seen under a compositor,
+    is solid, as Chromium's: only the compositor's fade of the whole window
+    (Hyprland's opacity rule) lets the desktop through, so Omarchy's
+    transparency key (its opaque prop: no fade) makes it wholly solid. Its
+    page paints what a terminal does there: one solid background, the
+    terminal's (the theme's --term-background), no wallpaper and no glass,
+    whatever the look or the wallpaper picked (seen under a compositor,
     picom, when it's here), the GPU's way and the safe way; Settings → Look
-    says so; another theme keeps its wallpaper. Off Omarchy, the live look's
-    wallpaper is drawn."""
+    says so. Off Omarchy, the live look's wallpaper is drawn."""
     print("on an Omarchy desktop")
     # Omarchy (live) on the server, its wallpaper a loud orange: plain in a screenshot when it's drawn.
     live = Path(remote.home) / ".local/state/amarchy/app/custom/omarchy-live"
@@ -531,7 +540,8 @@ def omarchy_desktop(remote):
     for f in ("wallpaper.png", "wallpaper-wide.png"):
         subprocess.run([*tool, "-size", "64x64", "xc:#ff8800", str(live / f)], check=True)
     (live / "theme.json").write_text(json.dumps({
-        "name": "Omarchy (live)", "mode": "dark", "vars": {"surface": "#121212", "text": "#bebebe", "accent": "#e68e0d"},
+        "name": "Omarchy (live)", "mode": "dark", "vars": {"surface": "#121212", "text": "#bebebe", "accent": "#e68e0d",
+                                                            "term-background": "#141414"},
         "terminal": {}, "wallpaper": {"phone": "wallpaper.png", "wide": "wallpaper-wide.png"}, "font": None,
         "from": "matte-black on desk", "omarchy": {"theme": "matte-black", "machine": "desk"}}))
 
@@ -541,8 +551,11 @@ def omarchy_desktop(remote):
         time.sleep(0.5)
         return w.js("getComputedStyle(document.body, '::before').backgroundImage")
 
-    under = "[getComputedStyle(document.documentElement).backgroundColor, getComputedStyle(document.body, '::before').backgroundColor]"
-    clear = ["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"]
+    # What the window is painted with: under it all, the board's pane (a computer's), the phone layout's glass.
+    under = ("[getComputedStyle(document.body, '::before').backgroundColor, "
+             "getComputedStyle(document.querySelector('.tasks-board') || document.body).backgroundColor, "
+             "getComputedStyle(document.getElementById('root')).backgroundColor].join(' | ')")
+    term = "rgb(20, 20, 20) | rgb(20, 20, 20) | rgba(0, 0, 0, 0)"      # (the wide layout's #root is clear: its panes paint)
     tokyo = "#1a1b26"
     try:
         home = tempfile.mkdtemp(prefix="desktop-home-")
@@ -580,30 +593,38 @@ def omarchy_desktop(remote):
             bg = wear(w, {"theme": "omarchy-live", "wallpaper": "theme"}, "#121212")
             check(bg == "none", f"wearing Omarchy (live): no wallpaper of its own, the desktop's behind it ({bg[:80]})")
             got = w.js(under)
-            check(got == clear, f"and nothing painted under its panes ({got})")
+            check(got == term, f"painted as a terminal: one solid background, the terminal's, under it all and its panes ({got})")
             stop = desktop_behind(w, "#3050ff")
             if stop:
-                time.sleep(3)       # past keep_background, which mustn't make it solid again
-                shot = w.shot(SHOTS / "omarchy-live.png")
-                t = tint(shot)
-                check(t > 0.03, f"the desktop (blue) shows through the window, as a wallpaper through the app's panes ({t:.3f})")
+                time.sleep(3)       # past keep_background
+                t = tint(w.shot(SHOTS / "omarchy-live-solid.png"))
+                check(abs(t) < 0.01, f"unfaded (Omarchy's transparency key on it, or Opaque): wholly solid, nothing of the desktop (blue) through ({t:.3f})")
                 w.js("location.hash = '#/s/desk-long'; 1")
                 time.sleep(2)
-                t = tint(w.shot(SHOTS / "omarchy-live-chat.png"), "200x200+40+300")
-                check(t > 0.03, f"and through a chat's ({t:.3f})")
+                t = tint(w.shot(SHOTS / "omarchy-live-chat-solid.png"), "200x200+40+300")
+                check(abs(t) < 0.01, f"and a chat's ({t:.3f})")
                 w.js("location.hash = '#/'; 1")
+                stop()
+                stop = desktop_behind(w, "#3050ff", fade=90)
+                time.sleep(3)
+                t = tint(w.shot(SHOTS / "omarchy-live.png"))
+                check(0.04 < t < 0.12, f"faded as a whole by the compositor (90%, as Hyprland's rule): the desktop through, as through every window ({t:.3f})")
                 stop()
             else:
                 print("  (no picom here: the desktop through the window not looked at)")
             w.js("openLook(); 1")
-            said = w.wait("[...document.querySelectorAll('.sheet p')].map(p => p.textContent).find(t => t.includes('your desktop')) || ''")
-            check("seen through it" in said, f"Settings → Look says where its wallpaper is ({said[:90]})")
+            said = w.wait("(document.querySelector('.sheet .look-glass') || {}).textContent || ''")
+            check(said == "In this window, none: it looks as your terminals do (Omarchy's Transparent Windows: Appearance › Windows › Window Opacity).",
+                  f"Settings → Look says where its wallpaper is ({said[:120]})")
             w.key("Escape")
             bg = wear(w, {"theme": "tokyo-night", "wallpaper": "theme"}, tokyo)
-            check(bg not in ("", "none"), f"another theme: its own wallpaper, drawn ({bg[:80]})")
+            got = w.js(under)
+            tb = w.js("getComputedStyle(document.documentElement).getPropertyValue('--term-background').trim()")
+            check(bg == "none" and got.startswith("rgb(") and got.split(" | ")[0] == got.split(" | ")[1],
+                  f"another theme, with a wallpaper of its own: none drawn here either, its terminal's background ({tb}) solid ({bg[:40]}; {got})")
             bg = wear(w, {"theme": "omarchy-live", "wallpaper": "none"}, "#121212")
             got = w.js(under)
-            check(bg == "none" and got[1] not in ("", "rgba(0, 0, 0, 0)"), f"Omarchy (live) with no wallpaper: solid ({got})")
+            check(bg == "none" and got == term, f"Omarchy (live) with no wallpaper: the same ({got})")
             w.js("lookWorn(await api('/api/look', {theme: 'omarchy-live', wallpaper: 'theme'})); return 1;")
             w.wait("getComputedStyle(document.documentElement).getPropertyValue('--surface').trim() === '#121212'")
             w.do("close")
@@ -627,7 +648,7 @@ def omarchy_desktop(remote):
                 print("  (a WebKit before 2.50: it draws every frame whole already)")
             w.do("close")
             time.sleep(0.5)
-        # Drawn the safe way (after a crash; no GPU): see-through all the same.
+        # Drawn the safe way (after a crash; no GPU): solid all the same, faded by the compositor alone.
         home = tempfile.mkdtemp(prefix="desktop-home-")
         (Path(home) / ".local/state/omarchy/current/theme").mkdir(parents=True)
         (Path(home) / ".local/state/amarchy/desktop").mkdir(parents=True)
@@ -639,7 +660,12 @@ def omarchy_desktop(remote):
             if stop:
                 time.sleep(3)
                 t = tint(w.shot(SHOTS / "omarchy-live-safe.png"))
-                check(t > 0.03, f"drawn the safe way: the desktop shows through all the same ({t:.3f})")
+                check(abs(t) < 0.01, f"drawn the safe way: wholly solid all the same, unfaded ({t:.3f})")
+                stop()
+                stop = desktop_behind(w, "#3050ff", fade=90)
+                time.sleep(3)
+                t = tint(w.shot(SHOTS / "omarchy-live-safe-faded.png"))
+                check(0.04 < t < 0.12, f"and faded by the compositor: the desktop through ({t:.3f})")
                 stop()
             w.do("close")
             time.sleep(0.5)
@@ -651,8 +677,6 @@ def omarchy_desktop(remote):
             bg = w.js("getComputedStyle(document.body, '::before').backgroundImage")
             check(w.js("window.amarchyDesktop.omarchy") is False and "url(" in bg,
                   f"off Omarchy, Omarchy (live) draws its wallpaper ({bg[:80]})")
-            check(w.js("!document.documentElement.dataset.omarchyWindows && !window.amarchyDesktopGlass") is True,
-                  "and isn't told any Omarchy window mode")
             w.shot(SHOTS / "omarchy-live-elsewhere.png")
             w.js("lookWorn(await api('/api/look', {theme: 'tokyo-night'})); return 1;")
     finally:
@@ -701,17 +725,18 @@ class FakeHypr:
 
 
 def omarchy_glass(remote):
-    """On an Omarchy desktop, as see-through as Omarchy's windows are now
-    (desktop/src/glass.rs, app.css): its panes take the glass, its text
-    solid. Glassy as its terminals are (what an Omarchy before November 2026
-    writes into the theme's terminal files: 0.65), told to the page before
-    it's drawn; Omarchy switching mode (its toggle, then Hyprland reloaded)
-    followed at once, its log saying so; a page loaded after wears the new
-    one from its first paint; Opaque solid, the window and all; Glassy as
-    Omarchy has it now (every window faded 0.75, the terminals solid);
-    Transparent, the app's own glass; Hyprland gone and back, found again,
-    with the mode it switched to meanwhile. The desktop behind (blue, under
-    picom) shows through Glassy plainly, Opaque not at all."""
+    """On an Omarchy desktop, painted as a terminal in each of Omarchy's
+    window modes (desktop/src/glass.rs, app.css): Glassy, its panes as
+    see-through as the terminals' backgrounds (what an Omarchy before
+    November 2026 writes into the theme's terminal files: 0.65), its text
+    solid, told to the page before it's drawn; Omarchy switching mode (its
+    toggle, then Hyprland reloaded) followed at once, its log saying so; a
+    page loaded after wears the new one from its first paint; Opaque solid,
+    the window and all; Glassy as Omarchy has it now (every window faded
+    0.75); Transparent, solid as the terminals' backgrounds; Hyprland gone
+    and back, found again, with the mode it switched to meanwhile. The
+    desktop behind (blue, under picom) shows through Glassy plainly, Opaque
+    and Transparent not at all (the compositor's fade aside)."""
     print("on an Omarchy desktop: as see-through as its windows")
     live = Path(remote.home) / ".local/state/amarchy/app/custom/omarchy-live"
     live.mkdir(parents=True, exist_ok=True)
@@ -719,7 +744,7 @@ def omarchy_glass(remote):
     for f in ("wallpaper.png", "wallpaper-wide.png"):       # (the desktop's own: not drawn on Omarchy, it's behind)
         subprocess.run([*tool, "-size", "64x64", "xc:#ff8800", str(live / f)], check=True)
     (live / "theme.json").write_text(json.dumps({
-        "name": "Omarchy (live)", "mode": "light", "vars": {"surface": "#f6eacf", "text": "#22301a", "accent": "#d8a020"},
+        "name": "Omarchy (live)", "mode": "light", "vars": {"surface": "#f6eacf", "text": "#22301a", "accent": "#d8a020", "term-background": "#f6eacf"},
         "terminal": {}, "wallpaper": {"phone": "wallpaper.png", "wide": "wallpaper-wide.png"}, "font": None, "from": "Kokirish Light on desk",
         "omarchy": {"theme": "Kokirish Light", "machine": "desk"}}))
     home = Path(tempfile.mkdtemp(prefix="desktop-home-"))
@@ -751,7 +776,7 @@ def omarchy_glass(remote):
             check(hypr.listened(), "it listens to Hyprland's events")
             w.js("openLook(); 1")
             said = w.wait("(document.querySelector('.sheet .look-glass') || {}).textContent || ''")
-            check(said == "Omarchy's windows are Glassy (Appearance › Windows › Window Opacity): this one too.",
+            check(said == "In this window, none: it looks as your terminals do (Omarchy's Glassy Windows: Appearance › Windows › Window Opacity).",
                   f"Settings → Look says so, and where to change it ({said})")
             w.key("Escape")
             stop = desktop_behind(w, "#3050ff")
@@ -797,9 +822,8 @@ def omarchy_glass(remote):
             # Transparent, Omarchy's default: the app's own glass.
             (toggles / "window-glassy.lua").unlink()
             hypr.say("configreloaded>>")
-            check(bool(w.wait(f"(({told}) + '').startsWith('transparent,,')", timeout=10)), f"Transparent: the page told so ({w.js(told)})")
-            own = w.js(told)[2]
-            check(own not in ("", "0.75", "0.65", "1") and float(own) > 0.85, f"its panes the app's own glass, a little see-through ({own})")
+            check(bool(w.wait(f"(({told}) + '') === 'transparent,,1,transparent'", timeout=10)),
+                  f"Transparent: the page told so, its panes solid as the terminals' backgrounds ({w.js(told)})")
 
             # Hyprland gone and back: found again, with what was switched meanwhile.
             hypr.close()

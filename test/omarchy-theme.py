@@ -368,11 +368,11 @@ def peer_test(base, desk):
         url = next((part.split('"')[1] for part in css.split("--wallpaper: url(")[1:2]), "")
         code, h, pic = box.ask("GET", url, raw=True)
         check("its wallpaper served", code == 200 and (pic[:4] == b"RIFF" or pic[:3] == b"\xff\xd8\xff"), (url, code))
-        # The desktop app's window on an Omarchy desktop (html.on-omarchy) is
-        # see-through, the desktop's own wallpaper behind it: nothing drawn
-        # under the panes; only for this look's own wallpaper.
-        blank = "html.on-omarchy { --wallpaper: none; --wallpaper-wide: none; --wallpaper-ground: transparent; }"
-        check("in a window on the Omarchy desktop, its wallpaper not drawn again", blank in css, css[-300:])
+        # The desktop app's window on an Omarchy desktop (html.on-omarchy)
+        # paints as a terminal, whatever the look (app.css): theme.css says
+        # nothing of it, and the look's wallpaper is the browser's and the phone's.
+        blank = "html.on-omarchy"
+        check("its wallpaper in its theme.css, the Omarchy desktop's window left to app.css (a terminal's look)", blank not in css, css[-300:])
         for change, why in (({"wallpaper": "none"}, "no wallpaper"), ({"theme": "tokyo-night", "wallpaper": "theme"},
                                                                        "another theme's wallpaper")):
             box.ask("POST", "/api/look", change)

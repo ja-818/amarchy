@@ -2,11 +2,13 @@
 """omarchy/hypr/amarchy.lua on Omarchy's own Lua helpers (default/hypr/
 helpers.lua), with Hyprland's `hl` a fake that keeps the window rules it's
 given: Super+Shift+R bound, and the desktop app's window (class amarchy)
-faded by none of Omarchy's window modes, its page taking the glass itself
-(desktop/src/glass.rs, so its text stays solid): Transparent and Opaque, no
-rule of its own (it doesn't opt in to Omarchy's transparency); Glassy, made
-whole again (Glassy fades every window: its rule comes after, and wins);
-none when Omarchy has no o.window.
+faded as the terminals are in each of Omarchy's window modes (its page
+painted as theirs: desktop/src/glass.rs): Transparent, Omarchy's standard
+transparency, the terminals' rule (so Omarchy's transparency key, its own
+script, flips it as a terminal); Opaque, no rule of its own (theirs
+applies); Glassy, unfaded, its rule after Omarchy's own Glassy (which fades
+every window on an Omarchy since November 2026) so it wins; none when
+Omarchy has no transparent_window.
 
 Needs lua (5.4) and a checkout of Omarchy (basecamp/omarchy, branch
 quattro) in OMARCHY_SRC (default /tmp/omarchy-src/omarchy).
@@ -44,7 +46,7 @@ hl = any("hl")
 dofile(src .. "/default/hypr/helpers.lua")
 local bind = o.bind
 o.bind = function(keys, ...) print("bind " .. keys) return bind(keys, ...) end
-if setup == "old" then o.window = nil end
+if setup == "old" then o.transparent_window = nil end
 -- Omarchy's own Glassy toggle first, as hyprland.lua loads it (before this line).
 if setup == "glassy" then dofile(src .. "/default/hypr/toggles/window-glassy.lua") end
 dofile(file)
@@ -78,32 +80,56 @@ def main():
                 return f"error: {r.stderr.strip()[-300:]}"
             return r.stdout.strip().splitlines()
 
-        whole = "rule class=amarchy opacity=1 1 tag=nil"
-        rules = lambda out: [x for x in out if x.startswith("rule")] if isinstance(out, list) else out
+        terminals = "rule class=amarchy opacity=0.985 0.96 tag=+transparent-window"
         out = run()
         check("Super+Shift+R bound", "bind SUPER + SHIFT + R" in out, out)
-        check("Transparent (Omarchy's default): no rule of its own (its page has its own glass)", rules(out) == [], out)
+        check("Transparent (Omarchy's default): the terminals' rule, for the window of class amarchy",
+              [x for x in out if x.startswith("rule")] == [terminals], out)
         (toggles / "window-opaque.lua").write_text("-- Omarchy's opaque toggle\n")
         out = run()
-        check("Opaque: no rule of its own (solid already; its page solid too)", rules(out) == [], out)
+        check("Opaque: no rule of its own (Omarchy's keeps it solid)", not any(x.startswith("rule") for x in out), out)
         (toggles / "window-opaque.lua").unlink()
         (toggles / "window-glassy.lua").write_text("-- Omarchy's glassy toggle\n")
         out = run()
-        check("Glassy: the window made whole again (Glassy fades every window; its page takes the glass)", rules(out) == [whole], out)
+        whole = "rule class=amarchy opacity=1 1 tag=nil"
+        check("Glassy: unfaded (its page as see-through as the terminals' backgrounds, its text solid)",
+              [x for x in out if x.startswith("rule")] == [whole], out)
         out = run("glassy")
-        theirs = [x for x in rules(out) if x != whole] if isinstance(out, list) else out
+        mine = [x for x in out if x.startswith("rule")] if isinstance(out, list) else out
         check("after Omarchy's own Glassy (its rule for every window, or Nautilus before): this one's last, so it wins",
-              isinstance(out, list) and len(theirs) >= 1 and rules(out)[-1] == whole, out)
+              isinstance(out, list) and len(mine) >= 2 and mine[-1] == whole, out)
         xdg = base / "xdg"
         (xdg / "omarchy/toggles/hypr").mkdir(parents=True)
         out = run(XDG_STATE_HOME=str(xdg))
-        check("the toggles where Omarchy keeps them ($XDG_STATE_HOME's when set)", rules(out) == [], out)
-        (xdg / "omarchy/toggles/hypr/window-glassy.lua").write_text("-- Omarchy's glassy toggle\n")
-        out = run(XDG_STATE_HOME=str(xdg))
-        check("Glassy there: made whole again", rules(out) == [whole], out)
-        out = run("old")
-        check("an Omarchy without o.window: the key only", out == ["bind SUPER + SHIFT + R"], out)
+        check("the toggles where Omarchy keeps them ($XDG_STATE_HOME's when set)",
+              [x for x in out if x.startswith("rule")] == [terminals], out)
         (toggles / "window-glassy.lua").unlink()
+        out = run("old")
+        check("an Omarchy without transparent_window: the key only", out == ["bind SUPER + SHIFT + R"], out)
+
+        # Omarchy's transparency key (Super + Backspace), its own script with a
+        # made-up hyprctl, on the window at the terminals' fade (Transparent):
+        # it flips Hyprland's opaque prop, as on a terminal.
+        toggle = SRC / "bin/omarchy-hyprland-window-transparency-toggle"
+        if toggle.is_file() and shutil.which("jq"):
+            fake = base / "bin"
+            fake.mkdir()
+            (fake / "hyprctl").write_text("""#!/bin/sh
+case "$1" in
+  activewindow) echo '{"address": "0xabc5", "class": "amarchy"}' ;;
+  getprop) echo "$OPACITY" ;;
+  dispatch) echo "$2" >> "$LOG" ;;
+esac
+""")
+            (fake / "hyprctl").chmod(0o755)
+            log = base / "dispatched"
+            subprocess.run(["bash", str(toggle)], env={**os.environ, "PATH": f"{fake}:{os.environ['PATH']}", "OPACITY": "0.985", "LOG": str(log)},
+                           capture_output=True, text=True, timeout=20)
+            said = log.read_text() if log.exists() else ""
+            check("Omarchy's transparency key on it, at the terminals' fade: flips its opaque prop, as a terminal's",
+                  'prop = "opaque", value = "toggle"' in said and "tag" not in said, said)
+        else:
+            print(f"(Omarchy's transparency key not tried: no {toggle.name} or no jq)")
     finally:
         homes.clean_up()      # its home goes now (not only at the exit)
     if failed:

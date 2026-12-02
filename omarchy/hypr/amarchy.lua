@@ -16,14 +16,13 @@
 -- amarchy while it's picked; another pick, or `amarchy key default`, gives it
 -- back (a reload binds everything afresh).
 --
--- The desktop app's window (class amarchy) is as see-through as Omarchy's
--- windows are, in each of its window modes (Appearance > Windows > Window
--- Opacity): Opaque, solid; Transparent, a little; Glassy, as its terminals.
--- Its page does it (desktop/src/glass.rs, app/app.css), its panes taking the
--- glass the way a terminal's background does, so its text stays solid:
--- Hyprland fades none of it. The window itself is see-through: wearing the
--- desktop's look live, it draws no wallpaper of its own, and the desktop's
--- shows through its panes.
+-- The desktop app's window (class amarchy) is faded as Omarchy's terminals
+-- are, in each of Omarchy's window modes (Appearance > Windows > Window
+-- Opacity): Transparent, Omarchy's standard transparency; Opaque, solid;
+-- Glassy, as the terminals. Its page paints what a terminal does: the theme's
+-- terminal background, no wallpaper, solid but in Glassy (where it's as
+-- see-through as theirs), so Omarchy's transparency key (Super + Backspace)
+-- does to it what it does to a terminal.
 
 if type(o) ~= "table" or type(o.bind) ~= "function" then
   return -- not Omarchy's Lua config: nothing to bind with
@@ -58,12 +57,13 @@ end
 
 -- The window mode Omarchy is in: its Opaque and Glassy are toggle files, and
 -- switching mode reloads Hyprland, which reads this file again (and the
--- window hears the reload: glass.rs). Transparent and Opaque fade no window
--- that doesn't opt in, and this one doesn't (its page has its own glass).
--- Glassy fades every window as a whole (Omarchy since November 2026, its
--- rule for ".*"): this one is made whole again, its page as glassy as
--- Glassy's windows with its text solid. This line comes after Omarchy's
--- toggles (the end of hyprland.lua), so its rule wins over Glassy's.
+-- window hears the reload: desktop/src/glass.rs). This line comes after
+-- Omarchy's toggles (the end of hyprland.lua), so a rule of its own wins over
+-- theirs: in Transparent, Omarchy's default, it opts in as the terminals do
+-- (its page solid, as their backgrounds); in Opaque it takes none (the window
+-- stays solid); in Glassy the window is unfaded, its page as see-through as
+-- the terminals' backgrounds then and its text solid (over Glassy's fade of
+-- every window, on an Omarchy since November 2026).
 local function toggle_on(name)
   local ok, paths = pcall(require, "default.hypr.paths")
   local xdg = os.getenv("XDG_STATE_HOME")
@@ -77,6 +77,12 @@ local function toggle_on(name)
   return false
 end
 
-if type(o.window) == "function" and toggle_on("window-glassy") and not toggle_on("window-opaque") then
-  o.window("amarchy", { opacity = "1 1" })
+if toggle_on("window-opaque") then
+  -- (none)
+elseif toggle_on("window-glassy") then
+  if type(o.window) == "function" then
+    o.window("amarchy", { opacity = "1 1" })
+  end
+elseif type(o.transparent_window) == "function" then
+  o.transparent_window("amarchy")
 end

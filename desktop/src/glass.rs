@@ -1,14 +1,15 @@
-// How see-through the window is on an Omarchy desktop: as Omarchy's own
-// windows are now, in each of its window modes (Appearance › Windows ›
-// Window Opacity; `omarchy hyprland window transparency`), its text always
-// solid. Its page does it (app.css, html.on-omarchy[data-omarchy-windows]):
-// its panes take the glass themselves, the way a terminal's background does,
-// so Hyprland fades none of the window (omarchy/hypr/amarchy.lua).
+// The window on an Omarchy desktop is what a terminal is there, in each of
+// Omarchy's window modes (Appearance › Windows › Window Opacity; `omarchy
+// hyprland window transparency`): its page paints the terminal's background
+// (app.css, html.on-omarchy[data-omarchy-windows]), as see-through as the
+// terminals' own background is in that mode, and Hyprland fades the window
+// as it fades them (omarchy/hypr/amarchy.lua). This says the mode.
 //
-// - Opaque: solid (1).
-// - Transparent, Omarchy's default: the app's own glass, as in a browser
-//   (nothing said: app.css's).
-// - Glassy: as see-through as Omarchy's terminals are then. What Glassy
+// - Opaque: solid (1); the window solid too.
+// - Transparent, Omarchy's default: solid, as the terminals' backgrounds
+//   (nothing said: app.css's); the window faded as theirs, a little.
+// - Glassy: as see-through as Omarchy's terminals are then, the window
+//   unfaded (its text solid). What Glassy
 //   writes into the current theme's terminal files (Omarchy before November
 //   2026: foot's alpha=0.65, Alacritty's opacity = 0.65), the terminal you
 //   use first (xdg-terminals.list); else the fade Glassy's own rule gives
@@ -47,7 +48,7 @@ impl Mode {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Glass {
     pub mode: Mode,
-    /// 0.2 to 1, or None: the app's own glass (Transparent).
+    /// 0.2 to 1, or None: solid, nothing said (Transparent).
     pub alpha: Option<f32>,
     /// Where it came from, for the log.
     pub from: String,
@@ -65,7 +66,7 @@ impl Glass {
             (Mode::Glassy, Some(a)) => {
                 format!("Omarchy's windows are glassy: its panes {}% see-through ({}), their text solid", pct(1.0 - a), self.from)
             }
-            _ => "Omarchy's windows are transparent: its panes the app's own glass, their text solid".into(),
+            _ => "Omarchy's windows are transparent: its panes solid, as the terminals' backgrounds".into(),
         }
     }
 }

@@ -2874,14 +2874,12 @@ async function openLook() {
       h("div", { class: "section" }, "Wallpaper"),
       wallGrid(walls),
       fetching,
-      // The desktop app on an Omarchy desktop, wearing its look live: the
-      // desktop's own wallpaper is behind the window (theme.css, app.css).
-      desktopApp && desktopApp.omarchy && worn.key === "omarchy-live" && wall() === "theme"
-        ? h("p", {}, "In this window, your desktop's own wallpaper, seen through it.") : null,
-      // How see-through this window is: as Omarchy's windows (desktop/src/glass.rs).
-      desktopApp && desktopApp.omarchy && window.amarchyDesktopGlass
-        ? h("p", { class: "look-glass" }, `Omarchy's windows are ${{ opaque: "Opaque", glassy: "Glassy" }[window.amarchyDesktopGlass.mode] || "Transparent"} ` +
-            "(Appearance › Windows › Window Opacity): this one too.") : null,
+      // The desktop app on an Omarchy desktop: as a terminal, in Omarchy's
+      // window mode, whatever the wallpaper (app.css, desktop/src/glass.rs).
+      desktopApp && desktopApp.omarchy
+        ? h("p", { class: "look-glass" }, "In this window, none: it looks as your terminals do (Omarchy's " +
+            `${{ opaque: "Opaque", glassy: "Glassy" }[(window.amarchyDesktopGlass || {}).mode] || "Transparent"} Windows: ` +
+            "Appearance › Windows › Window Opacity).") : null,
       h("p", {}, (worn.backgrounds || []).length
         ? `${worn.name}'s are Omarchy's own, downloaded to your host from Omarchy's repository. Your own: ` +
           (info.own ? "the picture you chose." : "choose a picture.")

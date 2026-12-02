@@ -156,12 +156,12 @@ pub fn proxy(win: &tauri::WebviewWindow, url: Option<&str>) {
 
 /// Whether its window is on an Omarchy desktop: Hyprland's session, with
 /// Omarchy's look in place (its current theme, where Omarchy 4 keeps it).
-/// There the window is one of the desktop's: see-through (what its page leaves
-/// unpainted shows the desktop behind it), as see-through as Omarchy's
-/// windows are (glass.rs: its page's panes, its text solid); wearing the
-/// desktop's look live, its page paints no wallpaper and nothing under it, so
-/// the desktop's own wallpaper shows through its panes and cards as a browser
-/// shows the app's (app.css, html.on-omarchy).
+/// There the window is what a terminal is: its page paints the theme's
+/// terminal background, with no wallpaper, as see-through as the terminals'
+/// own background in Omarchy's mode (glass.rs: solid but in Glassy), and
+/// Hyprland fades it as them (omarchy/hypr/amarchy.lua), so Omarchy's
+/// transparency key does to it what it does to a terminal (app.css,
+/// html.on-omarchy).
 pub fn omarchy() -> bool {
     #[cfg(target_os = "linux")]
     return linux::omarchy();
@@ -297,7 +297,7 @@ mod linux {
         let renderer = RENDERER.get().cloned().flatten();
         log::info!("graphics: {}; GL: {}", graphics(), renderer.as_ref().map(|r| r.as_deref().unwrap_or("unknown")).unwrap_or("not asked"));
         if omarchy() {
-            log::info!("on an Omarchy desktop: the window is see-through as its windows are, its look live drawn without a wallpaper of its own");
+            log::info!("on an Omarchy desktop: the window as a terminal, the theme's terminal background and no wallpaper, as see-through as the terminals");
             log::info!("{}", crate::glass::now().said());
         }
         if let Some(why) = super::safe_rendering() {

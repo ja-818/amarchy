@@ -60,7 +60,7 @@ in `app/ui.css`: see [components.md](components.md).
 
 | Token | Made from | Used for |
 | --- | --- | --- |
-| `--surface-glass` | `--surface` at 88% (in the desktop app on an Omarchy desktop, in its Opaque and Glassy: at `--omarchy-glass`) | The app over your wallpaper, edge to edge |
+| `--surface-glass` | `--surface` at 88% | The app over your wallpaper, edge to edge |
 | `--on-hue` | `--surface` | Text on a fill of a hue (the tick on `--success`, the count on `--danger`): each hue is readable on the surface, so the surface reads on it |
 | `--link` | `--accent-text` | Links, actions in words (`[ browse ]`) |
 | `--focus-ring` | `--accent` | The keyboard's focus outline |
@@ -108,16 +108,15 @@ the terminals, `--term-alpha`) and `--head-height` (their heads).
 theme.css gives the look's wallpaper as `--wallpaper` (a phone's) and
 `--wallpaper-wide` (a computer's), drawn behind it all (`body::before`), over
 `--wallpaper-ground` (the color under it, and the page's own: `--surface`
-unless set). In the desktop app's see-through window on an Omarchy desktop
-(`html.on-omarchy`), wearing Omarchy (live) with its own wallpaper, theme.css
-sets all three to none and transparent: the desktop's own wallpaper shows
-through the panes instead. How see-through there is Omarchy's: the window
-marks `<html>` with its window mode (`data-omarchy-windows`: `opaque`,
-`transparent`, `glassy`) and, in Opaque and Glassy, how much of it the panes
-cover (`--omarchy-glass`, 1 or the terminals' alpha); app.css then sets
-`--term-alpha` (the wide layout's panes and terminals) and `--surface-glass`
-(the phone layout's) from it, and in Opaque the ground under it all solid.
-Transparent leaves the app's own glass.
+unless set). In the desktop app's window on an Omarchy desktop
+(`html.on-omarchy`), app.css paints what a terminal does there, whatever the
+look: no wallpaper, and the ground, `--surface-glass` and `--pane-bg` all
+`--term-background`, solid (`--term-alpha: 1`), as the terminals'
+backgrounds in Omarchy's Transparent and Opaque (Hyprland fades the window as
+theirs). In Glassy (the window marks `<html data-omarchy-windows="glassy">`
+and says how see-through the terminals' backgrounds are, `--omarchy-glass`:
+`desktop/src/glass.rs`) they take that alpha, the ground transparent: the
+desktop behind, the text solid.
 
 ## The terminals
 

@@ -1,11 +1,12 @@
-// The desktop app's window on an Omarchy desktop, as see-through as
-// Omarchy's windows are now (Appearance › Windows › Window Opacity): the
+// The desktop app's window on an Omarchy desktop, painted as a terminal in
+// each of Omarchy's window modes (Appearance › Windows › Window Opacity): the
 // window tells its page the mode (desktop/src/glass.rs: <html
 // data-omarchy-windows>, and --omarchy-glass in Opaque and Glassy) and the
-// page's panes take it (app.css), not the window: their text stays solid.
-// Opaque: solid, the window and all. Transparent, Omarchy's default: the
-// app's own glass, as today. Glassy: as its terminals (0.65, as Glassy writes
-// them in; 0.75, as it fades every window now). The phone layout's glass
+// page paints the terminal's background, no wallpaper (app.css). Opaque and
+// Transparent: solid, as the terminals' backgrounds (Hyprland fades the
+// window as theirs). Glassy: as see-through as their backgrounds (0.65, as
+// Glassy writes them in; 0.75, as it fades every window now), the window
+// unfaded, its text solid. The phone layout's glass
 // (#root) and the wide one's panes (the board, a chat, the side panel, a
 // terminal's box) alike; a mode changed live (the window tells it again)
 // changes them at once; Settings → Look says the mode and where to change
@@ -126,14 +127,15 @@ async function run(browser, port, layout) {
     check(where, told[0] === m.mode && told[1] === (m.alpha === null ? "" : String(m.alpha)), `the page told the mode before its first paint (${told})`);
 
     // What covers the window where it's empty: the phone's glass (#root), the board's pane on a computer.
-    const want = m.alpha === null ? await own(p) : m.alpha;
+    const want = m.mode === "glassy" ? m.alpha : 1;
     const bg = await p.evaluate(() => {
       const el = app.desk ? document.querySelector(".tasks-board") || document.querySelector(".desk-root") : document.getElementById("root");
       return [el ? getComputedStyle(el).backgroundColor : "", getComputedStyle(document.body, "::before").backgroundColor];
     });
     check(where, near(alphaOf(bg[0]), want), `its ${layout === "wide" ? "board's pane" : "glass"} covers ${want} (${bg[0]})`);
-    check(where, m.mode === "opaque" ? alphaOf(bg[1]) === 1 : alphaOf(bg[1]) === 0,
-          m.mode === "opaque" ? `Opaque: under it solid too, nothing of the desktop through (${bg[1]})` : `nothing painted under it: the desktop's own wallpaper behind (${bg[1]})`);
+    check(where, m.mode !== "glassy" ? alphaOf(bg[1]) === 1 : alphaOf(bg[1]) === 0,
+          m.mode !== "glassy" ? `solid under it too, as a terminal's background: nothing of the desktop through (${bg[1]})`
+                              : `nothing painted under it: the desktop behind, as behind a Glassy terminal (${bg[1]})`);
     const boxes = await p.evaluate(BOXES);
     const px = await seen(p, path.join(SHOTS, `${name}-alone.png`), boxes);
     check(where, near(px.empty[0], want) && near(px.empty[1], want), `in its pixels: the empty pane lets ${Math.round((1 - want) * 100)}% through (${px.empty.map((a) => a.toFixed(3))})`);
@@ -163,7 +165,8 @@ async function run(browser, port, layout) {
     await p.evaluate(() => openLook());
     const said = await until(p, () => !!document.querySelector(".sheet .look-glass")) && await p.evaluate(() => document.querySelector(".sheet .look-glass").textContent);
     const word = { opaque: "Opaque", glassy: "Glassy", transparent: "Transparent" }[m.mode];
-    check(where, said === `Omarchy's windows are ${word} (Appearance › Windows › Window Opacity): this one too.`, `Settings → Look says so, and where to change it (${said})`);
+    check(where, said === `In this window, none: it looks as your terminals do (Omarchy's ${word} Windows: Appearance › Windows › Window Opacity).`,
+          `Settings → Look says so, and where to change it (${said})`);
     await p.evaluate(() => closeSheets());
     await sleep(300);
 

@@ -274,7 +274,7 @@ fn main() {
             test_hooks(handle.clone());
             find(&handle);
             notify::follow(&handle);
-            // On Omarchy: as see-through as its windows are, as they change (glass.rs).
+            // On Omarchy: as see-through as its terminals, in Omarchy's mode, as it changes (glass.rs).
             if platform::omarchy() {
                 glass::follow(&handle);
             }
@@ -364,14 +364,16 @@ fn window(app: &AppHandle, hidden: bool) -> tauri::Result<WebviewWindow> {
         .title("Amarchy")
         .inner_size(1280.0, 860.0)
         .min_inner_size(360.0, 480.0);
-    // On an Omarchy desktop the window is see-through: what its page leaves
-    // unpainted shows the desktop behind it (wearing the desktop's look live,
-    // its wallpaper, as a browser shows the app's). Elsewhere, the app's look
-    // while a page loads (not WebKit's white): the last one it wore, else
-    // Omarchy's default.
+    // On an Omarchy desktop the window is what a terminal is there (glass.rs):
+    // it can be see-through, its page as see-through as the terminals'
+    // backgrounds in Omarchy's mode (Glassy: the desktop through its panes;
+    // Transparent and Opaque: solid, Hyprland fading it as them). Elsewhere,
+    // the app's look while a page loads (not WebKit's white): the last one it
+    // wore, else Omarchy's default.
     let win = if omarchy { win.transparent(true) } else { win.background_color(saved_background()) };
-    // Its page draws its whole window again after each big change (app/ui.js
-    // uiWhole); every frame, when that's asked (platform.rs, whole_frames).
+    // On Omarchy its page draws its whole window again after each big change
+    // (app/ui.js uiWhole: old frames on the M5, through Hyprland's fade);
+    // every frame, when that's asked (platform.rs, whole_frames).
     if omarchy {
         platform::see_through();
     }
@@ -421,7 +423,7 @@ fn window(app: &AppHandle, hidden: bool) -> tauri::Result<WebviewWindow> {
 /// moves on the page steps half as often). On Omarchy <html> is marked
 /// on-omarchy from the start, before the page is first drawn, so a wallpaper
 /// it wouldn't draw (app.css) never flashes, and with the mode (glass.rs), so
-/// it's as see-through as Omarchy's windows from its first frame.
+/// it's as see-through as the terminals from its first frame.
 fn init_script(glass: Option<&glass::Glass>, gpu: bool) -> String {
     let omarchy = glass.is_some();
     let mut js = format!(
@@ -897,7 +899,7 @@ fn parse_color(s: &str) -> Option<Color> {
 }
 
 /// The look the app wears now (its bars' color), worn by the window between
-/// pages (unless it's see-through, on Omarchy) and kept for the next start.
+/// pages (unless it can be see-through, on Omarchy) and kept for the next start.
 fn keep_background(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
@@ -909,7 +911,7 @@ fn keep_background(app: &AppHandle) {
             move |v| {
                 let Some(raw) = serde_json::from_str::<String>(&v).ok() else { return };
                 let Some(c) = parse_color(&raw) else { return };
-                // (A see-through window stays so: its page paints what it covers.)
+                // (A window that can be see-through stays so: its page paints what it covers.)
                 if !platform::omarchy() {
                     let _ = w2.set_background_color(Some(c));
                 }

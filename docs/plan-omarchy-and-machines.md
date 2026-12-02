@@ -337,17 +337,14 @@ and tell the other tracks.
   app's own browser notifications are off: the desktop app shows them,
   natively, window closed or not. `omarchy`: the window is on an Omarchy
   desktop (Hyprland's session, Omarchy's current theme); the window is then
-  see-through (what the page leaves unpainted shows the desktop), `<html>` is
-  marked `on-omarchy` before the page is drawn, and theme.css, when the look
-  is Omarchy (live) with its own wallpaper, takes the wallpaper and the ground
-  under it away there (`html.on-omarchy { --wallpaper: none; ...;
-  --wallpaper-ground: transparent; }`): the desktop's own wallpaper shows
-  through the app's panes. How see-through, as Omarchy's windows are now
-  (Opaque, Transparent, Glassy): the window tells the page the mode
-  (`<html data-omarchy-windows>`, and `--omarchy-glass` in Opaque and Glassy:
-  `desktop/src/glass.rs`, followed live through Hyprland's reloads) and the
-  page's panes take it (`app.css`), so Hyprland fades none of the window
-  (`omarchy/hypr/amarchy.lua`) and its text stays solid.
+  what a terminal is there (Hyprland fades it as the terminals:
+  `omarchy/hypr/amarchy.lua`, so Omarchy's transparency key does to it what it
+  does to one), `<html>` is marked `on-omarchy` before the page is drawn, and
+  there app.css paints what a terminal does, whatever the look: the
+  theme's terminal background, no wallpaper, solid as the terminals'
+  backgrounds in Omarchy's Transparent and Opaque, and in Glassy as
+  see-through as theirs (the window tells the page the mode, followed live:
+  `desktop/src/glass.rs`).
 - **Its notifications**: every notification an app server sends the phones
   (a chat that needs you or is done, another machine's chat, an agent's task,
   `amarchy notify`, Settings' test) is also kept for the desktop apps, and

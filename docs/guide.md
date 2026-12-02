@@ -923,7 +923,7 @@ window closed.
   there yet, a virtual machine), it paints its page on the CPU, the way a CPU
   does it best, so a chat at work doesn't take a core and the keys you hold
   don't stick (`amarchy-desktop --graphics` says which; `AMARCHY_DESKTOP_GPU=1`
-  draws through GL anyway). On Omarchy, where its window is see-through, it
+  draws through GL anyway). On Omarchy, where Hyprland fades its window, it
   draws the whole window again for a moment after each big change (a chat
   opened or closed, the other tab, a sheet), so nothing from the screen
   before is left showing; `AMARCHY_DESKTOP_WHOLE_FRAMES=1` draws every frame
@@ -1009,15 +1009,16 @@ then gets it as soon as it's back (the desktop's app sends it), so only one
 that refuses it makes `amarchy-omarchy-look.service` fail, saying why in its
 journal.
 
-**The window, one of the desktop's**: the desktop app's window is
-see-through. Wearing **Omarchy (live)**, it paints no wallpaper of its own:
-your desktop's own shows through its panes and cards, as a browser shows the
-app's wallpaper, lined up with the rest of the screen (Settings › Look says
-so). It's as see-through as your Omarchy windows, in each of Omarchy's
-window modes (Appearance › Windows › Window Opacity): Opaque, solid; Transparent,
-a little; Glassy, as your terminals (with the blur behind). Its panes take the
-glass the way a terminal's background does, so its text stays solid, and a
-switch of mode changes it at once.
+**The window, one of the desktop's**: the desktop app's window looks and
+fades as a terminal does, in each of Omarchy's window modes (Appearance ›
+Windows › Window Opacity): its background the theme's terminal background,
+with no wallpaper painted inside whatever look or wallpaper you picked;
+solid in Transparent and Opaque, Hyprland fading the window as it fades the
+terminals (or by a rule of yours); in Glassy as see-through as the
+terminals' backgrounds, the desktop behind, its text solid. So side by side
+with a terminal it's the same, and Omarchy's transparency key (Super +
+Backspace) does to it what it does to one. A switch of mode shows at once
+(Settings › Look says which).
 
 **Which chats**: the board the desktop app shows. This machine's own amarchy
 when it has chats (or merges your other machines' in); else the first machine
