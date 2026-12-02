@@ -5,9 +5,10 @@
   only when what the Ⓐ shows changes, the chats that need you in the board's
   order, "up": false when the board goes away, and back when it returns.
 - omarchy/plugin/BarWidget.qml drawn offscreen in Omarchy's own shell code
-  (as `omarchy agent look plugin` does), fed by a fake amarchy: lit with the
-  count when chats need you, plain when none do, dimmed when the board is
-  down, started again when amarchy isn't there; a click opens the first
+  (as `omarchy agent look plugin` does), fed by a fake amarchy: red (the
+  theme's) with no count when chats need you, the bar's plain color when none
+  do, dimmed when the board is down, started again when amarchy isn't there;
+  how many, and which, in its tooltip; a click opens the first
   chat (`amarchy open <link>`), a right click your chats; a link that isn't a
   chat's never reaches `amarchy open`. Pictures of each in OUT.
 - qmllint finds nothing in it.
@@ -247,6 +248,16 @@ ShellRoot {
   property var widget
   property var button
   property int step: 0
+  // The glyph the Ⓐ is drawn with (what has a painted center), for its color.
+  function glyph(item) {
+    if (!item) return null
+    if (item.paintedCenterX !== undefined && item.color !== undefined) return item
+    for (let i = 0; i < item.children.length; i++) {
+      const found = root.glyph(item.children[i])
+      if (found) return found
+    }
+    return null
+  }
   FloatingWindow {
     implicitWidth: 240
     implicitHeight: Style.bar.sizeHorizontal + 16
@@ -274,7 +285,9 @@ ShellRoot {
       } else if (root.step === WAIT) {
         console.log("T_STATE " + JSON.stringify({ heard: root.widget.heard, up: root.widget.up, needs: root.widget.needs,
           chats: root.widget.chats, tooltip: root.widget.tooltip, active: root.button.active,
-          label: root.button.labelText, opacity: root.button.opacity, restarts: root.widget.restarts }))
+          label: root.button.labelText, opacity: root.button.opacity, restarts: root.widget.restarts,
+          color: String(root.glyph(root.button) ? root.glyph(root.button).color : ""),
+          red: String(Commons.Color.urgent), plain: String(Commons.Color.foreground) }))
         frame.grabToImage(function(result) { result.saveToFile("SHOT"); console.log("T_SAVED") })
       } else if (root.step === WAIT + 1) {
         root.button.triggerPress(Qt.LeftButton)
@@ -332,7 +345,8 @@ def widget_test():
     s, calls, problems, shot = draw("needs", json.dumps(needs))
     check("widget: draws without a QML problem", s is not None and not problems, problems)
     if s:
-        check("widget: lit, with the count", s["active"] and s["label"] == "7" and s["needs"] == 7, s)
+        check("widget: red, no count", s["active"] and s["label"] == "" and s["needs"] == 7, s)
+        check("widget: red is the theme's red", s["color"] and s["color"] == s["red"] and s["red"] != s["plain"], s)
         check("widget: a link that isn't a chat's is dropped", [c["link"] for c in s["chats"]] ==
               ["amarchy://chat/box/amarchy-bar", "amarchy://chat/desk/x-theme"], s["chats"])
         check("widget: names on one line each", s["chats"][1]["name"] == "Theme: live now", s["chats"])
@@ -345,6 +359,7 @@ def widget_test():
 
     s, calls, problems, shot = draw("none", json.dumps({"up": True, "board": "b", "needs": 0, "chats": []}))
     check("widget: nothing needs you: plain, no count", s and not s["active"] and s["label"] == "" and s["opacity"] == 1, s)
+    check("widget: nothing needs you: the bar's plain color", s and s["color"] == s["plain"], s)
     check("widget: nothing needs you: says so", s and s["tooltip"] == "Amarchy · no chat needs you\nClick: your chats", s)
     check("widget: nothing needs you: click opens your chats", calls == ["bar --follow", "open", "open"], calls)
 

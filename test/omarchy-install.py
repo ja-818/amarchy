@@ -33,8 +33,11 @@ def check(what, ok, detail=""):
         failed.append(what)
 
 
-# The running shell: logs each call; putBarWidget and setPluginEnabled write
-# shell.json the way the shell does, unless SHELL_DOWN is there (no shell).
+# The running shell: logs each call; putBarWidget, moveBarWidget and
+# setPluginEnabled write shell.json the way the shell does (a section's place
+# as Omarchy's PluginRegistry.barTarget picks it: after its anchor, else at
+# its end), unless SHELL_DOWN is there (no shell); NO_MOVE: an Omarchy
+# without moveBarWidget.
 FAKE_SHELL = r'''#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path
@@ -45,13 +48,33 @@ if (home / "SHELL_DOWN").exists():
     sys.exit(1)
 args = [a for a in sys.argv[1:] if a != "-q"]
 conf = home / ".config/omarchy/shell.json"
+ANCHORS = {"left": "omarchy.workspaces", "centerEnd": "omarchy.weather", "right": "omarchy.tray"}
+def place(c, section, entry):
+    ws = c["bar"]["layout"].setdefault(section, [])
+    ids = [w.get("id") for w in ws]
+    at = ids.index(ANCHORS[section]) + 1 if ANCHORS.get(section) in ids else len(ws)
+    ws.insert(at, entry)
 if args[:2] == ["shell", "putBarWidget"]:
     c = json.loads(conf.read_text())
     ids = [w.get("id") for ws in c["bar"]["layout"].values() for w in ws]
     if args[2] not in ids:
-        c["bar"]["layout"][json.loads(args[3])["section"]].append({"id": args[2]})
+        place(c, json.loads(args[3])["section"], {"id": args[2]})
         conf.write_text(json.dumps(c, indent=2) + "\n")
     print("ok")
+elif args[:2] == ["shell", "moveBarWidget"] and not (home / "NO_MOVE").exists():
+    c = json.loads(conf.read_text())
+    where = json.loads(args[3])
+    ws = c["bar"]["layout"].get(where["fromSection"], [])
+    ids = [w.get("id") for w in ws]
+    if args[2] not in ids:
+        print("could not find widget " + args[2])
+    else:
+        entry = ws.pop(ids.index(args[2]))
+        place(c, where["section"], entry)
+        conf.write_text(json.dumps(c, indent=2) + "\n")
+        print("ok")
+elif args[:2] == ["shell", "moveBarWidget"]:
+    print("unknown method")
 elif args[:2] == ["shell", "setPluginEnabled"] and args[3] == "false":
     c = json.loads(conf.read_text())
     c["bar"]["layout"] = {k: [w for w in ws if w.get("id") != args[2]] for k, ws in c["bar"]["layout"].items()}
@@ -144,10 +167,15 @@ def main():
         check("plugin linked to this checkout", after.get(".config/omarchy/plugins/amarchy.chats") == plugin_link,
               after.get(".config/omarchy/plugins/amarchy.chats"))
         layout, _ = bar_ids(home)
-        check("Ⓐ on the bar's left, at its end", layout.get("left", [])[-1:] == ["amarchy.chats"], layout)
+        shipped = json.loads((SRC / "config/omarchy/shell.json").read_text())["bar"]["layout"]
+        shipped_right = [w["id"] for w in shipped["right"]]
+        check("Ⓐ on the bar's right, after the tray, among Omarchy's icons",
+              layout.get("right") == shipped_right[:1] + ["amarchy.chats"] + shipped_right[1:]
+              and "amarchy.chats" not in layout.get("left", []), layout)
         calls = (home / "shell-calls").read_text()
         check("asked the running shell to rescan and place it", "shell rescanPlugins" in calls
-              and 'shell putBarWidget amarchy.chats {"section":"left"}' in calls, calls)
+              and 'shell putBarWidget amarchy.chats {"section":"right"}' in calls, calls)
+        check("a new install doesn't move it again", "moveBarWidget" not in calls, calls)
         hypr = (home / ".config/hypr/hyprland.lua").read_text()
         check("hyprland.lua loads the key, at its end", hypr.rstrip().endswith(load), hypr[-200:])
         check("hyprland.lua otherwise as it was",
@@ -160,6 +188,7 @@ def main():
         check("its action runs amarchy open", entry and entry["action"] == f"'{home}/.local/bin/amarchy' open",
               entry and entry["action"])
         check("placed once (marker)", (home / ".local/state/amarchy/omarchy-bar-placed").is_file())
+        check("on the right already (marker)", (home / ".local/state/amarchy/omarchy-bar-right").is_file())
         hook = home / ".config/omarchy/hooks/theme-set.d/amarchy"
         check("Omarchy's theme-set hook makes the live theme", hook.is_file() and os.access(hook, os.X_OK)
               and "amarchy-omarchy-look.service" in hook.read_text())
@@ -204,7 +233,7 @@ def main():
 
         # You took the Ⓐ off the bar: an update doesn't put it back.
         c = json.loads((home / ".config/omarchy/shell.json").read_text())
-        c["bar"]["layout"]["left"] = [w for w in c["bar"]["layout"]["left"] if w.get("id") != "amarchy.chats"]
+        c["bar"]["layout"]["right"] = [w for w in c["bar"]["layout"]["right"] if w.get("id") != "amarchy.chats"]
         (home / ".config/omarchy/shell.json").write_text(json.dumps(c, indent=2) + "\n")
         run(env)
         layout, _ = bar_ids(home)
@@ -218,7 +247,8 @@ def main():
             check(f"uninstall leaves {f} as it was", gone.get(f) == before.get(f),
                   "\n".join(l for l in (gone.get(f) or "").splitlines() if "amarchy" in l))
         check("uninstall takes the plugin link away", ".config/omarchy/plugins/amarchy.chats" not in gone)
-        check("uninstall forgets the bar was placed", ".local/state/amarchy/omarchy-bar-placed" not in gone)
+        check("uninstall forgets the bar was placed", ".local/state/amarchy/omarchy-bar-placed" not in gone
+              and ".local/state/amarchy/omarchy-bar-right" not in gone)
         check("uninstall forgets what Hyprland read", not (home / ".local/state/amarchy/omarchy-hypr-read").exists())
         check("uninstall says what it took", "Took away" in r.stdout, r.stdout)
         check("uninstall takes the live theme's hook and units away", not hook.exists()
@@ -244,7 +274,8 @@ def main():
         r = run(env)
         check("install without a shell runs", r.returncode == 0, r.stderr)
         layout, _ = bar_ids(home)
-        check("without a shell, shell.json gets the Ⓐ", "amarchy.chats" in layout.get("left", []), layout)
+        check("without a shell, shell.json gets the Ⓐ, on the right after the tray",
+              layout.get("right", [])[:2] == ["omarchy.tray", "amarchy.chats"], layout)
         run(env, "--uninstall")
         layout, plugins = bar_ids(home)
         check("without a shell, uninstall takes it out of shell.json", "amarchy.chats" not in sum(layout.values(), []) + plugins, layout)
@@ -260,13 +291,85 @@ def main():
         made = json.loads((home / ".config/omarchy/shell.json").read_text()) \
             if (home / ".config/omarchy/shell.json").exists() else {}
         shipped = json.loads((SRC / "config/omarchy/shell.json").read_text())
-        check("no shell.json: Omarchy's defaults, with the Ⓐ at the end of the left",
-              made.get("bar", {}).get("layout", {}).get("left", [])[-1:] == [{"id": "amarchy.chats"}]
-              and made["bar"]["layout"]["left"][:-1] == shipped["bar"]["layout"]["left"], made.get("bar"))
+        right = made.get("bar", {}).get("layout", {}).get("right", [])
+        check("no shell.json: Omarchy's defaults, with the Ⓐ on the right after the tray",
+              right[1:2] == [{"id": "amarchy.chats"}] and right[:1] + right[2:] == shipped["bar"]["layout"]["right"]
+              and made["bar"]["layout"]["left"] == shipped["bar"]["layout"]["left"], made.get("bar"))
         check("no shell.json: the key and the menu too", "-- amarchy" in (home / ".config/hypr/hyprland.lua").read_text()
               and (home / ".config/systemd/user/amarchy-omarchy-look.path").exists())
         run(env, "--uninstall")
         check("no shell.json before: none after uninstall", not (home / ".config/omarchy/shell.json").exists())
+
+    # Installed by an amarchy that put the Ⓐ at the end of the bar's left side
+    # (placed, never moved): it goes to the right, once, through the running
+    # shell; put back on the left, it stays there.
+    def left_install(base):
+        home, env = home_setup(base)
+        c = json.loads((home / ".config/omarchy/shell.json").read_text())
+        c["bar"]["layout"]["left"].append({"id": "amarchy.chats", "mine": 1})
+        (home / ".config/omarchy/shell.json").write_text(json.dumps(c, indent=2) + "\n")
+        (home / ".local/state/amarchy").mkdir(parents=True)
+        (home / ".local/state/amarchy/omarchy-bar-placed").write_text("2026-11-22T00:00:00+00:00\n")
+        return home, env
+
+    def entry(home, wid="amarchy.chats"):
+        c = json.loads((home / ".config/omarchy/shell.json").read_text())
+        return next(([k, i, w] for k, ws in c["bar"]["layout"].items() for i, w in enumerate(ws) if w.get("id") == wid), None)
+
+    with tempfile.TemporaryDirectory() as base:
+        home, env = left_install(base)
+        r = run(env)
+        check("update from the left: runs", r.returncode == 0, r.stderr + r.stdout)
+        layout, _ = bar_ids(home)
+        check("update from the left: on the right now, after the tray",
+              layout["right"][:2] == ["omarchy.tray", "amarchy.chats"] and "amarchy.chats" not in layout["left"], layout)
+        calls = (home / "shell-calls").read_text()
+        check("update from the left: moved by the running shell, not put again",
+              'shell moveBarWidget amarchy.chats {"fromSection":"left","section":"right"}' in calls
+              and "putBarWidget" not in calls, calls)
+        check("update from the left: says so", "the Ⓐ to the bar's right side" in r.stdout, r.stdout)
+        check("update from the left: moved once (marker)", (home / ".local/state/amarchy/omarchy-bar-right").is_file())
+        # You put it back on the left: never moved again.
+        c = json.loads((home / ".config/omarchy/shell.json").read_text())
+        c["bar"]["layout"]["right"] = [w for w in c["bar"]["layout"]["right"] if w.get("id") != "amarchy.chats"]
+        c["bar"]["layout"]["left"].append({"id": "amarchy.chats"})
+        (home / ".config/omarchy/shell.json").write_text(json.dumps(c, indent=2) + "\n")
+        (home / "shell-calls").unlink()
+        r = run(env)
+        check("put back on the left, it stays there", entry(home)[0] == "left"
+              and "moveBarWidget" not in (home / "shell-calls").read_text(), (entry(home), r.stdout))
+
+    # The same with no shell running, or one without moveBarWidget: in
+    # shell.json, the entry as it was (its settings too), after the tray.
+    for name, flag in (("no shell", "SHELL_DOWN"), ("an Omarchy without moveBarWidget", "NO_MOVE")):
+        with tempfile.TemporaryDirectory() as base:
+            home, env = left_install(base)
+            (home / flag).write_text("")
+            before_left = [w for w in json.loads((home / ".config/omarchy/shell.json").read_text())["bar"]["layout"]["left"]
+                           if w.get("id") != "amarchy.chats"]
+            r = run(env)
+            c = json.loads((home / ".config/omarchy/shell.json").read_text())
+            check(f"update from the left, {name}: on the right after the tray, its settings kept",
+                  c["bar"]["layout"]["right"][:2] == [{"id": "omarchy.tray"}, {"id": "amarchy.chats", "mine": 1}]
+                  and c["bar"]["layout"]["left"] == before_left, c["bar"]["layout"])
+            check(f"update from the left, {name}: moved once (marker)",
+                  (home / ".local/state/amarchy/omarchy-bar-right").is_file())
+            check(f"update from the left, {name}: shell.json backed up",
+                  any(home.rglob("shell.json.amarchy-bak.*")))
+
+    # Moved elsewhere by you before (or taken off): left where it is, and not
+    # tried again.
+    with tempfile.TemporaryDirectory() as base:
+        home, env = left_install(base)
+        c = json.loads((home / ".config/omarchy/shell.json").read_text())
+        c["bar"]["layout"]["left"] = [w for w in c["bar"]["layout"]["left"] if w.get("id") != "amarchy.chats"]
+        c["bar"]["layout"]["centerEnd"].insert(0, {"id": "amarchy.chats"})
+        (home / ".config/omarchy/shell.json").write_text(json.dumps(c, indent=2) + "\n")
+        before = (home / ".config/omarchy/shell.json").read_text()
+        r = run(env)
+        check("moved elsewhere by you: stays there", (home / ".config/omarchy/shell.json").read_text() == before
+              and "moveBarWidget" not in (home / "shell-calls").read_text(), entry(home))
+        check("moved elsewhere by you: not tried again", (home / ".local/state/amarchy/omarchy-bar-right").is_file())
 
     # What an amarchy from before left: its plugin "amarchy" (on the bar and in
     # plugins[]), its load line, its menu block, and the menu with an entry of

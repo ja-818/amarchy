@@ -4,10 +4,11 @@ import Quickshell.Io
 import qs.Commons as Commons
 import qs.Ui
 
-// amarchy's Ⓐ in Omarchy's bar. Stop babysitting your agents, manage them:
-// it lights up when a chat needs you and says how many; a click opens the
-// first of them in the desktop app (none: your chats), a right click opens
-// your chats.
+// amarchy's Ⓐ in Omarchy's bar, among its icons on the right. Stop
+// babysitting your agents, manage them: it turns red (the bar's own red, the
+// theme's) when a chat needs you, and is the bar's plain color otherwise; how
+// many, and which, are in its tooltip. A click opens the first of them in the
+// desktop app (none: your chats), a right click opens your chats.
 //
 // What it shows comes from `amarchy bar --follow`, a process of its own that
 // follows the board's events and prints a line of JSON on every change, so
@@ -109,7 +110,7 @@ BarWidget {
     anchors.fill: parent
     bar: root.bar
     text: "Ⓐ"
-    labelText: root.needs > 0 ? Commons.I18n.formatNumber(root.needs) : ""
+    // Red, no count: the bar's active color is its red.
     active: root.needs > 0
     dimmed: root.heard && !root.up
     tooltipText: root.tooltip

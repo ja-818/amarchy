@@ -952,13 +952,16 @@ amarchy at home there. It finds Omarchy by itself; `install.sh --uninstall`
 takes every piece away again (all of it is in `omarchy/install.sh`, which keeps
 a backup of each file it changes).
 
-- **The Ⓐ in the bar** lights up when a chat needs you and says how many (the
-  same count as the app's). Hover it for which chats and what each waits on.
-  Click it and the desktop app opens on the first of them; with none waiting,
-  on your chats. A right click always opens your chats. It's the shell plugin
-  `amarchy.chats`, put at the end of the bar's left side the first time; move
-  it or take it off like any widget (Setup › Plugins, or drag it), and an
-  update leaves it where you put it.
+- **The Ⓐ in the bar** turns red (your theme's red, as the bar's own alerts)
+  when a chat needs you, and is the bar's plain color when none does: no
+  number on it. Hover it for how many (the same count as the app's), which
+  chats and what each waits on. Click it and the desktop app opens on the
+  first of them; with none waiting, on your chats. A right click always opens
+  your chats. It's the shell plugin `amarchy.chats`, put among Omarchy's icons
+  on the bar's right side (after the tray) the first time; move it or take it
+  off like any widget (Setup › Plugins, or drag it), and an update leaves it
+  where you put it. One an older amarchy put at the end of the left side moves
+  to the right once.
 - **Super + Shift + R** brings amarchy to the front: the desktop app's window
   if it has one, else the app started. Super + Shift and a letter is how
   Omarchy opens its apps; Omarchy leaves R free, and one hand reaches it.

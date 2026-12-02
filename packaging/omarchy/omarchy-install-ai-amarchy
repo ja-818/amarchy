@@ -37,4 +37,4 @@ echo "Opening amarchy..."
 setsid uwsm-app -- /usr/bin/amarchy-desktop >/dev/null 2>&1 &
 
 echo ""
-echo "amarchy has been installed. Super+Shift+R brings it up; the Ⓐ in the bar lights up when a chat needs you."
+echo "amarchy has been installed. Super+Shift+R brings it up; the Ⓐ in the bar turns red when a chat needs you."

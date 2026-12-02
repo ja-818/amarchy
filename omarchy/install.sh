@@ -4,8 +4,10 @@
 # config in Lua). install.sh runs this; safe to run again.
 #
 #   - the Ⓐ in the bar: the shell plugin amarchy.chats (omarchy/plugin),
-#     linked into ~/.config/omarchy/plugins and put on the bar the first
-#     time (where you move it, or whether you take it off, is yours after)
+#     linked into ~/.config/omarchy/plugins and put on the bar's right side
+#     the first time, among Omarchy's icons (where you move it, or whether
+#     you take it off, is yours after); one an amarchy from before put on
+#     the left goes to the right, once
 #   - the key, Super+Shift+R unless `amarchy key` says another (or off), and
 #     the desktop app's window see-through as Omarchy's terminals are:
 #     omarchy/hypr/amarchy.lua, loaded from ~/.config/hypr/hyprland.lua by a
@@ -57,6 +59,10 @@ plugin_dir="$config/omarchy/plugins/$plugin_id"
 # The Ⓐ was put on the bar once: never again by an update (you may have
 # moved it, or taken it off).
 placed="$state/omarchy-bar-placed"
+# The Ⓐ is on the right, or was moved there once from the end of the left,
+# where an amarchy from before put it: never moved again (you may have put
+# it back).
+on_right="$state/omarchy-bar-right"
 # shell.json was made by amarchy from Omarchy's defaults (there was none):
 # gone again on --uninstall while it's still just those.
 shell_made="$state/omarchy-shell-json-made"
@@ -125,12 +131,13 @@ shell_ask() {
   OMARCHY_SHELL_IPC_TIMEOUT=${OMARCHY_SHELL_IPC_TIMEOUT:-3} omarchy-shell shell "$@" 2>/dev/null
 }
 
-# shell.json changed by a jq filter, when there is one and the result reads.
+# shell.json changed by a jq filter ($1, its --arg's after it), when there
+# is one and the result reads.
 edit_shell_json() {
   [[ -f $shell_json ]] && command -v jq >/dev/null || return 1
   local tmp
   tmp=$(tmp_beside "$shell_json")
-  if jq "$1" "$shell_json" >"$tmp" 2>/dev/null && jq -e '.version' "$tmp" >/dev/null 2>&1; then
+  if jq "${@:2}" "$1" "$shell_json" >"$tmp" 2>/dev/null && jq -e '.version' "$tmp" >/dev/null 2>&1; then
     replace_if_changed "$shell_json" "$tmp" || true
   fi
   rm -f "$tmp"
@@ -141,6 +148,20 @@ in_shell_json() {
   [[ -f $shell_json ]] && command -v jq >/dev/null &&
     jq -e --arg id "$1" '[.plugins[]?.id, .bar.layout[]?[]?.id] | index($id)' "$shell_json" >/dev/null 2>&1
 }
+
+# Whether a widget ($2) is in one section of the bar ($1) in shell.json.
+in_bar_section() {
+  [[ -f $shell_json ]] && command -v jq >/dev/null &&
+    jq -e --arg s "$1" --arg id "$2" '(.bar.layout[$s] // []) | map(if type == "object" then .id else . end) | index($id)' \
+      "$shell_json" >/dev/null 2>&1
+}
+
+# jq: an entry ($e) on the bar's right side where Omarchy puts a widget
+# there, right after its tray (none: at the end), as the shell does.
+jq_to_right='def ids: map(if type == "object" then .id else . end);
+  def to_right($e): .bar.layout.right = ((.bar.layout.right // []) as $r
+    | ($r | ids | index("omarchy.tray")) as $t
+    | if $t == null then $r + [$e] else $r[:$t + 1] + [$e] + $r[$t + 1:] end);'
 
 # A plugin off the bar and out of shell.json: through the running shell,
 # which writes shell.json and shows it at once, and then in the file itself
@@ -326,6 +347,26 @@ look_remove() {
   return 0
 }
 
+# The Ⓐ an amarchy from before put at the end of the bar's left side: to the
+# right, among Omarchy's icons, once. Through the running shell (it moves it
+# at once), else in shell.json; one you moved elsewhere, or took off, stays
+# where it is. Tried again next time if it couldn't.
+bar_to_right() {
+  if in_bar_section left "$plugin_id"; then
+    shell_ask moveBarWidget "$plugin_id" '{"fromSection":"left","section":"right"}' >/dev/null || true
+    if in_bar_section left "$plugin_id"; then
+      edit_shell_json "$jq_to_right"' (.bar.layout.left // []) as $l
+        | ($l | ids | index($id)) as $i
+        | if $i == null then . else .bar.layout.left = ($l[:$i] + $l[$i + 1:]) | to_right($l[$i]) end' \
+        --arg id "$plugin_id" || true
+    fi
+    in_bar_section left "$plugin_id" && return 0
+    did+=("the Ⓐ to the bar's right side")
+  fi
+  mkdir -p "$state"
+  date -Is >"$on_right"
+}
+
 install_home() {
   old_plugin_off
   # The Ⓐ: the plugin, a link to this checkout (an update reaches it, and the
@@ -337,11 +378,12 @@ install_home() {
     did+=("the Ⓐ in the bar")
   fi
   shell_ask rescanPlugins >/dev/null || true
-  # On the bar the first time, at the end of its left side: through the
-  # running shell, else in shell.json (read when the shell starts).
+  # On the bar the first time, on its right side among Omarchy's icons (after
+  # the tray): through the running shell, else in shell.json (read when the
+  # shell starts).
   if [[ ! -f $placed ]]; then
     local put
-    put=$(shell_ask putBarWidget "$plugin_id" '{"section":"left"}' || true)
+    put=$(shell_ask putBarWidget "$plugin_id" '{"section":"right"}' || true)
     if [[ $put != ok ]] && ! in_shell_json "$plugin_id"; then
       # No shell.json yet (the bar as Omarchy ships it): Omarchy's own
       # defaults, as the shell writes them when it first saves a change.
@@ -350,12 +392,16 @@ install_home() {
         cp "$omarchy_root/config/omarchy/shell.json" "$shell_json"
         touch "$shell_made"
       fi
-      edit_shell_json "$(printf 'if ([.bar.layout[]?[]?.id] | index("%s")) then . else .bar.layout.left = ((.bar.layout.left // []) + [{"id":"%s"}]) end' "$plugin_id" "$plugin_id")" || true
+      edit_shell_json "$jq_to_right"' if ([.bar.layout[]?[]? | if type == "object" then .id else . end] | index($id))
+        then . else to_right({"id": $id}) end' --arg id "$plugin_id" || true
     fi
     if [[ $put == ok ]] || in_shell_json "$plugin_id"; then
       mkdir -p "$state"
       date -Is >"$placed"
+      date -Is >"$on_right"
     fi
+  elif [[ ! -f $on_right ]]; then
+    bar_to_right
   fi
   hypr_line "$load_line"
   menu_entry
@@ -404,7 +450,7 @@ remove_home() {
     did+=("the Ⓐ in the bar")
   fi
   shell_ask rescanPlugins >/dev/null || true
-  rm -f "$placed"
+  rm -f "$placed" "$on_right"
   hypr_line ""
   menu_block ""
   look_remove
@@ -430,7 +476,7 @@ if omarchy_here; then
   # Something else of this machine's Hyprland on that key too (its own
   # bindings, a newer Omarchy): said, with how to pick another.
   [[ -x $bin_dir/amarchy ]] && "$bin_dir/amarchy" key --check 2>/dev/null | sed 's/^/  /' || true
-  echo "  Ⓐ in the bar: lights up when a chat needs you, and says how many"
+  echo "  Ⓐ in the bar (on its right): red when a chat needs you; a click opens it"
 else
   remove_home
   ((${#did[@]})) && say "Took away what an amarchy from before left on Omarchy: $(IFS=,; echo "${did[*]}" | sed 's/,/, /g')."
