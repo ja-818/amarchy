@@ -52,7 +52,7 @@
 }
 .auto-row small { color: var(--text-muted); font-size: var(--caption); }
 .auto-row small.bad { color: var(--danger); }
-.auto-row small.kids { color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.auto-row small.kids { color: var(--accent-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .auto-row.paused b, .auto-row.stopped b { color: var(--text-muted); }
 .auto-row .go { flex: none; align-self: center; color: var(--text-muted); }
 .auto-row .go svg { width: 16px; height: 16px; }
@@ -88,7 +88,7 @@
   font-family: var(--font-code); font-size: var(--caption); line-height: 1.45;
   -webkit-overflow-scrolling: touch;
 }
-.auto-log-day { color: var(--accent); margin: 6px 0 2px; }
+.auto-log-day { color: var(--accent-text); margin: 6px 0 2px; }
 .auto-log-day:first-child { margin-top: 0; }
 .auto-log-line { display: flex; gap: 8px; }
 .auto-log-line .t { flex: none; color: var(--text-muted); }

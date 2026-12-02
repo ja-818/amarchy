@@ -86,7 +86,7 @@
 .chat li.task-item .box { flex: none; width: 16px; height: 16px; margin-top: 0.3em; display: grid; place-items: center;
                            border: 1.5px solid var(--control-border); border-radius: var(--radius-item); }
 .chat li.task-item .box svg { width: 12px; height: 12px; }
-.chat li.task-item.checked .box { background: var(--success); border-color: var(--success); color: var(--on-accent); }
+.chat li.task-item.checked .box { background: var(--success); border-color: var(--success); color: var(--on-hue); }
 .chat li.task-item.checked { color: var(--text-muted); }
 
 /* Code: its language and a copy button over it. */
@@ -198,7 +198,7 @@
 
 .todo { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--control-bg); overflow: hidden; }
 .todo-head { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px 12px; text-align: left; }
-.todo-head .ic { color: var(--accent); }
+.todo-head .ic { color: var(--accent-text); }
 .todo-head .what { font-weight: 700; }
 .todo-head .count { flex: 1; text-align: right; font-size: var(--caption); color: var(--text-muted); }
 .todo.open .todo-head .chev { transform: rotate(90deg); }
@@ -211,7 +211,7 @@
                  border: 1.5px solid var(--control-border); border-radius: var(--radius-item); }
 .todo li .mark .ic { width: 12px; height: 12px; }
 .todo li.done { color: var(--text-muted); }
-.todo li.done .mark { background: var(--success); border-color: var(--success); color: var(--on-accent); }
+.todo li.done .mark { background: var(--success); border-color: var(--success); color: var(--on-hue); }
 .todo li.now { font-weight: 700; color: var(--text); }
 .todo li.now .mark { border-color: var(--accent); box-shadow: inset 0 0 0 3px var(--ask-bg), inset 0 0 0 8px var(--accent); }
 
@@ -222,7 +222,7 @@
 .asked-q + .asked-q { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border-faint); }
 .asked .q { font-weight: 700; }
 .asked .a { margin-top: 2px; }
-.asked .a .you { color: var(--accent); font-weight: 700; }
+.asked .a .you { color: var(--accent-text); font-weight: 700; }
 .asked .a.muted { color: var(--text-muted); }
 .asked .a .note { font-size: var(--caption); color: var(--text-muted); font-style: italic; }
 .planned .plan-doc { max-height: 180px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
@@ -304,12 +304,12 @@
 .card > * { flex-shrink: 0; }       /* the card scrolls; what's in it keeps its size */
 .card.plan > .plan-doc { flex-shrink: 1; min-height: 8em; }      /* but a plan scrolls in itself, its buttons in sight */
 .keyboard-up .card { max-height: 50vh; }
-.card-head { display: flex; align-items: center; gap: 8px; color: var(--accent); font-size: var(--caption); font-weight: 700;
+.card-head { display: flex; align-items: center; gap: 8px; color: var(--accent-text); font-size: var(--caption); font-weight: 700;
              letter-spacing: 0.06em; text-transform: uppercase; }
 .card-head .title { flex: 1; min-width: 0; }
 .card-head .count { color: var(--text-muted); letter-spacing: 0; text-transform: none; }
 .card.permission .card-head, .card.plan .card-head { text-transform: none; letter-spacing: 0; font-size: var(--title); color: var(--text); }
-.card.permission .card-head .ic, .card.plan .card-head .ic { color: var(--accent); width: 22px; height: 22px; }
+.card.permission .card-head .ic, .card.plan .card-head .ic { color: var(--accent-text); width: 22px; height: 22px; }
 .card-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .card.permission .card-text { font-size: var(--title); }
 .card .question { font-size: var(--title); font-weight: 700; line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -523,7 +523,7 @@
 .cm-item .what b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cm-item .what small { color: var(--text-muted); font-size: var(--caption); overflow: hidden; text-overflow: ellipsis;
                        display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
-.cm-item .on-mark { color: var(--accent); }
+.cm-item .on-mark { color: var(--accent-text); }
 .cm-item.on b { color: var(--selected-text); }
 .cm-item.lit, .cm-item:focus-visible { background: var(--selected-bg); outline: none; box-shadow: inset 0 0 0 1px var(--selected-border); }
 @media (hover: hover) { .cm-item:hover:not(:disabled) { background: var(--selected-bg); outline: none; box-shadow: inset 0 0 0 1px var(--selected-border); } }
@@ -548,7 +548,7 @@
 .bg-strip[hidden] { display: none; }
 .bg-head { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 12px;
            cursor: pointer; font-size: var(--caption); color: var(--text-muted); }
-.bg-head:focus-visible, .keyed .bg-head.ui-in { outline: 2px solid var(--accent); outline-offset: -2px; }
+.bg-head:focus-visible, .keyed .bg-head.ui-in { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .bg-what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 .bg-took { flex: none; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .bg-chev { transition: transform .15s; }
@@ -581,7 +581,7 @@
 .done-strip .done-words { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .done-strip .done-words b { color: var(--text); font-weight: 600; }
 .done-strip .text-btn, .done-strip .tbtn { flex: none; }
-.done-strip .done-link { color: var(--accent); text-decoration: none; }
+.done-strip .done-link { color: var(--link); text-decoration: none; }
 @media (hover: hover) { .done-strip .done-link:hover { text-decoration: underline; } }
 
 /* ---- the keys on a message (j / k, chat.js navKey): lit as the board's card is */
