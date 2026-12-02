@@ -9,9 +9,9 @@
 //   Esc: Claude at work, a stop (from the box, a message, nowhere in it; on
 //   its question too, a no); Claude done, nothing at all (not back, not out
 //   of the box). Ctrl+Alt+← (H) back to the board, → (L) into the chat again,
-//   ↑ ↓ (J K) the board's Chats and Tasks, M the menu (a chat by its name as you
-//   type), T its terminal and back, / the keys. Plain letters on the board do
-//   nothing but move.
+//   ↑ ↓ (J K) the keys to the home's Agents and Projects (Tab too, on the
+//   board), M the menu (a chat by its name as you type), T its terminal and
+//   back, / the keys. Plain letters on the board do nothing but move.
 //
 // Three layouts: the phone's (touch), the phone layout on a computer (a
 // narrow window), and the wide one. With screenshots.
@@ -39,10 +39,13 @@ const LAYOUTS = {
   wide: { viewport: { width: 1280, height: 800 } },
 };
 
+// Two chats of a project (the home's Projects), and your assistant (its Agents).
 const ID = "proj-keys", TWO = "proj-other";
 const CHATS = [
   { id: ID, repo: "proj", name: "keys", task: "Fix: the login loop", status: "idle", engine: "chat", path: "/tmp/k", today: T({ goal: "Fix the login loop" }) },
   { id: TWO, repo: "proj", name: "other", task: "Docs: the keys page", status: "idle", engine: "chat", path: "/tmp/o", today: T({ goal: "Write the keys page" }) },
+  { id: "me-jaken", repo: "me", name: "jaken", task: "Jaken", status: "idle", engine: "chat", path: "/tmp/j", assistant: "main", assistant_name: "Jaken",
+    said: "Morning. Two things for you today.", unread: 1, today: T({}) },
 ];
 const paras = (what) => Array.from({ length: 30 }, (_, i) => `${what}, paragraph ${i + 1}: words enough to make it longer than a phone or a computer's screen.`).join("\n\n");
 const user = (n, text) => ({ kind: "user", text, turn: true, key: `u${n}:0`, rec: `u${n}`, at: "" });
@@ -77,7 +80,7 @@ async function page(browser, layout, port) {
       if (v && typeof v === "object" && Array.isArray(v.sessions) && "share" in v) {
         v.sessions = chats.map((c) => ({ ...c, today: { ...c.today } }));
         v.projects = [{ name: "proj", sessions: chats.length }];
-        v.today = { loops: [], source: "", error: "", sent: {}, assistant: null };
+        v.today = { loops: [], source: "", error: "", sent: {}, assistant: { id: "me-jaken", name: "Jaken" } };
       }
       return v;
     };
@@ -238,22 +241,28 @@ async function run(browser, layout, port) {
   check(as, k.where === "box" && k.value === "half a thought", `the keys in its box, what you wrote still there (${JSON.stringify(k)})`);
   await p.evaluate(() => { const c = __chat(); c.input.value = ""; c.typed(); });
 
-  // Ctrl+Alt+↓ / ↑: Tasks / Chats, the board's tabs (from a chat: the board, on that tab). Not chat to chat.
-  const tabNow = () => p.evaluate(() => (!(app.desk ? desk.current : app.session) ? board.tab : "chat"));
+  // Ctrl+Alt+↓ / ↑: the home's Projects / Agents, the keys on its first card (from a chat: the home first). Not chat to chat.
+  const partNow = () => p.evaluate(() => (!(app.desk ? desk.current : app.session) ? boardPartOf() || "none" : "chat"));
+  const keysIn = (part) => until(p, (part) => !(app.desk ? desk.current : app.session) && boardPartOf() === part
+    && !!document.activeElement.closest(`.today-home-${part}`), part);
   await p.keyboard.press("Control+Alt+ArrowDown");
-  check(as, await until(p, () => !(app.desk ? desk.current : app.session) && board.tab === "tasks"), `Ctrl+Alt+↓ from a chat: the board, on Tasks (${await tabNow()})`);
+  check(as, await keysIn("projects"), `Ctrl+Alt+↓ from a chat: the home, the keys in Projects (${await partNow()})`);
   await p.keyboard.press("Control+Alt+ArrowDown");
   await sleep(200);
-  check(as, (await tabNow()) === "tasks", "again: Tasks still (the last tab)");
+  check(as, (await partNow()) === "projects", "again: Projects still (the last part)");
   await p.keyboard.press("Control+Alt+ArrowUp");
-  check(as, await until(p, () => board.tab === "chats"), `Ctrl+Alt+↑: Chats (${await tabNow()})`);
+  check(as, await keysIn("agents"), `Ctrl+Alt+↑: Agents, on Jaken (${await partNow()})`);
 
-  // J and K, as the tabs sit: K Tasks, J Chats; L into the chat lit, H back; from the box, typing.
+  // J and K, as the parts sit: K Projects, J Agents; Tab, the other one; L into the chat lit, H back; from the box, typing.
   await p.keyboard.press("Control+Alt+KeyK");
-  check(as, await until(p, () => board.tab === "tasks"), "Ctrl+Alt+K: Tasks");
+  check(as, await keysIn("projects"), "Ctrl+Alt+K: Projects");
   await p.keyboard.press("Control+Alt+KeyJ");
-  check(as, await until(p, () => board.tab === "chats"), "Ctrl+Alt+J: Chats");
-  await p.evaluate((id) => boardSelectId(id), ID);
+  check(as, await keysIn("agents"), "Ctrl+Alt+J: Agents");
+  await p.keyboard.press("Tab");
+  check(as, await keysIn("projects"), `Tab on the board: Projects (${await partNow()})`);
+  await p.keyboard.press("Tab");
+  check(as, await keysIn("agents"), `Tab again: Agents (${await partNow()})`);
+  await p.evaluate((id) => boardFocus(document.querySelector(`.tcard[data-id="${id}"] > .today-go`)), ID);      // (the keys on its card, as j / k put them)
   await p.keyboard.press("Control+Alt+KeyL");
   check(as, await opened(p, ID), "Ctrl+Alt+L: into the chat lit");
   await sleep(400);
@@ -302,7 +311,7 @@ async function run(browser, layout, port) {
 
   // Ctrl+Alt+/: the keys, the same on both.
   await p.keyboard.press("Control+Alt+Slash");
-  check(as, await until(p, () => /Ctrl\+Alt\+M\b/.test((document.querySelector(".sheet") || {}).innerText || "") && /H \/ L/.test(document.querySelector(".sheet").innerText) && /J \/ K[\s\S]*Chats \/ Tasks/.test(document.querySelector(".sheet").innerText) && /Ctrl twice\s+or\s+Ctrl\+Alt\+D[\s\S]*Dictate/.test(document.querySelector(".sheet").innerText)), "Ctrl+Alt+/: the keys, H / L, J / K and Ctrl twice (dictate) in them");
+  check(as, await until(p, () => /Ctrl\+Alt\+M\b/.test((document.querySelector(".sheet") || {}).innerText || "") && /H \/ L/.test(document.querySelector(".sheet").innerText) && /J \/ K/.test(document.querySelector(".sheet").innerText) && /Ctrl\+Alt\+↑ \/ ↓[\s\S]*Agents \/ Projects/.test(document.querySelector(".sheet").innerText) && /Ctrl twice\s+or\s+Ctrl\+Alt\+D[\s\S]*Dictate/.test(document.querySelector(".sheet").innerText)), "Ctrl+Alt+/: the keys, H / L, J / K, ↑ / ↓ the home's Agents / Projects and Ctrl twice (dictate) in them");
   await sleep(500);
   await shot("keys");
   await p.keyboard.press("Escape");

@@ -88,12 +88,12 @@ async function run(browser, port, layout, desktop) {
     after = await p.screenshot({ path: path.join(SHOTS, `${where}-after.png`) });
   }
 
-  // The other tab, a sheet come and gone.
+  // A board opened in the home's place (and back), a sheet come and gone.
   n = await at();
-  await p.evaluate(() => boardTab("tasks"));
+  await p.evaluate(() => boardsOpen("commitments"));
   await settle(p);
   const tab = (await veils(p)).slice(n);
-  await p.evaluate(() => boardTab("chats"));
+  await p.evaluate(() => boardsClose());
   await settle(p);
   n = await at();
   await p.evaluate(() => sheet(sheetHead("A sheet"), h("p", {}, "Over the board")));

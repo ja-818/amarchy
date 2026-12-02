@@ -1,8 +1,8 @@
 // ---- amarchy's components: what every screen is built from
 //
-// The phone and the computer are one app: the same home (Chats | Tasks),
-// the same cards, the same words and actions, only the layout adapting to
-// the width. So whatever draws something here draws it with these, never
+// The phone and the computer are one app: the same home (Agents beside
+// Projects), the same cards, the same words and actions, only the layout
+// adapting to the width. So whatever draws something here draws it with these, never
 // markup or styles of its own for the same thing; a component that doesn't
 // fit is extended here, and every screen gets the change.
 //
@@ -13,14 +13,16 @@
 // - uiButton: an action on a card or a section.
 // - uiSection: a small head with a count (an action at its end), its cards;
 //   folded or not.
+// - uiGroup: one card on top (an agent's row) and what's its under it (the
+//   cards it needs you for, its missions), a rule in its color joining them.
+// - uiFaces: a row of faces (each a card of its own: a picture and a name),
+//   for those with nothing to say now (your quiet agents).
 // - uiFolds, uiFold: what's long, folded under heads that each say their
 //   point (a reply's sections): a tap opens one, the rest stay heads.
 // - uiBrief: what something comes to, and a few rows label by label (a
 //   reply's briefing). uiActions: what's yours to do, a line each.
-// - uiTabs: one of a few (Chats | Tasks), each with what's your move.
+// - uiTabs: one of a few (a board's columns on a phone), each with what's your move.
 // - uiFilter: shows only some of what's there, on or off, with how many.
-// - uiFilterPick: shows only one of several (a project), picked in a
-//   dropdown under it; it names the one picked, lit, else all of them.
 // - uiSearch: the search box.
 // - uiTool: a tool's icon button in a bar.
 // - uiScore: your score in a word or two (the streak's flame, today's
@@ -33,7 +35,7 @@
 // - uiChart: a few days' counts, as bars, the last one lit.
 // - uiChatHead: over an open chat, as its card's head: Back, its project
 //   and name (a tap: rename), its pill; its menu, Complete.
-// - uiPageHead: over a page in the board's place (a board open in Tasks):
+// - uiPageHead: over a page in the home's place (an agent's board, open):
 //   Back, who or what it is, a line under it, its actions.
 // - uiKanban: a board's columns, side by side where there's room, else one
 //   at a time under their tabs (a swipe sideways goes to the next).
@@ -62,7 +64,7 @@
 //   old left on screen.
 //
 // The two bars (the board's, an open chat's) are one bar (.ui-bar), as
-// Omarchy's: where you are on the left (the Ⓐ and Chats | Tasks; Back),
+// Omarchy's: where you are on the left (the Ⓐ; Back),
 // what you look at in the middle (the search; the chat's name), and on the
 // right icons in slots of one size, no box, and one outlined action.
 //
@@ -463,6 +465,22 @@ function uiSection(kind, title, { count = null, fold = null, extra = null } = {}
   return d;
 }
 
+// A group: head, a card (an agent's row), and under it what's its (kids:
+// the cards it needs you for, its missions), a rule in its color (hue) down
+// their left joining them to it. kind: what it is (its class); id: whose.
+function uiGroup(head, kids = [], { kind = "", hue = null, id = "" } = {}) {
+  kids = kids.flat().filter(Boolean);
+  return h("div", { class: `ui-group${kind ? ` k-${kind}` : ""}${hue !== null ? ` ph-${hue}` : ""}`, "data-group": id || null },
+    head, kids.length ? h("div", { class: "ui-group-kids" }, ...kids) : null);
+}
+
+// Faces in a row (each a card of its own, uiCard kind "face": a picture,
+// a name under it; a tap opens it), wrapping where the row runs out.
+function uiFaces(cards, { label = "" } = {}) {
+  cards = cards.filter(Boolean);
+  return cards.length ? h("div", { class: "ui-faces", role: "group", "aria-label": label || null }, ...cards) : null;
+}
+
 // Folds, one under the other in one box (uiFold each).
 function uiFolds(...folds) {
   return h("div", { class: "ufolds" }, ...folds.flat().filter(Boolean));
@@ -531,30 +549,6 @@ function uiTabs(items, on, pick, el = null, label = "", { scroll = false } = {})
 function uiFilter({ label, count = 0, on = false, title = null, act }) {
   return h("button", { class: `head-btn ui-filter${on ? " on" : ""}`, type: "button", title, "aria-pressed": String(on), disabled: !count && !on ? true : null, onclick: act },
     label, count ? h("span", { class: "tab-count" }, String(count)) : "");
-}
-
-// A filter to one of several (a project): its button names the one
-// picked, lit (its color's dot by it: hue), else what all of them are
-// (all); ▾. A tap opens them under it (uiDropdown): all first, then each
-// (items(): [{key, label, detail, hue}]), the one picked checked; pick(key)
-// told ("" for all). key: which dropdown it is. short: its words where
-// there's little room (a phone), none picked ("All").
-function uiFilterPick({ key, on = "", all, label, short = "", items, pick, hue = null, title = null, allDetail = "" }) {
-  const dot = (n) => h("span", { class: `ui-drop-icon ph-${n}` }, h("span", { class: "ui-dot" }));
-  const rows = () => [{ key: "", label: all, detail: typeof allDetail === "function" ? allDetail() : allDetail }, ...items()].map((it) => ({
-    label: it.label, detail: it.detail || "", on: it.key === on, act: () => pick(it.key),
-    ...(it.key ? { lead: dot(it.hue) } : { icon: "project" }) }));
-  const b = h("button", { class: `head-btn ui-filter-pick${on ? " on" : ""}`, type: "button", title, "aria-label": title || label,
-    "aria-haspopup": "menu", "aria-expanded": "false", "data-dropdown": key,
-    onclick: (e) => {
-      e.stopPropagation();
-      if (uiDropdownOpen(key)) return uiDropdownClose();
-      uiDropdown(e.currentTarget, rows, { label: all, key });
-    } },
-  on && hue !== null ? h("span", { class: `ph-${hue}` }, h("span", { class: "ui-dot" })) : glyph("project"),
-  h("span", { class: "ui-filter-pick-label" }, short && !on ? [h("span", { class: "ui-filter-pick-long" }, label), h("span", { class: "ui-filter-pick-short" }, short)] : label),
-  glyph("down", "ui-drop-mark"));
-  return b;
 }
 
 // The search box: its icon, the field, and the key that gets there (a
@@ -946,8 +940,8 @@ function composerPlaceholder(s) { return isAgent(s) ? `Message ${s.assistant_nam
 // picture) and its name (a tap: rename); where it stands (its tone a dot);
 // ⋯ (its menu: the Terminal, Changes and Details, its name, its
 // priority…); its Preview (preview: {show(p), on}: shown beside the chat,
-// lit while it is; else in a tab); Complete, last. Returns the
-// children, for the head to hold.
+// lit while it is; else in a tab); an agent's Board; Complete, last.
+// Returns the children, for the head to hold.
 // Your assistant's or an agent's: its picture and name, what it's up to
 // under the name (uiPresence: typing…), as a messaging app's head has them,
 // and no state box.
@@ -968,9 +962,23 @@ function uiChatHead(s, { back, rename, complete, more, backTitle = "Back", previ
       h("button", { class: "control ui-action more", type: "button", title: "This chat: its terminal, changes, details…", "aria-label": "This chat",
                     "aria-haspopup": "menu", onclick: more }, glyph("more")),
       uiPreview(s, { head: true, ...(preview || {}) }),
+      main ? uiBoardButton(s) : null,
       main || !complete ? null : h("button", { class: "control ui-action complete", type: "button", title: "Complete mission: it reached its goal, close it (Ctrl+Alt+W)",
                                                "aria-label": "Complete mission", onclick: complete }, glyph("check"), h("span", { class: "label" }, "Complete"))),
   ];
+}
+
+// An agent's boards, on its chat's bar (boards.js boardsPick): Board (its
+// one) or Boards (a dropdown of them), with how many cards wait on you
+// there. Back from it: the chat again.
+function uiBoardButton(s) {
+  const bs = typeof boardsOf === "function" ? boardsOf(s) : [];
+  if (!bs.length) return null;
+  const yours = bs.reduce((n, b) => n + boardsYoursOf(b), 0);
+  return h("button", { class: "control ui-action head-board", type: "button", "aria-haspopup": bs.length > 1 ? "menu" : null,
+                       title: bs.length > 1 ? `${s.assistant_name || "Its"} boards` : `${bs[0].title}: ${s.assistant_name || "its"} board`,
+                       onclick: (e) => boardsPick(s, e.currentTarget) },
+    glyph("board"), h("span", { class: "label" }, bs.length > 1 ? "Boards" : "Board"), yours ? h("span", { class: "tab-count" }, String(yours)) : null);
 }
 
 // A chat's live previews (amarchy preview): the same on its head and its
@@ -1481,7 +1489,7 @@ function uiDropdownOpen(key) { return !!(uiState.dropdown && uiState.dropdown.ke
 
 // ---- a page in the board's place, a board's columns, a thread
 
-// A page's head, under the bar (a board open in Tasks): Back, its picture
+// A page's head, under the bar (an agent's board, open): Back, its picture
 // (lead), what it is (title), a line under it (sub), its actions (extra).
 function uiPageHead({ back, backLabel = "Back", lead = null, title, sub = "", extra = [] }) {
   return h("div", { class: "ui-page-head" },

@@ -375,7 +375,7 @@ function newAgentSheet() {
   let home = null;      // null: a folder of its own; else one of your projects
   const list = h("div", { class: "menu" });
   const name = field({ placeholder: "For example: Scout", maxlength: "40", oninput: () => draw() }, () => make());
-  const job = field({ rows: 3, maxlength: "4000", placeholder: "For example: every morning, go through my X mentions and put the ones worth a reply on Tasks" });
+  const job = field({ rows: 3, maxlength: "4000", placeholder: "For example: every morning, go through my X mentions and put the ones worth a reply on a board for me" });
   const draw = () => {
     const own = folder(), have = ps();
     const item = (key, label, detail) => h("button", { class: `menu-item${home === key ? " on" : ""}`, onclick: () => { home = key; draw(); } },
@@ -404,7 +404,7 @@ function newAgentSheet() {
       const text = job.value.trim();
       const d = await api("/api/new", { repo, agent: called, ...(text ? { prompt: text } : {}) });
       closeSheets();
-      toast(`${called} is one of your agents: on top of your chats`);
+      toast(`${called} is one of your agents: under Agents on your home`);
       // Its chat, once the list has it.
       if (d.id && row(d.id)) boardOpen(d.id);
       else if (d.id) board.waitFor = d.id;
@@ -415,7 +415,7 @@ function newAgentSheet() {
   const btn = h("button", { class: "control wide accent", onclick: () => make() }, "Make the agent");
   sheet({ key: "new-agent" }, sheetHead("New agent", "A chat that lives on"),
     h("p", {}, "A chat in a project does one job and is done. An agent never is: it keeps a job going (your inbox, your X account, "
-               + "Monday's report), texts you like a coworker, and puts what needs you on Tasks. It sits on top of your chats."),
+               + "Monday's report), texts you like a coworker, and puts what needs you right under its name. It sits in Agents, on your home."),
     h("p", {}, "Who it is, it picks with you: the first time you write it, it offers you three, each a tone and the emoji it chats with, and becomes the one you tap."),
     h("div", { class: "section" }, "Its name"), name,
     h("div", { class: "section" }, "Its job"), job,
@@ -595,19 +595,19 @@ function clipText(text, chat) {
 // ---- what needs you: on the tab and the app's icon, as the Ⓐ in your bar
 //
 // The number that need you, in the tab's title and on the icon (the
-// home-screen app's badge, a Mac's Dock): the home's own ("3 need you",
-// Chats' count: today.js todayCount), as you act there too (todayRedraw),
-// and the messages from your assistant and your agents you haven't read,
-// as a messaging app counts them (the server's app_badge, for the phones'
-// notifications); a dot when only finished ones you haven't opened are
-// waiting for you.
+// home-screen app's badge, a Mac's Dock): the home's own (Needs you's count:
+// today.js todayCount, your agents' cards among it), as you act there too
+// (todayRedraw), and the messages from your assistant and your agents you
+// haven't read, as a messaging app counts them (the server's app_badge, for
+// the phones' notifications); a dot when only finished ones you haven't
+// opened are waiting for you.
 
 let titleWas = "", badgeWas = null;
 function markWaiting() {
   const v = app.view;
   if (!v) return;
   const unread = v.sessions.reduce((n, s) => n + (isAgent(s) ? s.unread || 0 : 0), 0);
-  const waiting = unread + (typeof todayCount === "function" ? todayCount(v, "chats")
+  const waiting = unread + (typeof todayCount === "function" ? todayCount(v)
     : typeof v.needs === "number" ? v.needs : v.sessions.filter((s) => s.status === "waiting").length);
   const done = v.sessions.filter((s) => s.status === "idle" && s.unseen).length;
   phoneStatus(v, waiting);

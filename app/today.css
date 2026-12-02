@@ -6,10 +6,25 @@
 .today-summary { font-size: var(--title); font-weight: 700; color: var(--text); padding: 2px 2px 0;
                  display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .today-summary-text { min-width: 0; flex-shrink: 50; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* The project filter, beside your streak: both at the row's end. */
-.today-summary > .ui-filter-pick { margin-left: auto; }
-.today-summary > .ui-filter-pick + * { margin-left: -4px; }
-.today-project-none { flex-wrap: wrap; justify-content: space-between; }
+
+/* The home (today.js todayNodes): Agents beside Projects where there's
+   room, its bar as wide as they are; one under the other where there isn't
+   (a phone, a narrow window): Agents first. */
+.board-scroll .today:has(> .home), .tasks-board:has(.today > .home) .board-head-in, .tasks-board:has(.today > .home) .board-new,
+.tasks-board:has(.today > .home) .board-starting { max-width: var(--home-page-width); }
+.home { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 1040px) {
+  .home { grid-template-columns: minmax(300px, var(--home-agents-width)) minmax(0, 1fr); column-gap: var(--home-gap); }
+}
+.home > .tsec { margin-top: 6px; min-width: 0; }
+.home > .tsec > .tsec-cards { gap: var(--group-gap); }
+.home .tsec .tsec { margin-top: 0; }
+.home-none { flex-wrap: wrap; justify-content: space-between; }
+/* A project's head: its name in its color, how many chats, what needs you,
+   + a new chat in it. */
+.home-project-extra { display: inline-flex; align-items: center; gap: 6px; text-transform: none; letter-spacing: 0; }
+.home-project-new { height: var(--control-h-small); min-height: var(--control-h-small); min-width: var(--control-h-small); }
+.tsec-head .pchip { max-width: none; font-size: inherit; letter-spacing: inherit; }
 .today-clear { margin: 2px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
 .today-clear .glyph { color: var(--success); }
 .today-note { margin: 6px 2px 0; font-size: var(--caption); color: var(--text-muted); }

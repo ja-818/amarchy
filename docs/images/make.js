@@ -45,11 +45,22 @@ const ROOT = path.resolve(__dirname, "../..");
 const SHOTS = process.env.SHOTS || fs.mkdtempSync(path.join(os.tmpdir(), "amarchy-shots-"));
 const THEME = "tokyo-night";
 
-// ---- the demo: a dozen chats across five made-up projects
+// ---- the demo: a made-up assistant and two agents, a dozen chats across five made-up projects
 
 const C = (o) => ({ engine: "chat", path: `/tmp/${o.name}`, status: "idle", ...o, today: T(o.today || {}) });
+// Your assistant and your agents: Pip keeps your day, Ember your X account
+// (a post to approve, and a mission of its own), Scout your inbox (nothing
+// for you now: its face).
+const AGENT = (o) => C({ assistant: "agent", picture: "", emoji: "", tone: "", chime: "", unread: 0, ...o });
 const CHATS = [
-  // At work
+  AGENT({ id: "pip-pip", repo: "pip", name: "pip", task: "Pip", assistant: "main", assistant_name: "Pip", unread: 2,
+          said: "Your 3pm with Ana moved to 4pm. I told her you'll bring the deck.", said_at: NOW - 300 }),
+  AGENT({ id: "ember-ember", repo: "ember", name: "ember", task: "Ember", assistant_name: "Ember",
+          said: "Launch day post is ready for you, with the new card image.", said_at: NOW - 900 }),
+  AGENT({ id: "scout-scout", repo: "scout", name: "scout", task: "Scout", assistant_name: "Scout", said: "Inbox is clear.", said_at: NOW - 7200 }),
+  C({ id: "site-cards", repo: "site", name: "cards", task: "Posts: card images", status: "working", owner: "ember-ember",
+      today: { goal: "Draw each post's card image" } }),
+  // Your projects' chats: at work
   C({ id: "shop-pay", repo: "shop", name: "pay", task: "Checkout: Apple Pay", status: "working", priority: "high",
       today: { goal: "Add Apple Pay to checkout" } }),
   C({ id: "backend-search", repo: "backend", name: "search", task: "Perf: search under 100 ms", status: "working",
@@ -58,7 +69,7 @@ const CHATS = [
       today: { goal: "Notify buyers when an order ships" } }),
   C({ id: "site-e2e", repo: "site", name: "e2e", task: "Test: signup flow", status: "running", running: "the e2e suite, 214 tests", background: 1,
       today: { goal: "Cover signup end to end" } }),
-  // Now
+  // asking you, done, new
   C({ id: "backend-login", repo: "backend", name: "login", task: "Fix: flaky login test", unseen: true,
       today: { goal: "Make the login test pass every time", state: "waiting",
                asks: [{ question: "Ship it to main?", options: [{ label: "Ship it", send: "Ship it" }, { label: "Not yet", send: "Not yet" }] }] } }),
@@ -69,12 +80,25 @@ const CHATS = [
   C({ id: "site-price", repo: "site", name: "price", task: "Landing: pricing page", unseen: true,
       said: "Three plans, a monthly/yearly toggle, live on the preview.", today: { goal: "Ship the new pricing page" } }),
   C({ id: "mobile-crash", repo: "mobile", name: "crash", task: "Crash: photo picker", today: { goal: "Stop the crash on iOS 18", at: NOW - 3600 } }),
-  // For later
+  // for later
   C({ id: "backend-limits", repo: "backend", name: "limits", task: "API: rate limits", priority: "low", today: { goal: "Rate-limit the public API" } }),
   C({ id: "docs-i18n", repo: "docs", name: "i18n", task: "Translate: Spanish", priority: "low", today: { goal: "The docs in Spanish" } }),
   C({ id: "shop-ab", repo: "shop", name: "ab", task: "Test: new hero copy", priority: "low", today: { goal: "A/B the homepage hero" } }),
 ];
 const PROJECTS = ["shop", "backend", "site", "mobile", "docs"].map((name) => ({ name, sessions: CHATS.filter((c) => c.repo === name).length }));
+// Ember's post board: three posts for you to review, the first under Ember on the home.
+const POST = (id, title, body) => ({ id, key: id, title, column: "For review", note: "Slot: Tue 9:00", links: [],
+  block: { kind: "xpost", attrs: { handle: "shopco", name: "Shop Co" }, body },
+  buttons: [{ label: "Approve", to: "Ready to post", asks: "", own: false, send: "" }, { label: "Discard", to: "Discarded", asks: "Why discard it?", own: false, send: "" }],
+  agent: "ember-ember", agent_name: "Ember", by: "ember-ember", at: NOW - 900, updated: NOW - 900, until: 0, task: false, approved: null,
+  sha256: id, answered: false, edited: false, count: 0, thread: [] });
+const BOARDS = [{ id: "posts", title: "Posts", lead: "ember-ember", lead_name: "Ember", role: "agent", task: false, check: false, rev: 1,
+  updated: NOW - 900, at: NOW - 86400, yours: 3,
+  columns: [{ name: "For review", yours: true, approval: false, done: false, count: 3 }, { name: "Ready to post", yours: false, approval: true, done: false, count: 0 },
+            { name: "Posted", yours: false, approval: false, done: true, count: 4 }, { name: "Discarded", yours: false, approval: false, done: true, count: 1 }],
+  cards: [POST("p1", "Launch: Apple Pay is live", "Apple Pay is live at checkout.\nTwo taps. No forms, no passwords."),
+          POST("p2", "Search: under 100 ms", "Search now answers in under 100 ms.\nType, and it's there."),
+          POST("p3", "Dark mode: no flash", "Dark mode loads dark. No white flash, ever.")] }];
 
 // The chat the phone shows: you asked, Claude did it, and its reply is a
 // briefing and a button.
@@ -137,7 +161,7 @@ async function page(browser, layout, port) {
   await p.route("**/api/session/*/composer", (r) => r.fulfill({ json: { engine: "chat", commands: [], models: [], model: "opus", mode: "default" } }));
   await p.route("**/api/session/*/agent", (r) => r.fulfill({ json: { agent: {}, live: {} } }));
   for (const what of ["seen", "send", "answer", "keys"]) await p.route(`**/api/session/*/${what}`, (r) => r.fulfill({ json: { ok: true } }));
-  await p.addInitScript(({ chats, projects }) => {
+  await p.addInitScript(({ chats, projects, boards }) => {
     Object.defineProperty(Navigator.prototype, "standalone", { get: () => true });
     try { localStorage.setItem("tour", "seen"); localStorage.setItem("amarchy-push", "no"); } catch (e) { /* no storage yet */ }
     const parse = JSON.parse;
@@ -146,14 +170,14 @@ async function page(browser, layout, port) {
       if (v && typeof v === "object" && Array.isArray(v.sessions) && "share" in v) {
         v.sessions = chats.map((c) => ({ ...c, today: { ...c.today } }));
         v.projects = projects;
-        v.today = { loops: [], source: "", error: "", sent: {}, assistant: null };
+        v.today = { loops: [], source: "", error: "", sent: {}, assistant: { id: "pip-pip", name: "Pip" }, boards };
         v.needs = 2;
         v.missions = { today: [{ at: Date.now() / 1000 - 3600 }, { at: Date.now() / 1000 - 600 }, { at: Date.now() / 1000 - 60 }], streak: 6, best: 9,
                        week: [2, 4, 3, 5, 6, 4, 3], total: 87, combo: 900, goal: 5, fast: 120, replies: { n: 12, fast: 8, streak: 6, best: 9 }, badges: [] };
       }
       return v;
     };
-  }, { chats: CHATS, projects: PROJECTS });
+  }, { chats: CHATS, projects: PROJECTS, boards: BOARDS });
   return p;
 }
 
@@ -168,7 +192,6 @@ async function boardShot(browser, layout, port) {
   const p = await page(browser, layout, port);
   await p.goto("/");
   if (!(await until(p, () => typeof app !== "undefined" && app.view && document.querySelector(".tcard .today-go"), null, 10000))) throw new Error(`${layout}: no board`);
-  await p.evaluate(() => { const w = document.querySelector(".today-working"); if (w) w.open = true; if (typeof uiState !== "undefined") uiState.open.set("working", true); });
   await settle(p);
   const file = path.join(SHOTS, `${layout}-board.png`);
   await p.screenshot({ path: file });

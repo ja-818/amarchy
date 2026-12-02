@@ -76,7 +76,7 @@ const LAYOUTS = { phone: { viewport: { width: 390, height: 844 } }, wide: { view
           }, { machines: MACHINES, at, as });
           await p.goto("/");
           await until(p, () => document.querySelectorAll(".tcard[data-id]").length >= 6, null, 10000);
-          await p.evaluate(() => { for (const d of document.querySelectorAll("details.today-working, details.today-forlater")) d.open = true; });
+          await p.evaluate(() => { for (const d of document.querySelectorAll(".board-today details.tsec")) d.open = true; });
           await sleep(500);
           const marks = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll(".tcard[data-id]")].map((c) => {
             const m = c.querySelector(".ui-machine");

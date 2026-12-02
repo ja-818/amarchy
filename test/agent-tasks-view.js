@@ -1,17 +1,21 @@
-// Your agents' tasks on Tasks, in a browser, against a real app server and
-// the real CLI (amarchy task add | done): each a card on its agent's own
-// board in Tasks (your assistant's first), under its agent's picture (an
-// agent's initial, your assistant's own) and name, the one going soonest
-// first: its title, its note, how long it has left (red the last ten
-// minutes), its links and its buttons; counted on the Tasks tab.
-// A link opens its page in a new tab and the task stays. A button: the card
-// ticks with its words, goes, Undo brings it back and nothing is sent;
+// Your agents' tasks on the home, in a browser, against a real app server
+// and the real CLI (amarchy task add | done): no Tasks tab, each task a
+// card on its agent's own board, under that agent on the home (your
+// assistant first, its picture; an agent's initial, its name), the one
+// going soonest first and the rest behind "1 more on Fireship": its title,
+// its note, how long it has left (red the last ten minutes), its links and
+// its buttons; Needs you counts them. A link opens its page in a new tab
+// and the task stays. A button: the card ticks with its words, goes, the
+// next comes up in its place, Undo brings it back and nothing is sent;
 // after Undo's moment its message reaches the agent (the server's amarchy
 // send) and the task is done for good. Leaving the app sends it at once.
 // The keys press its buttons (1, 2…). One its agent took down meanwhile:
-// nothing sent, said so, not back. Past its time it's gone. Its head opens
-// its board, the card in sight; the search finds it; #/tasks opens Tasks. On the phone and wide, dark and light, the same cards; with
-// screenshots.
+// nothing sent, said so, not back. Past its time it's gone; none left, the
+// agents are faces again. Its head opens its board, the card in sight, and
+// Back is the home; the search finds it, among Cards; #/tasks (an old
+// link) is the home, the keys on your agents; #/b/<agent> (a task's
+// --notify) opens the agent's own board, a button pressed there. On the
+// phone and wide, dark and light, the same cards; with screenshots.
 //
 //   node test/agent-tasks-view.js          both layouts
 //   node test/agent-tasks-view.js phone    one layout (phone | wide)
@@ -161,15 +165,23 @@ function freshTasks() {
   return { a, b, c };
 }
 
-// What a task's cards show, for the phone and wide to be compared.
-const SHAPE = () => [...document.querySelectorAll(".board-today > .tsec[data-board] .tcard.k-bcard")].map((c) => ({
-  chip: (c.closest(".tsec").querySelector(".bsec-name > span") || {}).textContent, title: (c.querySelector(".tcard-title") || {}).textContent,
-  pic: c.closest(".tsec").querySelector(".bsec-name .avatar") ? c.closest(".tsec").querySelector(".bsec-name .avatar").tagName.toLowerCase() : "",
-  tone: ([...(c.querySelector(".tpill") || { classList: [] }).classList].find((x) => x.startsWith("t-")) || ""),
-  note: (c.querySelector(".tcard-text") || {}).textContent,
-  links: [...c.querySelectorAll("a.tbtn")].map((a) => [a.textContent.trim(), a.getAttribute("href")]),
-  buttons: [...c.querySelectorAll(".tbtn.bcard-btn")].map((b) => b.textContent.trim()),
-}));
+// What the home shows of the tasks, for the phone and wide to be compared:
+// each card with the agent it's under (its name, its picture), and the
+// rest ("1 more on Fireship").
+const SHAPE = () => ({
+  cards: [...document.querySelectorAll(".today-home-agents .tcard.k-bcard")].map((c) => {
+    const g = c.closest(".ui-group");
+    const head = g ? g.firstElementChild : null;
+    const pic = head && head.querySelector(".avatar");
+    return { who: g ? g.dataset.group : "", agent: head ? (head.querySelector(".tcard-title") || {}).textContent : "", pic: pic ? pic.tagName.toLowerCase() : "",
+      title: (c.querySelector(".tcard-title") || {}).textContent,
+      tone: ([...(c.querySelector(".tpill") || { classList: [] }).classList].find((x) => x.startsWith("t-")) || ""),
+      note: (c.querySelector(".tcard-text") || {}).textContent,
+      links: [...c.querySelectorAll("a.tbtn")].map((a) => [a.textContent.trim(), a.getAttribute("href")]),
+      buttons: [...c.querySelectorAll(".tbtn.bcard-btn")].map((b) => b.textContent.trim()) };
+  }),
+  more: [...document.querySelectorAll(".today-home-agents .bsec-more")].map((b) => [b.closest(".ui-group").dataset.group, b.textContent.trim()]),
+});
 
 const lum = (rgb) => {
   const [r, g, b] = (rgb.match(/[\d.]+/g) || [0, 0, 0]).slice(0, 3).map((x) => { const c = Number(x) / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
@@ -178,10 +190,10 @@ const lum = (rgb) => {
 
 async function look(page, base, theme) {
   await page.goto(base);
-  await until(page, () => window.app && app.view && app.view.sessions);
+  await until(page, () => typeof app !== "undefined" && app.view && app.view.sessions);
   const r = await page.evaluate((theme) => fetch("/api/look", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ theme }) }).then((r) => r.status), theme);
   await page.goto(base);
-  await until(page, () => window.app && app.view && app.view.sessions && app.view.sessions.length && boardOn());
+  await until(page, () => typeof app !== "undefined" && app.view && app.view.sessions && app.view.sessions.length && boardOn());
   await page.evaluate(() => document.fonts.ready);
   return r;
 }
@@ -202,8 +214,10 @@ async function run(browser, base, layout) {
   page.on("response", async (r) => { if (r.url().includes("/api/boards/press")) presses.push(`${r.status()} ${await r.text().catch(() => "")}`); });
   page.on("requestfailed", (r) => { if (r.url().includes("/api/boards/press")) presses.push(`failed ${r.failure() && r.failure().errorText}`); });
   await page.route("**/api/session/*/stream", (r) => r.fulfill({ status: 200, contentType: "text/event-stream", body: "retry: 600000\n\n" }));
-  const tasksTab = () => page.evaluate(() => boardTab("tasks"));
-  const cards = () => page.evaluate(() => [...document.querySelectorAll(".board-today > .tsec[data-board] .tcard.k-bcard")].map((c) => c.dataset.card));
+  const cards = () => page.evaluate(() => [...document.querySelectorAll(".today-home-agents .tcard.k-bcard")].map((c) => c.dataset.card));
+  const under = (who) => page.evaluate((who) => [...document.querySelectorAll(`.today-home-agents .ui-group[data-group="${who}"] .tcard.k-bcard`)].map((c) => c.dataset.card), who);
+  const more = () => page.evaluate(() => [...document.querySelectorAll(".today-home-agents .bsec-more")].map((b) => b.textContent.trim()).join());
+  const needs = () => page.evaluate(() => (document.querySelector(".today-summary .ui-filter") || {}).textContent || "");
   const card = (id) => `.today:not([hidden]) .tcard.k-bcard[data-card="${id}"]`;
   const tap = (id, label) => page.evaluate(({ sel, label }) => {
     const b = [...document.querySelectorAll(`${sel} .tbtn`)].find((x) => x.textContent.trim() === label);
@@ -218,23 +232,26 @@ async function run(browser, base, layout) {
     const ids = freshTasks();
     check(where, [ids.a, ids.b, ids.c].every((x) => /^[0-9a-f]{6}$/.test(x)), `the CLI added three, each its id (${JSON.stringify(ids)})`);
     check(where, (await look(page, base, theme)) === 200, `the app wears ${theme}`);
-    await tasksTab();
-    check(where, await until(page, () => document.querySelectorAll(".board-today > .tsec[data-board] .tcard.k-bcard").length === 3), "three task cards in Tasks");
+    // The home: each task under its agent, the one going soonest first, the rest behind "1 more".
+    check(where, await until(page, () => document.querySelectorAll(".today-home-agents .tcard.k-bcard").length === 2
+      && /1 more on Fireship/.test((document.querySelector('.today-home-agents .ui-group[data-group="fireship-fireship"] .bsec-more') || {}).textContent || "")),
+      `two task cards on the home, and 1 more (${JSON.stringify(await cards())} ${await more()})`);
     const order = await cards();
-    check(where, JSON.stringify(order) === JSON.stringify([ids.c, ids.b, ids.a]), `your assistant's board first; on Fireship's, the one going soonest first (${order})`);
-    check(where, /Tasks\s*3/.test(await page.evaluate(() => document.querySelector(".board-switch").textContent)), "the Tasks tab counts them");
-    check(where, await page.evaluate(() => /Fireship\s*2/.test(document.querySelector('.tsec[data-board="fireship-fireship"] .tsec-head').textContent)
-      && /Jaken\s*1/.test(document.querySelector('.tsec[data-board="jaken-jaken"] .tsec-head').textContent)), "each board's head too");
+    check(where, JSON.stringify(order) === JSON.stringify([ids.c, ids.b]), `your assistant's first; under Fireship, the one going soonest (${order})`);
+    check(where, JSON.stringify(await under("jaken-jaken")) === JSON.stringify([ids.c]) && JSON.stringify(await under("fireship-fireship")) === JSON.stringify([ids.b]),
+      "each under its own agent");
+    check(where, await more() === "1 more on Fireship", `the rest of Fireship's: "1 more on Fireship" (${await more()})`);
+    check(where, /Needs you\s*3/.test(await needs()), `Needs you counts all three (${await needs()})`);
+    check(where, await page.evaluate(() => !document.querySelector(".board-switch")), "no Tasks tab to open");
     const shape = await page.evaluate(SHAPE);
-    const [c, b, a] = shape;
-    check(where, a.chip === "Fireship" && a.pic === "svg" && /^Reply: @levelsio's AI-reply spam list$/.test(a.title), `its agent's initial and name, its title (${JSON.stringify(a)})`);
-    check(where, a.note === "45 min old, 46 replies; worth it until 10:12" && await page.evaluate((s) => !!document.querySelector(`${s} .tcard-text strong`), card(ids.a)), "its note, its **bold** drawn");
-    check(where, JSON.stringify(a.links) === JSON.stringify([["Open post", POST]]) && JSON.stringify(a.buttons) === JSON.stringify(["Replied", "Skipped"]), "its link, then its buttons");
-    const pills = await page.evaluate((ids) => ids.map((id) => document.querySelector(`.tcard.k-bcard[data-card="${id}"] .tpill`).textContent), [ids.b, ids.a, ids.c]);
+    const [c, b] = shape.cards;
+    check(where, b.agent === "Fireship" && b.pic === "svg" && b.title === "Reply: @dhh on Omarchy 3's tiling", `under its agent's initial and name, its title (${JSON.stringify(b)})`);
+    check(where, b.note === "2 h old, 300 replies: late but big", `its note (${b.note})`);
+    check(where, JSON.stringify(b.links) === JSON.stringify([["Open post", "https://x.com/dhh/status/456"]]) && JSON.stringify(b.buttons) === JSON.stringify(["Replied", "Skipped"]), "its link, then its buttons");
+    const pills = await page.evaluate((ids) => ids.map((id) => document.querySelector(`.tcard.k-bcard[data-card="${id}"] .tpill`).textContent), [ids.b, ids.c]);
     check(where, /^[78] min left$/.test(pills[0]) && b.tone === "t-late", `8 minutes left: said, in red (${pills[0]} ${b.tone})`);
-    check(where, /^4[45] min left$/.test(pills[1]) && a.tone === "t-quiet", `45 left: said, quiet (${pills[1]})`);
-    check(where, c.chip === "Jaken" && c.pic === "img" && /just now|min ago/.test(pills[2]), `your assistant's: its picture and name; no time, how old (${pills[2]})`);
-    check(where, await page.evaluate((s) => document.querySelector(`${s} a.tbtn`).classList.contains("primary"), card(ids.a)), "its link the one thing to do first");
+    check(where, c.agent === "Jaken" && c.pic === "img" && /just now|min ago/.test(pills[1]), `your assistant's: under its picture and name; no time, how old (${pills[1]})`);
+    check(where, await page.evaluate((s) => document.querySelector(`${s} a.tbtn`).classList.contains("primary"), card(ids.b)), "its link the one thing to do first");
     const fit = await page.evaluate(() => {
       const over = document.documentElement.scrollWidth > innerWidth;
       const out = [...document.querySelectorAll(".tcard.k-bcard")].some((c) => { const r = c.getBoundingClientRect();
@@ -243,63 +260,73 @@ async function run(browser, base, layout) {
       return { over, out, tall };
     });
     check(where, !fit.over && !fit.out && !fit.tall, `everything in the card and the screen, no button a word a line (${JSON.stringify(fit)})`);
-    const colors = await page.evaluate((s) => ({ title: getComputedStyle(document.querySelector(`${s} .tcard-title`)).color, note: getComputedStyle(document.querySelector(`${s} .tcard-text`)).color }), card(ids.a));
+    const colors = await page.evaluate((s) => ({ title: getComputedStyle(document.querySelector(`${s} .tcard-title`)).color, note: getComputedStyle(document.querySelector(`${s} .tcard-text`)).color }), card(ids.b));
     check(where, dark ? lum(colors.title) > 0.4 && lum(colors.note) > 0.3 : lum(colors.title) < 0.15 && lum(colors.note) < 0.2,
           `its words in the theme's own (${colors.title}, ${colors.note})`);
-    await page.screenshot({ path: path.join(SHOTS, `${layout}-${dark ? "dark" : "light"}-tasks.png`) });
-    shapes[where] = shape.map((x) => ({ ...x, title: x.title }));
+    await page.screenshot({ path: path.join(SHOTS, `${layout}-${dark ? "dark" : "light"}-home.png`) });
+    shapes[where] = shape;
     if (!dark) continue;
 
     // A link: its page in a new tab, the task stays.
     const [tab] = await Promise.all([ctx.waitForEvent("page", { timeout: 5000 }).catch(() => null),
-      page.evaluate((s) => document.querySelector(`${s} a.tbtn`).click(), card(ids.a))]);
-    check(where, !!tab && tab.url() === POST, `Open post: the post in a new tab (${tab && tab.url()})`);
+      page.evaluate((s) => document.querySelector(`${s} a.tbtn`).click(), card(ids.b))]);
+    check(where, !!tab && tab.url() === "https://x.com/dhh/status/456", `Open post: the post in a new tab (${tab && tab.url()})`);
     if (tab) await tab.close();
-    check(where, (await cards()).includes(ids.a), "and the task stays");
+    check(where, (await cards()).includes(ids.b), "and the task stays");
 
-    // A button: its tick and words, gone, Undo; nothing sent.
-    check(where, await tap(ids.a, "Replied"), "Replied tapped");
-    check(where, await until(page, (s) => { const x = document.querySelector(`${s} .tcard-complete`); return !!x && /Replied/.test(x.textContent); }, card(ids.a), 2000),
+    // A button: its tick and words, gone, the next in its place; Undo; nothing sent.
+    check(where, await tap(ids.b, "Replied"), "Replied tapped");
+    check(where, await until(page, (s) => { const x = document.querySelector(`${s} .tcard-complete`); return !!x && /Replied/.test(x.textContent); }, card(ids.b), 2000),
           "its card ticks, Replied");
-    check(where, await until(page, (s) => !document.querySelector(s), card(ids.a)), "then it's off Tasks");
-    // (For the eye: the tick, held on the card left, as todayTaskPress draws it.)
+    check(where, await until(page, (s) => !document.querySelector(s), card(ids.b)), "then it's off the home");
+    check(where, await until(page, (id) => [...document.querySelectorAll('.today-home-agents .ui-group[data-group="fireship-fireship"] .tcard.k-bcard')].map((c) => c.dataset.card).join() === id
+      && !document.querySelector('.today-home-agents .ui-group[data-group="fireship-fireship"] .bsec-more'), ids.a), "Fireship's next comes up in its place, no more behind it");
+    const next = (await page.evaluate(SHAPE)).cards.find((x) => x.who === "fireship-fireship") || {};
+    check(where, next.title === "Reply: @levelsio's AI-reply spam list" && next.note === "45 min old, 46 replies; worth it until 10:12"
+      && await page.evaluate((s) => !!document.querySelector(`${s} .tcard-text strong`), card(ids.a)), `its title, its note, its **bold** drawn (${JSON.stringify(next)})`);
+    check(where, JSON.stringify(next.links) === JSON.stringify([["Open post", POST]]) && JSON.stringify(next.buttons) === JSON.stringify(["Replied", "Skipped"]), "its link, then its buttons");
+    const left = await page.evaluate((s) => document.querySelector(`${s} .tpill`).textContent, card(ids.a));
+    check(where, /^4[345] min left$/.test(left) && next.tone === "t-quiet", `45 left: said, quiet (${left} ${next.tone})`);
+    // (For the eye: the tick, held on the card in sight, as boardsPress draws it.)
     await page.evaluate((s) => { window.__fill = todayFill; todayFill = () => {}; const c = document.querySelector(s); c.classList.add("completing");
-      c.append(h("div", { class: "tcard-complete" }, h("span", { class: "tick" }, glyph("check")), h("b", {}, "Skipped"))); }, card(ids.b));
+      c.append(h("div", { class: "tcard-complete" }, h("span", { class: "tick" }, glyph("check")), h("b", {}, "Skipped"))); }, card(ids.a));
     await page.screenshot({ path: path.join(SHOTS, `${layout}-pressed.png`), animations: "disabled" });
     await page.evaluate(() => { todayFill = window.__fill; todayRedraw(); });
     check(where, /Replied: sent to Fireship/.test(await page.evaluate(() => (document.querySelector(".undo-toast") || {}).textContent || "")), "Undo, saying what goes where");
-    check(where, /Tasks\s*2/.test(await page.evaluate(() => document.querySelector(".board-switch").textContent)), "the tab counts one less");
+    check(where, /Needs you\s*2/.test(await needs()), `Needs you counts one less (${await needs()})`);
     await page.screenshot({ path: path.join(SHOTS, `${layout}-undo.png`), animations: "disabled" });
     await page.evaluate(() => document.querySelector(".undo-toast .text-btn").click());
-    check(where, await until(page, (s) => !!document.querySelector(s) && !document.querySelector(`${s} .tcard-complete`), card(ids.a)), "Undo: back, as it was");
+    check(where, await until(page, (s) => !!document.querySelector(s) && !document.querySelector(`${s} .tcard-complete`), card(ids.b)), "Undo: back, as it was");
+    check(where, await until(page, () => /1 more on Fireship/.test([...document.querySelectorAll(".today-home-agents .bsec-more")].map((b) => b.textContent).join())), "and the other behind 1 more again");
     await sleep(4200);
-    check(where, sentNow().length === 0 && openIds().includes(ids.a), "and nothing was sent");
+    check(where, sentNow().length === 0 && openIds().includes(ids.b), "and nothing was sent");
 
     // Again, for good: after Undo's moment, its message to the agent; the task done.
-    await tap(ids.a, "Replied");
-    await until(page, (s) => !document.querySelector(s), card(ids.a));
+    await tap(ids.b, "Replied");
+    await until(page, (s) => !document.querySelector(s), card(ids.b));
     await sentBy(1);
     const s1 = sentNow();
-    check(where, s1.length === 1 && JSON.stringify(s1[0]) === JSON.stringify(["send", "fireship-fireship", `Replied to ${POST}`, "--no-wait"]),
+    check(where, s1.length === 1 && JSON.stringify(s1[0]) === JSON.stringify(["send", "fireship-fireship", "Replied to https://x.com/dhh/status/456", "--no-wait"]),
           `its message to Fireship, as amarchy send (${JSON.stringify(s1)}; presses: ${presses.join(", ")}; toasts: ${await page.evaluate(() => [...document.querySelectorAll(".toast")].map((t) => t.textContent).join(" | "))})`);
-    check(where, !openIds().includes(ids.a), "the task done on the host");
+    check(where, !openIds().includes(ids.b), "the task done on the host");
     await sleep(1500);
-    check(where, !(await cards()).includes(ids.a), "and it stays off Tasks");
+    check(where, !(await cards()).includes(ids.b), "and it stays off the home");
 
     // The keys: on its card, 2 presses its second button. Leaving the app sends it at once.
-    await page.evaluate((s) => boardFocus(document.querySelector(`${s} > .today-go`)), card(ids.b));
+    await page.evaluate((s) => boardFocus(document.querySelector(`${s} > .today-go`)), card(ids.a));
     await page.keyboard.press("2");
     check(where, await until(page, () => /Skipped: sent to Fireship/.test((document.querySelector(".undo-toast") || {}).textContent || "")), "2: its second button, Skipped");
-    check(where, await page.evaluate((c) => { const a = document.activeElement; return a.matches(".tcard > .today-go") && a.parentElement.dataset.card === c; }, ids.c),
-          "the keys on the card in its place, not on one of its buttons (Enter again would press it)");
+    const keyed = await page.evaluate(() => { const a = document.activeElement; const c = a.closest(".tcard"); return { head: a.matches(".tcard > .today-go"), card: c ? c.dataset.card || c.dataset.id || "" : "" }; });
+    check(where, keyed.head && keyed.card !== ids.a, `the keys on the card in its place, not on one of its buttons (Enter again would press it) (${JSON.stringify(keyed)})`);
     await page.evaluate(() => { Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true }); document.dispatchEvent(new Event("visibilitychange")); });
     check(where, await sentBy(2, 2000), "the app left: sent at once, not after Undo's moment");
-    check(where, sentNow()[1] && sentNow()[1][2] === "Skipped https://x.com/dhh/status/456", "its message: the agent's own");
+    check(where, sentNow()[1] && sentNow()[1][2] === `Skipped ${POST}`, "its message: the agent's own");
     await page.evaluate(() => { delete document.visibilityState; document.dispatchEvent(new Event("visibilitychange")); });
 
     // Taken down by its agent while Undo was up: nothing sent, said so, not back.
     const d = cli("task", "add", "--agent", "fireship-fireship", "--title", "Reply: gone soon", "--button", "Replied=Replied to d").out;
-    check(where, await until(page, (s) => !!document.querySelector(s), card(d)), "a new one from the CLI: on Tasks in a moment");
+    check(where, await until(page, (s) => !!document.querySelector(`.today-home-agents .ui-group[data-group="fireship-fireship"] ${s.replace(".today:not([hidden]) ", "")}`), card(d)),
+      "a new one from the CLI: under Fireship in a moment");
     await tap(d, "Replied");
     await sleep(800);
     check(where, cli("task", "done", d).rc === 0, "its agent takes it down meanwhile");
@@ -314,37 +341,63 @@ async function run(browser, base, layout) {
           "under a minute left: said, in red");
     await timeTo(ids.c, -1);
     check(where, await until(page, (s) => !document.querySelector(s), card(ids.c)), "past its time: gone");
-    check(where, await until(page, () => !document.querySelector(".board-today .tcard.k-bcard") && /No task is due now/.test(document.querySelector(".board-today").textContent)), "nothing left: No task is due now");
+    check(where, await until(page, () => {
+      const f = document.querySelector(".today-summary .ui-filter");
+      return !document.querySelector(".today-home-agents .tcard.k-bcard") && !!f && f.disabled && !f.querySelector(".tab-count")
+        && [...document.querySelectorAll(".today-home-agents .ui-faces .tcard-title")].map((t) => t.textContent).join() === "Jaken,Fireship";
+    }), `nothing left: no card, Needs you with no count (nothing to show), Jaken and Fireship back to their faces (${await needs()})`);
+    await page.screenshot({ path: path.join(SHOTS, `${layout}-none.png`) });
     await page.reload();
-    await until(page, () => window.app && app.view && boardOn());
-    await tasksTab();
+    await until(page, () => typeof app !== "undefined" && app.view && boardOn());
     await until(page, (s) => !!document.querySelector(s), card(ids.c));
 
-    // Its head opens its board, the card in sight.
+    // Its head opens its board, the card in sight; Back, the home at its agent.
     await page.evaluate((s) => document.querySelector(`${s} > .today-go`).click(), card(ids.c));
-    check(where, await until(page, (id) => boardsUI.open === "jaken-jaken" && !!document.querySelector(`.ui-kanban .tcard[data-card="${id}"]`), ids.c), "its head: its board, the card there");
+    check(where, await until(page, (id) => boardsUI.open === "jaken-jaken" && here() === "#/b/jaken-jaken"
+      && (document.querySelector(`.ui-kanban .tcard[data-card="${id}"]`) || { closest: () => ({ dataset: {} }) }).closest(".ui-kanban-col").dataset.col === "For you", ids.c),
+      "its head: its board (#/b/jaken-jaken), the card there, in For you");
+    check(where, await page.evaluate(() => (document.querySelector(".board-today .ui-page-title") || {}).textContent === "Jaken"
+      && [...document.querySelectorAll(".ui-kanban-col")].map((c) => c.dataset.col).join() === "For you,Done"), "Jaken's own board: For you, Done");
     await page.evaluate(() => boardsClose());
-    await until(page, () => !boardsUI.open && !document.querySelector(".ui-kanban"));
+    check(where, await until(page, () => !boardsUI.open && !document.querySelector(".ui-kanban") && !!document.querySelector('.today-home-agents .ui-group[data-group="jaken-jaken"]')),
+      "Back: the home, Jaken's group there");
 
-    // The search finds it.
+    // The search finds it, among Cards.
     await page.evaluate(() => { board.search.value = "lease"; boardSearch("lease"); });
-    check(where, await until(page, (s) => !!document.querySelector(`.today-found-tasks .tcard.k-bcard[data-card="${s}"]`), ids.c), "the search finds it, in Tasks");
+    check(where, await until(page, (s) => !!document.querySelector(`.today-found-tasks .tcard.k-bcard[data-card="${s}"]`), ids.c), "the search finds it");
+    check(where, await page.evaluate(() => (document.querySelector(".today-found-tasks .tsec-title") || {}).textContent === "Cards"), "among Cards");
     await tap(ids.c, "Signed");
     check(where, await until(page, (s) => !document.querySelector(s) && !!document.querySelector(".undo-toast"), card(ids.c)), "pressed there: off what it found");
     await page.evaluate(() => { const u = document.querySelector(".undo-toast .text-btn"); if (u) u.click(); });
-    check(where, await until(page, () => !!board.query && /“lease”/.test(document.querySelector(".board-today .today-summary").textContent)), "the search still up, not Today over it");
+    check(where, await until(page, () => !!board.query && /“lease”/.test(document.querySelector(".board-today .today-summary").textContent)), "the search still up, not the home over it");
     check(where, await until(page, (s) => !!document.querySelector(`.today-found-tasks ${s}`), card(ids.c).replace(".today:not([hidden]) ", "")), "Undo: back in what it found");
     await page.evaluate(() => { board.search.value = ""; boardSearch(""); });
 
-    // #/tasks (a task's notification, tapped): Tasks, from wherever.
-    await page.evaluate(() => boardTab("chats"));
+    // #/tasks (an old notification, tapped): the home, the keys on your agents, from wherever.
     await page.evaluate(() => go("#/tasks"));
-    check(where, await until(page, () => board.tab === "tasks" && here() === "#/today" && !!document.querySelector(".board-today > .tsec[data-board] .tcard.k-bcard")), "#/tasks: the board on Tasks");
+    check(where, await until(page, () => here() === "#/today" && !boardsUI.open && !!document.querySelector(".today-home-agents")
+      && !!document.activeElement.closest(".today-home-agents")), `#/tasks: the home, the keys on your agents (${await page.evaluate(() => here())})`);
     await page.evaluate(() => todayOpen(row("fireship-fireship")));
     await until(page, () => (app.desk ? desk.current : app.session && app.session.id) === "fireship-fireship");
-    await page.evaluate(() => boardTab("chats"));
     await page.evaluate(() => go("#/tasks"));
-    check(where, await until(page, () => board.tab === "tasks" && !(app.desk ? desk.current : app.session)), "from an open chat too");
+    check(where, await until(page, () => here() === "#/today" && !(app.desk ? desk.current : app.session) && !!document.querySelector(".today-home-agents")),
+      "from an open chat too");
+
+    // #/b/<agent> (a task's notification, amarchy task add --notify): its
+    // agent's own board; a button pressed there.
+    const f = cli("task", "add", "--agent", "fireship-fireship", "--title", "Reply: from a notification", "--button", "Seen=Saw it", "--notify");
+    check(where, f.rc === 0 && /^[0-9a-f]{6}$/.test(f.out) && /the task is up, but not on your phones/.test(f.err),
+      `--notify with no phone to tell: the task up all the same, and said so (${f.out} ${f.err})`);
+    await until(page, (s) => !!document.querySelector(s), card(f.out));
+    await page.evaluate(() => go("#/b/fireship-fireship"));
+    check(where, await until(page, (id) => boardsUI.open === "fireship-fireship" && !!document.querySelector(`.ui-kanban .ui-kanban-col[data-col="For you"] .tcard[data-card="${id}"]`), f.out),
+      "#/b/fireship-fireship: Fireship's board, the task in For you");
+    const was0 = sentNow().length;
+    await tap(f.out, "Seen");
+    check(where, await until(page, (s) => !document.querySelector(s) && !!document.querySelector(".undo-toast"), card(f.out)), "Seen, on the board: it goes, Undo");
+    check(where, await sentBy(was0 + 1) && sentNow()[was0][2] === "Saw it", "then its message to Fireship");
+    await page.evaluate(() => boardsClose());
+    await until(page, () => !boardsUI.open && !!document.querySelector(".today-home-agents"));
 
     // A new amarchy comes while Undo is up: the page waits for it (the press
     // goes), then loads the new one.
@@ -359,7 +412,7 @@ async function run(browser, base, layout) {
     check(where, await page.evaluate(() => window.__old === true && !!document.querySelector(".undo-toast")), "an update: the page waits while Undo is up");
     check(where, await sentBy(was + 1) && sentNow()[was][2] === "Replied to e", "the press goes");
     check(where, await loaded, "then the new page loads");
-    await until(page, () => window.app && app.view && boardOn());
+    await until(page, () => typeof app !== "undefined" && app.view && boardOn());
     check(where, !(await page.evaluate(() => window.__old)) && !openIds().includes(e), "the new one, and the task done");
   }
   check(layout, !errors.length, `no page errors (${errors.join("; ")})`);
@@ -376,8 +429,8 @@ async function run(browser, base, layout) {
     for (const layout of ONLY ? [ONLY] : ["phone", "wide"]) await run(browser, `http://127.0.0.1:${port}/`, layout);
     if (!ONLY) for (const tone of ["dark", "light"]) {
       const p = shapes[`phone ${tone}`], w = shapes[`wide ${tone}`];
-      const strip = (list) => JSON.stringify((list || []).map((x) => ({ ...x })));
-      check(`phone = wide (${tone})`, strip(p) === strip(w), `the same cards, words and buttons (${strip(p) === strip(w) ? "" : `${strip(p)} vs ${strip(w)}`})`);
+      const strip = (shape) => JSON.stringify(shape || null);
+      check(`phone = wide (${tone})`, !!p && strip(p) === strip(w), `the same agents, cards, words and buttons, and the same "1 more" (${strip(p) === strip(w) ? "" : `${strip(p)} vs ${strip(w)}`})`);
     }
   } finally {
     await browser.close();

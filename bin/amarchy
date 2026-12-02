@@ -41,6 +41,11 @@ Sessions:
                                         one of your agents from its start, called that (the app's New
                                         agent): it texts you, lives on, never a chat to complete. Without
                                         an emoji and a tone, it offers you three to pick from first
+  amarchy new <project> [name] --by <agent> [...]
+                                        an agent's mission: the app shows it under that agent (its id;
+                                        <machine>:<id> for another machine's), and the agent hears when it's
+                                        done and when you complete it. From an agent's own chat, or a mission
+                                        of an agent's, a new chat is that agent's by itself
   amarchy new <project> [name] --on <machine> [...]
                                         the same on another machine of yours (amarchy machines): its project
                                         cloned there first from GitHub when it isn't there; prints <machine>:<id>
@@ -239,8 +244,9 @@ tells you when it needs you or is done, under its name and picture, with a chime
                                         An agent has what your assistant has but your loops file: its
                                         place on top of every list, next to your assistant; its own picture
                                         (its initial until you give it one) and chime; it always
-                                        tells you when it needs you or is done; boards and tasks on Tasks
-                                        (amarchy board); a chat like a messaging app's (bubbles, typing…, unread
+                                        tells you when it needs you or is done; boards whose cards for you
+                                        show under it on the home (amarchy board); the chats it starts, its
+                                        missions, under it too; a chat like a messaging app's (bubbles, typing…, unread
                                         counts), its Claude writing as someone you text; and it's never a
                                         mission to complete. Its identity, its voice: its tone (who it is and
                                         how it talks, in a line: "proud, grumpy fire demon under contract")
@@ -325,16 +331,18 @@ state, with Close for the done ones; docs/guide.md, "Today"):
                                         or none; prints it without one. Today only reads it: its Done, Chase,
                                         Ask and New chat go to your assistant, which keeps it
 
-Tasks: boards of what depends on you (a board's columns are its agent's: "For review", "Ready to post"...; its
-cards are what your assistant and your agents need of you, each a block the app draws, buttons, a thread you
-comment on; docs/guide.md, "Tasks: boards"). Your assistant and your agents keep them; another chat is refused:
+Boards: what depends on you, an agent's (a board's columns are its agent's: "For review", "Ready to post"...;
+its cards are what your assistant and your agents need of you, each a block the app draws, buttons, a thread
+you comment on). The home shows the first card of yours on each under its agent, with its buttons; the board
+opens from there and from the agent's chat (docs/guide.md, "Your agents' boards"). Your assistant and your
+agents keep them; another chat is refused:
   amarchy board [list] [--json]         the boards: id, lead, name, each column's count
   amarchy board set <board> [--title <text>] [--lead <agent>] [--check <command> | --no-check]
                                         [--column <name> [--yours] [--approval] [--done]
                                          [--button <label>[=<message>] [--to <column>] [--asks <words>] [--quiet]]...]...
                                         make a board (yours: its lead), or change it. Columns given are all of
                                         them, in order (none, a new board's: To do, Doing, Done). --yours: its
-                                        cards wait on the user (Tasks counts them); --done: finished; --approval:
+                                        cards wait on the user (Needs you counts them); --done: finished; --approval:
                                         a card gets there only by the user's hand, never an agent's, and is
                                         approved then (who, when, the sha256 of its content, signed); any change
                                         to it drops that, and it goes back. A column's buttons are on each of its
@@ -375,7 +383,7 @@ comment on; docs/guide.md, "Tasks: boards"). Your assistant and your agents keep
   amarchy task add --title <text> [--note <text>] [--link [<label>=]<url>]...
                                         [--button <label>[=<message>]]... [--until <when>] [--key <key>]
                                         [--notify] [--agent <id>]
-                                        a task of the agent's on Tasks (prints its id): a card on its own board
+                                        a task of the agent's (prints its id): a card on its own board, under it
                                         (its id's), with its picture and name, its title, a note, links (up to
                                         3: the page in a new tab; the task stays) and buttons (up to 4; none:
                                         Done). Pressed, a button sends its message to the agent as you'd send
@@ -966,7 +974,7 @@ def save_session(s):
 # What session_view() adds for the UIs, never saved.
 VIEW_FIELDS = ("status", "awake", "sleeping", "waking", "task", "claude_title", "age", "background", "agent",
                "running", "serving", "unseen", "assistant", "assistant_name", "emoji", "tone", "said", "said_at", "unread", "picture", "chime",
-               "today", "permission", "merged", "cut", "interrupted", "moving", "move_error")
+               "today", "permission", "merged", "cut", "interrupted", "moving", "move_error", "owner")
 
 
 def own_session_id():
@@ -3344,7 +3352,7 @@ def hook_settings(sid):
     settings["crossSessionInbound"] = "accept"
     # The secrets' folder isn't Claude's to read (see "secrets"): their values
     # would be in the conversation. Its commands have them by name.
-    # Nor the boards' files (see "Tasks: boards"): what's done there in your
+    # Nor the boards' files (see "boards"): what's done there in your
     # name is yours, from the app; an agent's side is amarchy board.
     settings["permissions"] = {"deny": [f"{tool}(/{folder}/**)" for folder in (SECRETS, BOARDS)
                                         for tool in ("Read", "Edit")]}     # Edit: every writing tool
@@ -3377,7 +3385,7 @@ def auto_name(repo):
     return f"session-{int(time.time())}"
 
 
-def create(repo, name, prompt=None, model=None, images=None, effort=None, agent=None, identity=None):
+def create(repo, name, prompt=None, model=None, images=None, effort=None, agent=None, identity=None, by=""):
     """Start a session: its row in the list right away, and its Claude in
     tmux, which makes the worktree first (setup_session) and is then Claude,
     asked prompt first if given (images, Claude's image blocks, going with
@@ -3385,7 +3393,9 @@ def create(repo, name, prompt=None, model=None, images=None, effort=None, agent=
     agent: a name, and it's one of your agents from the start (its Claude
     starts writing as someone you text: CHAT_FORMAT), identity its
     {"emoji", "tone"} if given (else it offers you some first:
-    identity_words). Returns the session id, or None, having said why not."""
+    identity_words). by: the agent whose mission it is (see "your agents'
+    missions"), else "". Returns the session id, or None, having said why
+    not."""
     repo_dir = WORK / repo
     name = slug(name)
     if not (repo_dir / ".git").exists():
@@ -3417,6 +3427,8 @@ def create(repo, name, prompt=None, model=None, images=None, effort=None, agent=
          "path": str(WORKTREES / repo / name), "created": int(time.time()), "setup": True, "engine": "chat"}
     if prompt is not None:
         s["prompt"] = prompt      # taken (once) by `amarchy claude` when Claude starts
+    if by:
+        s["by"] = by
     save_session(s)
     if agent is not None:
         # One of your agents before its Claude starts: it starts with their format.
@@ -3697,10 +3709,14 @@ def cmd_new(args):
     the model it's on and --effort how hard it thinks (else the new chat's:
     new_model, new_effort); --agent makes it one of your agents, called
     that, from its start (amarchy agents), --emoji and --tone its identity
-    (else it offers you some first). --no-jump, from when a desktop
-    showed the new session, is still taken, and changes nothing: nothing
-    opens anywhere."""
+    (else it offers you some first). --by <agent>: whose mission it is (one
+    of your agents' ids, <machine>:<id> for another machine's); from an
+    agent's own chat (or a mission of an agent's) it's that agent's by
+    itself (mission_owner_env). --no-jump, from when a desktop showed the
+    new session, is still taken, and changes nothing: nothing opens
+    anywhere."""
     prompt, model, effort, agent, rest, attach, on = None, None, None, None, [], [], None
+    by = None
     identity = {}
     it = iter(args)
     for a in it:
@@ -3741,8 +3757,12 @@ def cmd_new(args):
             on = a.split("=", 1)[1] if "=" in a else next(it, None)
             if not on:
                 return fail("--on needs a machine (amarchy machines lists them)")
+        elif a == "--by" or a.startswith("--by="):
+            by = (a.split("=", 1)[1] if "=" in a else next(it, None) or "").strip()
+            if not MISSION_BY.fullmatch(by):
+                return fail("--by takes the id of the agent whose mission it is (amarchy agents lists them)")
         elif a.startswith("--"):
-            return fail(f"amarchy new doesn't know {a} (it takes --prompt, --attach, --model, --effort, --agent, --emoji, --tone and --on)")
+            return fail(f"amarchy new doesn't know {a} (it takes --prompt, --attach, --model, --effort, --agent, --emoji, --tone, --by and --on)")
         else:
             rest.append(a)
     if not rest or len(rest) > 2:
@@ -3770,16 +3790,22 @@ def cmd_new(args):
     if isinstance(blocks, str):
         return fail(f"--attach: {blocks}")
     repo = rest[0]
+    if agent is not None:
+        by = ""         # an agent is nobody's mission
+    elif by is None:
+        by = mission_owner_env()
     if on and on != machine_name():
-        return new_on(on, repo, rest[1] if len(rest) > 1 else None, prompt, model, images, effort, agent, identity)
-    sid = create(repo, rest[1] if len(rest) > 1 else auto_name(repo), prompt, model, blocks, effort, agent, identity)
+        # Its agent, as that machine names it: this one's, <machine>:<id>.
+        there = f"{machine_name()}:{by}" if by and ":" not in by else by
+        return new_on(on, repo, rest[1] if len(rest) > 1 else None, prompt, model, images, effort, agent, identity, by=there)
+    sid = create(repo, rest[1] if len(rest) > 1 else auto_name(repo), prompt, model, blocks, effort, agent, identity, by=by)
     if not sid:
         return 1
     print(sid)
     return 0
 
 
-def new_on(name, repo, chat_name, prompt, model, images, effort, agent, identity=None):
+def new_on(name, repo, chat_name, prompt, model, images, effort, agent, identity=None, by=""):
     """amarchy new --on <machine>: the chat started on another machine of
     yours, through its app (as this machine), its project cloned there first
     from GitHub when it isn't there. Prints <machine>:<id>."""
@@ -3799,7 +3825,7 @@ def new_on(name, repo, chat_name, prompt, model, images, effort, agent, identity
             if status != 200:
                 return fail(f"couldn't clone {slug} on {m['label']}: {added.get('error') or status}")
             repo = Path(str(added.get("name") or repo)).name     # (one from before: its path)
-        body = {"repo": repo, **{k: v for k, v in (("prompt", prompt), ("model", model), ("effort", effort), ("agent", agent)) if v},
+        body = {"repo": repo, **{k: v for k, v in (("prompt", prompt), ("model", model), ("effort", effort), ("agent", agent), ("by", by)) if v},
                 **({"images": images} if images else {}), **{k: v for k, v in (identity or {}).items() if v}}
         if chat_name:
             body["name"] = chat_name
@@ -5093,6 +5119,7 @@ def close(sid, force=False):
     (STATUS / sid).unlink(missing_ok=True)
     mark_seen(sid)
     mission_done(s)
+    mission_tell(s, closed=True)
     detach([ENTRY, "reap", sid])
     return None
 
@@ -6694,6 +6721,9 @@ def session_view():
         s["emoji"] = who.get("emoji") or "" if s["assistant"] in AGENT_ROLES else ""
         s["tone"] = who.get("tone") or "" if s["assistant"] in AGENT_ROLES else ""
         s["chime"] = who["sound"] if s["assistant"] in AGENT_ROLES else ""
+        # The agent whose mission it is (see "your agents' missions"): the app
+        # shows it under that agent, not under its project.
+        s["owner"] = mission_owner(s, crew)
         if s["assistant"]:
             # What it last wrote: its notifications' body, and the list's
             # preview while you haven't read it.
@@ -7127,6 +7157,99 @@ def is_agent(s, crew=None):
     """Whether a session is your assistant or one of your agents: one that
     lives on, never a mission to complete."""
     return team_of(s, crew)[0] in AGENT_ROLES
+
+
+# ---- your agents' missions
+#
+# An agent that needs code written or something built starts a chat for it
+# (amarchy new, from its own chat): that chat is its mission. The session
+# keeps whose it is (by: the agent's id, <machine>:<id> for another
+# machine's), and so does a chat one of its missions starts. A chat in an
+# agent's own folder is its too (team_of "near"). The app shows an agent's
+# missions under it (session_view "owner"), not under their projects.
+#
+# A mission asks you on its own card, never through its agent: the board is
+# where you see who needs you. Its agent hears when it's done (its goal
+# block says so) and when you complete it (close), as an automatic message
+# from the mission, so it carries on with what that unblocks, or ends its
+# turn with NO_REPLY (nothing of it shown).
+
+MISSION_BY = re.compile(r"(?:[A-Za-z0-9][\w.-]{0,62}:)?[A-Za-z0-9][\w.-]{0,120}")
+MISSION_TOLD = STATE / "mission-told"       # <chat id>: the goal (its goal_at) its agent was last told was done
+
+
+def mission_owner_env():
+    """Whose mission a chat started from here is: the agent this runs in
+    ($AMARCHY_SESSION), or the agent whose mission that chat is; else ""."""
+    me = own_session_id()
+    s = session(me) if me else None
+    if not s:
+        return ""
+    if is_agent(s):
+        return s["id"]
+    return s.get("by") if isinstance(s.get("by"), str) else ""
+
+
+def mission_owner(s, crew=None):
+    """The agent whose mission a session is (its id, <machine>:<id> for
+    another machine's), or "": the one that started it while it's still one
+    of your agents, else the agent whose folder it's in."""
+    crew = team() if crew is None else crew
+    if team_of(s, crew)[0] in AGENT_ROLES:
+        return ""
+    by = s.get("by") if isinstance(s.get("by"), str) else ""
+    if by and (":" in by or any(a["id"] == by for a in crew)):
+        return by
+    role, who = team_of(s, crew)
+    return who["id"] if role == "near" and who else ""
+
+
+def mission_tell(s, closed=False):
+    """Tell the agent whose mission s is (the one that started it, by) that
+    it's done (its goal block says so: once for each goal it says is done),
+    or, closed, that you completed it. Its words come from the mission (its
+    agent sees From <mission>), and leave it to carry on or say nothing."""
+    by = s.get("by") if isinstance(s.get("by"), str) else ""
+    if not by or s.get("setup") or is_agent(s) or (":" not in by and not is_agent({"id": by})):
+        return
+    try:
+        task = s.get("task") or session_task(s, host_titles().get(s["id"], ""))      # (closing: its Claude's title, while its tmux is there)
+    except Exception:
+        task = s.get("title") or ""
+    name = f"“{task}” ({s['id']})" if task else s["id"]
+    told = MISSION_TOLD / s["id"]
+    if closed:
+        n = len((merges_read().get(s["id"]) or {}).get("merges") or [])
+        text = (f"The user completed your mission {name}, {'merged' if n else 'not merged'}. "
+                "Carry on with what it unblocks; if there's nothing for them, end with NO_REPLY.")
+        told.unlink(missing_ok=True)
+    else:
+        r = s.get("today") or chat_reply(s)
+        if r.get("state") != "done" or not r.get("goal_at"):
+            return
+        try:
+            if told.read_text().strip() == str(r["goal_at"]):
+                return
+        except OSError:
+            pass
+        write_file(told, str(r["goal_at"]))
+        text = (f"Your mission {name} says it's done: {r.get('goal') or 'its goal is reached'}. Its card already tells "
+                "the user, with Complete: don't tell them again. Carry on with what it unblocks; if there's nothing "
+                "for them, end with NO_REPLY.")
+    try:
+        subprocess.Popen([sys.executable, SELF, "send", by, text, "--no-wait"], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+                         env={**clean_env(), "AMARCHY_SESSION": s["id"]})
+    except OSError as e:
+        print(f"amarchy: couldn't tell {by} about its mission: {e}", file=sys.stderr)
+
+
+def missions_tell(ss):
+    """The app's list, each second: the agents whose missions just said
+    they're done, told (mission_tell)."""
+    for s in ss:
+        if s.get("by") and not s.get("setup") and (s.get("today") or {}).get("state") == "done":
+            mission_tell(s)
 
 
 def team_icon(who):
@@ -13698,6 +13821,10 @@ def app_watch(st):
             ss = session_view()
             awake_want(ss)      # idle sleep held off while a chat here works (see "keep-awake")
             app_words(st, ss)
+            try:
+                missions_tell(ss)       # an agent's mission done: its agent told (see "your agents' missions")
+            except Exception as e:
+                print(f"amarchy app: missions: {e}", file=sys.stderr)
             look = look_worn()
             # One finished while it was on your phone's screen: you've seen it.
             # So are the messages your assistant or an agent writes while it's
@@ -14543,10 +14670,16 @@ def needs_you(ss):
 
 
 def app_badge(ss):
-    """The number on the app's icon: what needs you (needs_you), and the
-    messages from your assistant and your agents you haven't read, as a
-    messaging app counts them (manage.js markWaiting says the same)."""
-    return needs_you(ss) + sum(s.get("unread") or 0 for s in ss if s.get("assistant") in AGENT_ROLES)
+    """The number on the app's icon: what needs you (needs_you), the cards
+    of yours on your agents' boards (a post to approve: they're on the home,
+    under each agent), and the messages from your assistant and your agents
+    you haven't read, as a messaging app counts them (manage.js markWaiting
+    says the same)."""
+    try:
+        cards = sum(b["yours"] for b in boards_view())
+    except Exception:       # (a board half written: the next second's count)
+        cards = 0
+    return needs_you(ss) + cards + sum(s.get("unread") or 0 for s in ss if s.get("assistant") in AGENT_ROLES)
 
 
 # ---- your loops
@@ -14667,7 +14800,7 @@ def loops_sent(open_keys=None):
 def today_view():
     """Today's part of the app's view, beside the sessions' (each has its
     own: today): your loops, where they're from, what your assistant was
-    told, your assistant, its boards and yours (boards_view: Tasks), and
+    told, your assistant, its boards and yours (boards_view: under each agent on the home), and
     your agents' tasks as an older machine reads them (tasks_view)."""
     loops, source, error = read_loops()
     crew = team()
@@ -14786,9 +14919,9 @@ def cmd_today(args):
     return 0
 
 
-# ---- Tasks: boards your agents keep, of what depends on you
+# ---- boards your agents keep, of what depends on you
 #
-# Tasks is boards (Julian, 2026-11-23: "everything I need in order to
+# Boards (Julian, 2026-11-23: "everything I need in order to
 # complete tasks and projects that depend on me and that all my agents can
 # edit and that I can just write something and my agent helps me complete
 # it"). A board is a project's or an agent's: its columns (the agent says
@@ -14858,7 +14991,7 @@ BOARD_THREAD = 200          # what a card's thread keeps (the log keeps all)
 BOARD_DONE_KEEP = 30 * 86400    # s a card in a done column stays (then only the log has it)
 BOARD_LOG_MAX = 5_000_000   # bytes of the log, the older half dropped past it
 BOARD_CHECK_TIME = 20       # s the board's check may take
-BOARD_SHOW = 3              # cards of yours each board has in the app's view (Tasks; the board has all)
+BOARD_SHOW = 3              # cards of yours each board has in the app's view (the home shows the first under its agent; the board has all)
 BOARD_NOT = {"brief", "actions", "choices", "goal"}     # a reply's own blocks, never a card's
 BOARD_DEFAULT = [{"name": "To do", "yours": True}, {"name": "Doing"}, {"name": "Done", "done": True}]
 TASK_BOARD = [{"name": "For you", "yours": True}, {"name": "Done", "done": True}]
@@ -15263,7 +15396,7 @@ def card_order(b, c):
 
 
 def board_summary(b, crew, show=BOARD_SHOW):
-    """A board as Tasks shows it: its name, lead, columns (with how many
+    """A board as the home has it: its name, lead, columns (with how many
     cards each), how many are yours (in a column that waits on you), and the
     first of those."""
     now = time.time()
@@ -15281,7 +15414,7 @@ def board_summary(b, crew, show=BOARD_SHOW):
 
 
 def boards_view(crew=None):
-    """Every board in sight (its lead on your team), as Tasks shows them:
+    """Every board in sight (its lead on your team), as the home has them:
     your assistant's first, then your agents' in their order, each one's
     in the order they were made."""
     crew = team() if crew is None else crew
@@ -16216,7 +16349,7 @@ def board_log_cmd(args):
 
 def cmd_task(args):
     """amarchy task add | list | done: an agent's own tasks, cards on its own
-    board (see "Tasks: boards")."""
+    board (see "boards")."""
     sub, rest = (args[0], args[1:]) if args else ("", [])
     if sub == "add":
         return task_add_cmd(rest)
@@ -16413,7 +16546,7 @@ def board_guard(event):
 
 # ---- search: a chat by its name, or by anything said in it
 #
-# Tasks' search box (app/tasks.js) asks /api/search?q=: every open chat whose
+# The home's search box (app/tasks.js) asks /api/search?q=: every open chat whose
 # name or conversation has all the words, the best first, with the lines that
 # have them. What each conversation says (your messages and Claude's words,
 # not tools' output) is kept in memory, read again only from where it grew.
@@ -17839,7 +17972,7 @@ def outbox_tend(st):
 
 def peers_search(st, q, timeout=4):
     """What was said in the chats of every paired machine that's on, with
-    each result's machine (Tasks' search)."""
+    each result's machine (the home's search)."""
     found, ms = [], {m["name"]: m for m in machines_read()}
     on = [ms[n] for n, p in st.peers.snapshot().items() if p.get("on") and n in ms]
 
@@ -23217,7 +23350,7 @@ def app_handler(st, users, address):
             if path == "/api/notices":      # the desktop app's notifications (see "the desktop app's notices")
                 return self.notices_stream()
             m = re.fullmatch(r"/api/boards/([^/]+)", path)
-            if m:       # one of your boards, whole (Tasks, a board open): every card in sight, its thread
+            if m:       # one of your boards, whole (a board open): every card in sight, its thread
                 b = board_whole(urllib.parse.unquote(m.group(1)))
                 return self.send(200, b) if b else self.error(404, "That board is gone")
             if path == "/api/github":       # your repos, for a new project
@@ -23249,7 +23382,7 @@ def app_handler(st, users, address):
                 return
             if path == "/api/dictate":      # dictation written down here (see "dictation on the host")
                 return self.dictate(args)
-            if path == "/api/search":       # Tasks' search: a chat by its name or what was said in it
+            if path == "/api/search":       # the home's search: a chat by its name or what was said in it
                 q = (args.get("q") or [""])[0][:200]
                 with st.changed:
                     ss = list(st.view.get("sessions") or [])
@@ -23818,7 +23951,7 @@ def app_handler(st, users, address):
             if self.path == "/api/today/loop":      # Done, Chase, Ask or New chat on one of your loops: {key, action, text}, to your assistant
                 why = loop_tell(data.get("key"), data.get("action"), data.get("text") or "")
                 return self.error(409, why) if why else self.send(200, {})
-            if self.path.startswith("/api/boards/"):        # what you do on a board (see "Tasks: boards")
+            if self.path.startswith("/api/boards/"):        # what you do on a board (see "boards")
                 return self.board_post(self.path[len("/api/boards/"):], data)
             if self.path == "/api/tasks/press":     # a button on one of your agents' tasks: {id, button}, its message to the agent
                 why = task_press(data.get("id"), data.get("button"))
@@ -24483,6 +24616,12 @@ def app_handler(st, users, address):
                 if not isinstance(agent, str) or not agent.strip() or len(agent.strip()) > 40:
                     return self.error(400, "what to call the agent (40 characters at most)")
                 on += ["--agent", agent.strip()]
+            # Whose mission it is: another machine's agent started it (amarchy new --on).
+            by = data.get("by")
+            if by is not None:
+                if not isinstance(by, str) or not MISSION_BY.fullmatch(by) or agent is not None:
+                    return self.error(400, "whose mission it is: an agent's id")
+                on += ["--by", by]
             # Its identity, if given (else it offers you some first).
             for k, ok, why in (("emoji", emoji_one, "one emoji"), ("tone", tone_one, f"a tone of {TONE_MAX} characters at most")):
                 v = data.get(k)
@@ -24796,7 +24935,7 @@ def app_serve():
     st.sync.start()
     threading.Thread(target=outbox_tend, args=(st,), daemon=True).start()     # what waits for a machine, sent once it's back
     threading.Thread(target=app_watch, args=(st,), daemon=True).start()
-    threading.Thread(target=search_warm, args=(st,), daemon=True).start()     # Tasks' search, ready
+    threading.Thread(target=search_warm, args=(st,), daemon=True).start()     # the home's search, ready
     threading.Thread(target=app_merges, args=(st,), daemon=True).start()      # each chat's merges: your score
     threading.Thread(target=move_tend_loop, args=(st,), daemon=True).start()  # moves cut short (see "moving a chat")
     threading.Thread(target=cloud_tend_loop, args=(st,), daemon=True).start()  # cloud machines being made (track F)
@@ -28014,8 +28153,8 @@ CHAT_FORMAT = f"""amarchy shows the person your messages in a chat that looks an
 {blocks_guidance(skip=("brief",), rules={"choices": "A question with a few clear answers (a yes or no, one of three) goes in a choices block, so they answer with a tap; any other question, just ask it."})}
 - A link for them to open goes in a link block; a date to keep, in an event block; a picture you made, in a file block.
 - When your turn ends, amarchy checks your messages: one over {CHAT_MESSAGE_MAX} words, a heading, or a block it can't draw is sent back to you to fix.
-- Work that needs a chat of its own (code to write, something to build and ship): start one (`amarchy new <project> --prompt "<brief>"`), where they get the whole working view, and tell them in a line with its session block.
-- What they need to do or decide later (a post to review, a form to sign) goes on their Tasks, not in a message they'd scroll past: a card on a board of yours (`amarchy board card`; a board of its own for a project, `amarchy board set`), or a one-off task (`amarchy task add`). What they comment on a card reaches you as their message, "About “<card>” (board <b>, card <k>): ...", and a task they write you there says its board and card: answer on the card, revising it (`amarchy board card <b> --key <k> ...`) or on its thread (`amarchy board comment <b> <k> "..."`), and help them get it done. Only they approve, edit as themselves or press its buttons: `amarchy board --help`."""
+- Work that needs a chat of its own (code to write, something to build and ship): start one (`amarchy new <project> --prompt "<brief>"`), where they get the whole working view, and tell them in a line with its session block. It's your mission: it shows under you on their home, it asks them on its own card (never through you: tell it so in its brief), and you hear when it's done and when they complete it.
+- What they need to do or decide later (a post to review, a form to sign) goes on a board of yours, not in a message they'd scroll past: a card (`amarchy board card`; a board of its own for a stream of work, `amarchy board set`), or a one-off task (`amarchy task add`). The first card of yours on each board shows under you on their home, with its buttons, so they act on it without opening anything; don't also tell them about it in a message. What they comment on a card reaches you as their message, "About “<card>” (board <b>, card <k>): ...", and a task they write you there says its board and card: answer on the card, revising it (`amarchy board card <b> --key <k> ...`) or on its thread (`amarchy board comment <b> <k> "..."`), and help them get it done. Only they approve, edit as themselves or press its buttons: `amarchy board --help`."""
 CHAT_VERSION = hashlib.sha1(CHAT_FORMAT.encode()).hexdigest()[:10]
 
 
@@ -29602,8 +29741,8 @@ def cmd_agent(args):
 # prompt), left alone. Commands with None are plumbing whose arguments come
 # from amarchy itself or from Claude Code: only a first --help is theirs (none for editor).
 OPTIONS = {
-    "new": ({"--prompt", "--no-jump", "--model", "--effort", "--attach", "--agent", "--emoji", "--tone", "--on"},
-            {"--prompt", "--model", "--effort", "--attach", "--agent", "--emoji", "--tone", "--on"}, set()),
+    "new": ({"--prompt", "--no-jump", "--model", "--effort", "--attach", "--agent", "--emoji", "--tone", "--on", "--by"},
+            {"--prompt", "--model", "--effort", "--attach", "--agent", "--emoji", "--tone", "--on", "--by"}, set()),
     "add": ({"--new", "--github"}, set(), set()),
     "projects": ({"--github", "--json"}, set(), set()),
     "list": ({"--compact", "--all"}, set(), set()),
@@ -29706,7 +29845,7 @@ def check_args(cmd, args):
             print(usage(cmd))
             return 0
         # new's --option=value, close's --on=<machine>
-        name = a.split("=", 1)[0] if (cmd == "new" and re.match(r"--(prompt|model|attach|effort|agent|on)=", a)
+        name = a.split("=", 1)[0] if (cmd == "new" and re.match(r"--(prompt|model|attach|effort|agent|on|by)=", a)
                                       or cmd == "close" and a.startswith("--on=")) else a
         if name in text:
             break

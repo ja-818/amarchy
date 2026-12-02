@@ -1,13 +1,14 @@
-// ---- Tasks: your boards
+// ---- your agents' boards
 //
-// Tasks is boards (bin/amarchy "Tasks: boards"): one for each project or
-// agent, its columns the agent's, its cards what depends on you. Tasks
-// shows each board with what waits on you there (the first cards in a
-// column of yours), a box to write a task for one of your agents (it helps
-// you get it done), and your commitments (your loops file, kept by your
-// assistant) as a board of their own. A board opens in Tasks' place
-// (#/b/<board>): its columns side by side where there's room, one at a time
-// on a phone (their tabs, a swipe), every card in them.
+// A board is an agent's (bin/amarchy "boards"): its columns the agent's,
+// its cards what depends on you. The home shows each agent's under it
+// (today.js homeAgentCards): the first card of yours on each of its boards,
+// its buttons right there, and how many more ("9 more on Posts"); your
+// commitments (your loops file, kept by your assistant) are a board of
+// their own, under your assistant. A board opens in the home's place
+// (#/b/<board>, from there or from its agent's chat): its columns side by
+// side where there's room, one at a time on a phone (their tabs, a swipe),
+// every card in them. Back is where you came from.
 //
 // A card: its title, its block (an xpost as X shows it; any block a reply
 // draws: chat.js blockParts), its note, its links, its thread (what you
@@ -21,7 +22,7 @@
 "use strict";
 
 const boardsUI = {
-  open: null,           // the board open in Tasks: its key ("<machine>:<id>" for another machine's), else Tasks' list
+  open: null,           // the board open in the home's place: its key ("<machine>:<id>" for another machine's), else none
   focus: null,          // a card to bring into sight once its board is open
   got: new Map(),       // key -> {rev, board}: a board whole, as its server last said (/api/boards/<id>)
   loading: new Map(),   // key -> its fetch under way
@@ -33,10 +34,10 @@ const boardsUI = {
   threads: new Set(),   // cards whose whole thread you opened
   pending: new Map(),   // card id -> {from, at}: pressed or moved out of its column, or taken down, until its board says so
   said: new Map(),      // card id -> [{text, at}]: comments on their way
-  boxes: new Map(),     // card id (or "write") -> a box you write in, kept as it is across redraws (its words, its mic)
-  target: null,         // the board a task you write goes to (its key); else your assistant's
+  boxes: new Map(),     // card id -> a box you write in, kept as it is across redraws (its words, its mic)
   route: "",            // the address last gone to (boardsRouted: back from a board, or from a chat opened on it)
   pushed: false,        // the board's address is one this page put in the browser's history (its Back goes back)
+  from: null,           // the chat it was opened from (its agent's, Board on its bar): Back goes there
   version: 0,
 };
 
@@ -45,7 +46,7 @@ const boardsUI = {
 // A board's key: its id here, <machine>:<id> on another machine.
 function boardsKeyOf(b) { return chatKeyOf(b.machine || "", b.id); }
 
-// Every board in sight (this machine's and the others'), as Tasks lists them.
+// Every board in sight (this machine's and the others'), each agent's in its order.
 function boardsList(v = app.view) {
   return ((v && v.today && v.today.boards) || []).map((b) => ({ ...b, key: boardsKeyOf(b) }));
 }
@@ -68,36 +69,17 @@ function boardsYours(b) {
   return Math.max(0, (b.yours || 0) - gone);
 }
 
-// Tasks' count: every board's cards of yours (scoped: the boards the
-// project filter shows, today.js todayProject).
-function boardsCount(v = app.view, scoped = false) {
-  return boardsList(v).filter((b) => !scoped || boardsInProject(b, v)).reduce((n, b) => n + boardsYours(b), 0);
+// Every board's cards of yours (Needs you counts them, today.js todayCount).
+function boardsCount(v = app.view) {
+  return boardsList(v).reduce((n, b) => n + boardsYours(b), 0);
 }
 
-// A board's project: the one its lead (the agent that keeps it) works in;
-// your commitments, your assistant's.
-function boardsProject(b, v = app.view) {
-  if (b.loops || b.key === "commitments") return todayLoopsProject(v);
-  return boardsLeadRow(b).repo || "";
-}
-
-// Whether the project filter shows it.
-function boardsInProject(b, v = app.view) {
-  return todayInProject({ repo: boardsProject(b, v) });
-}
-
-// A project's boards, your commitments among them (the filter's list says how many).
-function boardsIn(v, name) {
-  const loops = boardsLoops(v);
-  return [...(loops ? [loops] : []), ...boardsList(v)].filter((b) => boardsProject(b, v) === name);
-}
-
-// Whether a card says how long it has left (Tasks draws itself again each minute then).
+// Whether a card says how long it has left (the home draws itself again each minute then).
 function boardsTimed(v = app.view) {
   return boardsList(v).some((b) => ((boardsWhole(b) || b).cards || []).some((c) => c.until));
 }
 
-// What Tasks draws depends on, besides the view (todayKey).
+// What the boards' cards draw depends on, besides the view (todayKey).
 function boardsKey() {
   const open = boardsUI.open ? boardsUI.got.get(boardsUI.open) : null;
   return JSON.stringify([boardsUI.version, boardsUI.open, open ? open.rev : null, (boardsUI.failed.get(boardsUI.open) || {}).why || "",
@@ -127,7 +109,7 @@ function boardsFetch(b) {
       }
     })
     .catch((e) => boardsUI.failed.set(b.key, { why: e.message || "Can't read that board", rev: b.rev, at: Date.now() }))
-    .finally(() => { boardsUI.loading.delete(b.key); todayRedraw(); }));
+    .finally(() => { boardsUI.loading.delete(b.key); todayRedraw(false); }));      // (the board's rev is in its key: drawn; the home's cards kept)
   return had ? had.board : null;
 }
 
@@ -177,64 +159,12 @@ function boardsLoops(v = app.view) {
            columns: cols.map(([n, ls, yours]) => ({ name: n, yours: !!yours, count: ls.length, loops: ls })) };
 }
 
-// ---- Tasks: the boards, and what waits on you on each
-
-// Tasks' cards: the box to write a task, then each board with what's yours
-// there (the ones with something first), your commitments among them.
-function boardsNodes(v) {
-  if (boardsUI.open) return boardsOpenNodes(v, boardsUI.open);
-  const boards = boardsList(v);
-  const loops = boardsLoops(v);
-  const every = [...(loops ? [loops] : []), ...boards];
-  // The project filter's: only its boards (today.js todayProject).
-  const all = every.filter((b) => boardsInProject(b, v));
-  const order = (b) => (boardsYours(b) || (b.loops ? b.yours : 0) ? 0 : 1);
-  const nodes = [boardsWriteBox(v)];
-  for (const b of [...all].sort((a, c) => order(a) - order(c))) nodes.push(b.loops ? boardsLoopsSection(v, b) : boardsSection(b));
-  if (!every.length) nodes.push(h("p", { class: "today-note" }, "Your agents' boards show here: what they need of you, and what you ask them. "
-    + "Make one of your chats your assistant, or start an agent, and write it a task above."));
-  else if (!all.length) nodes.push(todayProjectEmpty(`No boards in ${projectName(todayProject())}.`));
-  if (v.today && v.today.error) nodes.push(h("p", { class: "today-note bad" }, v.today.error));
-  return nodes;
-}
-
-// A board in Tasks: its name and its lead's picture, how many cards wait
-// on you, the first of them; Open (all of it).
-function boardsSection(b) {
-  const lead = boardsLeadRow(b);
-  const cards = (b.cards || []).filter(boardsShown);
-  const yours = boardsYours(b);
-  const name = h("span", { class: "bsec-name" }, avatar(lead, "tiny"), h("span", {}, b.title));
-  const kids = cards.map((c) => boardsCard(b, c, { list: true }));
-  if (yours > cards.length) {
-    kids.push(h("button", { class: "tbtn quiet bsec-more", type: "button", onclick: () => boardsOpen(b.key) },
-      `${yours - cards.length} more for you on ${b.title}`));
-  }
-  if (!kids.length) {
-    const counts = (b.columns || []).filter((c) => c.count).map((c) => `${c.count} ${c.name.toLowerCase()}`).join(" · ");
-    kids.push(h("button", { class: "bsec-none", type: "button", onclick: () => boardsOpen(b.key) },
-      h("span", {}, "Nothing waits on you"), counts ? h("span", { class: "bsec-counts" }, counts) : null));
-  }
-  const node = uiSection(`board-${b.key}`, name, { count: yours || null,
-    extra: b.legacy ? null : uiButton("Open", () => boardsOpen(b.key), false, "quiet bsec-open") }, kids);
-  node.dataset.board = b.key;
-  if (cards.length) node.classList.add("today-yours");      // (your move there: its head lit)
-  return node;
-}
-
-// Your commitments in Tasks: what's due and whom to chase now (your loops).
-function boardsLoopsSection(v, b) {
-  const loop = (l) => { const n = todayLoop(l, v); n.todayData = JSON.stringify([l, (v.today.sent || {})[l.key] || null, (v.today.assistant || {}).name]); return n; };
-  const now = b.columns[0].loops;
-  const rest = b.columns.slice(1).reduce((n, c) => n + c.count, 0);
-  const kids = now.map(loop);
-  if (!kids.length) kids.push(h("button", { class: "bsec-none", type: "button", onclick: () => boardsOpen("commitments") },
-    h("span", {}, "Nothing due now"), rest ? h("span", { class: "bsec-counts" }, `${rest} waiting or later`) : null));
-  const main = (v.sessions || []).find((s) => s.assistant === "main");
-  const name = h("span", { class: "bsec-name" }, main ? avatar(main, "tiny") : null, h("span", {}, "Commitments"));
-  const node = uiSection("board-commitments", name, { count: now.length || null, extra: uiButton("Open", () => boardsOpen("commitments"), false, "quiet bsec-open") }, kids);
-  node.dataset.board = "commitments";
-  if (now.length) node.classList.add("today-yours");
+// "9 more on Posts" (words, else that): the rest of what's yours on a
+// board, under its first card on the home; a tap opens the board.
+function boardsMore(b, n, words = "") {
+  const node = h("button", { class: "tbtn quiet bsec-more", type: "button", onclick: () => boardsOpen(b.key) },
+    words || `${n} more on ${b.title}`, glyph("next"));
+  node.todayData = JSON.stringify(["more", b.key, n, words, b.title]);
   return node;
 }
 
@@ -245,30 +175,44 @@ function boardsOpen(key, card = null) {
   boardsUI.focus = card;
   boardsUI.edit = null;
   boardsUI.ask = null;
+  boardsUI.from = null;
   const hash = `#/b/${encodeURIComponent(key)}`;
-  if (board.tab !== "tasks") boardTab("tasks");
+  if (board.query) { board.search.value = ""; boardSearch(""); }      // (opened from what a search found: the board, not the search)
   if (here() !== hash) {
     if (standalone) routed.hash = hash;
     else { history.pushState(null, "", `${location.pathname}${location.search}${hash}`); boardsUI.pushed = true; }
   }
   boardsUI.route = hash;
   board.scroll.scrollTop = 0;
-  boardsRedraw();
+  // (Another page: drawn as it is. Not boardsRedraw: the home's cards stay
+  // as they were, kept for Back, todayFill.)
+  todayRedraw(false);
   uiWhole();      // the board's all of it new: drawn whole a moment (ui.js)
   boardRefocus();
 }
 
-// Back to Tasks' list, where it was. Its address one this page put in the
-// browser's history: the browser goes back (boardsRouted closes it then).
+// Back from a board: where you came from. Its address one this page put in
+// the browser's history (opened from the home, or from its agent's chat):
+// the browser goes back (to the home, boardsRouted closes it then). Opened
+// from its agent's chat on the phone's app: that chat again. Else the home,
+// at its agent.
 function boardsClose() {
   if (!boardsUI.open) return;
-  if (!standalone && boardsUI.pushed && /^#\/b\//.test(location.hash)) {
-    boardsUI.pushed = false;
-    history.back();
-    return;
-  }
+  const from = boardsUI.from && rowOf(boardsUI.from) ? boardsUI.from : null;
+  const back = !standalone && /^#\/b\//.test(location.hash) && (boardsUI.pushed || !!boardsUI.from);
   boardsUI.pushed = false;
+  boardsUI.from = null;
   const was = boardsUI.open;
+  const lead = boardsLeadKey(boardsFind(was));
+  // Back to the chat that opened it: the board closed now (not there again
+  // once you're back home from that chat).
+  if (from) {
+    boardsUI.open = null;
+    boardsUI.edit = null;
+    boardsUI.ask = null;
+  }
+  if (back) { history.back(); return; }
+  if (from) { go(`#/s/${encodeURIComponent(from)}`); return; }
   boardsUI.open = null;
   boardsUI.edit = null;
   boardsUI.ask = null;
@@ -277,24 +221,33 @@ function boardsClose() {
     else history.replaceState(null, "", `${location.pathname}${location.search}#/today`);
   }
   boardsUI.route = here();
-  boardsRedraw();
+  todayRedraw(false);      // the home as it was (todayFill keeps it), unless something changed meanwhile
   uiWhole();
-  const sec = board.box.querySelector(`.tsec[data-board="${CSS.escape(was)}"]`);
-  if (sec) uiReveal(sec, { scroller: board.scroll, block: "start" });
+  // Its agent, in sight on the home.
+  const group = lead && board.box.querySelector(`.ui-group[data-group="${CSS.escape(lead)}"]`);
+  if (group) uiReveal(group, { scroller: board.scroll, block: "start" });
   boardRefocus();
 }
 
+// A board's agent (its key), or "" (your commitments: your assistant).
+function boardsLeadKey(b) {
+  if (!b) return "";
+  if (b.loops) { const main = ((app.view && app.view.sessions) || []).find((s) => s.assistant === "main"); return main ? main.id : ""; }
+  return chatKeyOf(b.machine || "", b.lead);
+}
+
 // Gone somewhere (app.js routeNow, desk.js deskRoute): a board's address
-// opens it; back from a board (the browser's Back) is Tasks' list again;
-// back from a chat opened on it, the board as it was.
+// opens it; back from a board (the browser's Back) is the home again; back
+// from a chat opened on it, the board as it was.
 function boardsRouted(hash) {
   const was = boardsUI.route;
   boardsUI.route = hash;
-  if (boardsRoute(hash) || !boardsUI.open || hash === "#/tasks" || hash === "#/new") return;
-  if (/^#\/b\//.test(was || "")) { boardsUI.pushed = false; boardsClose(); }
+  if (boardsRoute(hash) || !boardsUI.open || hash === "#/new") return;
+  if (/^#\/b\//.test(was || "")) { boardsUI.pushed = false; boardsUI.from = null; boardsClose(); }
 }
 
-// #/b/<key> (a card's notification, a link): that board, open in Tasks.
+// #/b/<key> (a card's notification, a link, its agent's chat): that board,
+// open in the home's place.
 function boardsRoute(hash) {
   const m = String(hash || "").match(/^#\/b\/(.+)$/);
   if (!m) return false;
@@ -303,10 +256,10 @@ function boardsRoute(hash) {
     boardsUI.open = key;
     boardsUI.edit = null;
     boardsUI.ask = null;
+    if (board.scroll) board.scroll.scrollTop = 0;
     uiWhole();
   }
-  if (board.tab !== "tasks") boardTab("tasks");
-  else boardsRedraw();
+  todayRedraw(false);
   return true;
 }
 
@@ -316,14 +269,17 @@ function boardsOpenNodes(v, key) {
   const b = boardsFind(key, v);
   const back = () => boardsClose();
   if (!b) {
-    return [uiPageHead({ back, backLabel: "Tasks", title: "That board is gone" }),
+    return [uiPageHead({ back, title: "That board is gone" }),
             h("p", { class: "today-note" }, v ? "Its agent took it down, or it isn't one of your agents' any more." : "Connecting…")];
   }
   const lead = b.loops ? (v.sessions || []).find((s) => s.assistant === "main") : boardsLeadRow(b);
   const yours = b.loops ? b.yours : boardsYours(b);
   const whose = b.loops ? `Kept by ${b.lead_name}` : b.title === b.lead_name ? "" : `${b.lead_name}'s`;
   const sub = [whose, yours ? `${yours} for you` : "nothing waits on you"].filter(Boolean).join(" · ");
-  const head = uiPageHead({ back, backLabel: "Tasks", lead: lead ? avatar(lead, "small") : null, title: b.title, sub });
+  // Its agent's chat a tap away (back from it: the board again).
+  const chat = lead && lead.task !== undefined ? h("button", { class: "tbtn quiet bpage-chat", type: "button", title: `Message ${b.lead_name}`,
+    "aria-label": `Message ${b.lead_name}`, onclick: () => boardOpen(lead.id) }, glyph("comment"), h("span", { class: "label" }, `Message ${b.lead_name}`)) : null;
+  const head = uiPageHead({ back, lead: lead ? avatar(lead, "small") : null, title: b.title, sub, extra: chat });
   if (b.loops) {
     const loop = (l) => { const n = todayLoop(l, v); n.todayData = JSON.stringify([l, (v.today.sent || {})[l.key] || null]); return n; };
     const on = boardsColumn(b);
@@ -346,7 +302,7 @@ function boardsOpenNodes(v, key) {
     return { key: col.name, label: col.name, count: mine.length, yours: col.yours, kids };
   });
   const node = uiKanban(cols, on, (k) => boardsPickColumn(whole, k), { id: key });
-  // A card asked for (its notification, Tasks' card): in sight, once.
+  // A card asked for (its notification, its first card on the home): in sight, once.
   if (boardsUI.focus) {
     const id = boardsUI.focus;
     const c = cards.find((x) => x.id === id);
@@ -378,9 +334,9 @@ function boardsPickColumn(b, name) {
 
 // ---- a card
 
-// A card, wherever it is (Tasks' list: list): its block, note, thread and
-// what you can do with it. Its head opens it: on its board, in sight (from
-// Tasks); there, its whole thread.
+// A card, wherever it is (on the home, under its agent: list): its block,
+// note, thread and what you can do with it. Its head opens it: on its
+// board, in sight (from the home); there, its whole thread.
 function boardsCard(b, c, { list = false } = {}) {
   const who = boardsAgent(b, c);
   const name = c.agent_name || who.assistant_name || "your agent";
@@ -608,64 +564,18 @@ function boardsAskBox(b, c) {
   return h("div", { class: "bbox-ask" }, h("span", { class: "bbox-ask-q" }, `${x.label}: ${x.asks}`), box);
 }
 
-// Write a task (Tasks' top): a card of yours on a board (your assistant's,
-// or the one you pick), its agent told to help you get it done.
-function boardsTargets(v = app.view) {
-  const boards = boardsList(v).filter((b) => !b.legacy);
-  const out = boards.map((b) => ({ key: b.key, id: b.id, machine: b.machine || "", title: b.task ? b.lead_name : b.title, lead: b.lead_name, row: boardsLeadRow(b) }));
-  // Your assistant and every agent, a board of its own or not yet (made with its first task).
-  for (const s of (v && v.sessions) || []) {
-    if (!isAgent(s) || out.some((t) => t.key === s.id)) continue;
-    out.push({ key: s.id, id: s.sid || s.id, machine: s.machine || "", title: s.assistant_name || s.task, lead: s.assistant_name || s.task, row: s });
-  }
-  // The project filter's first (today.js todayProject), then your assistant.
-  const main = ((v && v.sessions) || []).find((s) => s.assistant === "main");
-  out.sort((a, b) => todayInProject(b.row) - todayInProject(a.row) || (b.key === (main && main.id)) - (a.key === (main && main.id)));
-  return out;
-}
-
-// The board a task you write goes to: the one you last picked, else your
-// assistant's; with the project filter on, one of that project's first.
-function boardsTarget(v = app.view) {
-  const all = boardsTargets(v);
-  const want = boardsUI.target || store.get("board-target");
-  const here = all.filter((t) => todayInProject(t.row));
-  return here.find((t) => t.key === want) || here[0] || all.find((t) => t.key === want) || all[0] || null;
-}
-
-function boardsWriteBox(v) {
-  const t = boardsTarget(v);
-  if (!t) return null;
-  const pick = h("button", { class: "tbtn quiet bwrite-for", type: "button", "aria-haspopup": "menu", "data-dropdown": "board-target",
-    title: "Which board it goes on",
-    onclick: (e) => {
-      e.stopPropagation();
-      uiDropdown(e.currentTarget, boardsTargets().map((x) => ({ label: x.title, detail: x.title === x.lead ? "" : `${x.lead}'s board`,
-        lead: avatar(x.row, "tiny"), act: () => { boardsUI.target = x.key; store.set("board-target", x.key); boardsRedraw(); boardsFocusBox("write"); } })),
-      { label: "Which board", key: "board-target" });
-    } }, avatar(t.row, "tiny"), h("span", {}, `For ${t.title}`), glyph("down"));
-  const box = boardsBox("write", { placeholder: `Write a task for ${t.lead}…`, label: `A task for ${t.lead}`, value: store.get("draft:task") || "",
-    send: (text) => boardsAddTask(boardsTarget(), text), cls: "bwrite" });
-  box.field.placeholder = `Write a task for ${t.lead}…`;
-  box.changed = (text) => store.set("draft:task", text);
-  const node = h("div", { class: "bwrite-wrap" }, box, h("div", { class: "bwrite-under" }, pick));
-  node.todayData = JSON.stringify(["write", t.key, t.title, t.lead]);
-  return node;
-}
-
-async function boardsAddTask(t, text, column = null) {
+// A card of yours in a column of a board (its box there): its agent told,
+// to help you get it done.
+async function boardsAddTask(t, text, column) {
   text = String(text || "").trim();
   if (!t || !text) return;
-  const id = column ? `add:${t.key}:${column}` : "write";
-  const box = boardsUI.boxes.get(id);
+  const box = boardsUI.boxes.get(`add:${t.key}:${column}`);
   if (box) { box.field.value = ""; box.field.dispatchEvent(new Event("input")); }
-  if (!column) store.set("draft:task", "");
   try {
-    await api(machinePath(t.key, "/api/boards/add"), { board: t.id, text, ...(column ? { column } : {}) });
+    await api(machinePath(t.key, "/api/boards/add"), { board: t.id, text, column });
     toast(t.title === t.lead ? `Sent: ${t.lead} is on it` : `On ${t.title}: ${t.lead} is on it`);
   } catch (e) {
     if (box) { box.field.value = text; box.field.dispatchEvent(new Event("input")); }
-    if (!column) store.set("draft:task", text);
     toast(e.message);
   }
 }
@@ -817,7 +727,7 @@ async function boardsEditSave(b, c) {
 }
 
 // What a search finds on your boards: the cards that have all its words
-// (their title, text, note, agent), of the boards Tasks lists and the ones
+// (their title, text, note, agent), of the boards in the view and the ones
 // you opened.
 function boardsFound(v, words) {
   const out = [];
@@ -832,13 +742,37 @@ function boardsFound(v, words) {
   return out;
 }
 
-// The boards a chat leads (your assistant's, an agent's): its chat's menu
-// opens them (boardsGo: from wherever, the chat left for Tasks).
+// The boards a chat leads (your assistant's, an agent's), in its order:
+// under its row on the home (today.js homeAgentCards), on its bar (Board)
+// and in its menu.
 function boardsLedBy(s) {
   return boardsList().filter((b) => !b.legacy && chatKeyOf(b.machine || "", b.lead) === s.id && (!b.task || b.cards.length || b.yours));
 }
 
-function boardsGo(key) {
+// A board, open in the home's place (from wherever: a chat's bar or menu).
+// from: the chat it's opened from, Back goes there.
+function boardsGo(key, from = null) {
   closeSheets();
+  boardsUI.from = from;
   go(`#/b/${encodeURIComponent(key)}`);
+}
+
+// Every board of a chat's: your commitments first for your assistant (it
+// keeps them), then the boards it leads.
+function boardsOf(s) {
+  const loops = s && s.assistant === "main" ? boardsLoops() : null;
+  return [...(loops ? [loops] : []), ...(s ? boardsLedBy(s) : [])];
+}
+
+// What's yours on a board now (your commitments: what's due, whom to chase).
+function boardsYoursOf(b) { return b.loops ? b.yours : boardsYours(b); }
+
+// An agent's boards, from its bar: the one it has, open; of several, which
+// (a dropdown under the button), each with how many wait on you.
+function boardsPick(s, anchor) {
+  const bs = boardsOf(s);
+  if (!bs.length) return;
+  if (bs.length === 1) return boardsGo(bs[0].key, s.id);
+  uiDropdown(anchor, bs.map((b) => ({ label: b.title, detail: boardsYoursOf(b) ? `${boardsYoursOf(b)} for you` : "", icon: "board",
+    act: () => boardsGo(b.key, s.id) })), { label: "Boards", key: `boards:${s.id}` });
 }

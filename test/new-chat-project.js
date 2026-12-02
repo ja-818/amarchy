@@ -222,7 +222,7 @@ async function run(browser, layout, port) {
   check(where, await lit() === "amarchy", `after the last: the first (${await lit()})`);
   await sleep(100);
   check(where, await inView(), "and it's in view again");
-  check(where, await page.evaluate(() => board.tab) === "chats", "the board's own Tab (Chats | Tasks) stays put");
+  check(where, await page.evaluate(() => !!document.activeElement.closest(".start-chat, .board-new")), "the board's own Tab (Agents | Projects) leaves the box alone");
 
   // ---- what you wrote names one: lit, and it says why (until you pick)
   await page.reload();

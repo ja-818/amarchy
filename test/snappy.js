@@ -6,7 +6,7 @@
 //     the conversation's own takes its place; refused, its words are back
 //   a card answered (a permission): off the dock at once; refused, back
 //   a priority: on its card at once
-//   Chats | Tasks | Chats: the cards as they were, not drawn again
+//   the home, a board in its place, the home: its cards as they were, not drawn again
 //   a finger down on a card: its chat's stream asked for before the tap ends
 //   a chat opened again: its conversation drawn at once, as it was left
 //   a new chat: the box empties, its card ("Starting…") at once; refused, back
@@ -143,6 +143,8 @@ const CHATS = [
   { id: "proj-perm", repo: "proj", name: "perm", task: "Deploy: the site", status: "waiting", asks: "Claude asks to run ls", engine: "chat", path: "/tmp/p", today: T({}),
     permission: { request_id: "req-9", tool: "Bash" } },
   { id: "proj-other", repo: "proj", name: "other", task: "Docs: the guide", status: "idle", engine: "chat", path: "/tmp/o", today: T({ goal: "Write the guide" }) },
+  // Your assistant: your commitments (a loop due today) under it on the home, and a board of their own.
+  { id: "me-jaken", repo: "me", name: "jaken", task: "Jaken", status: "idle", engine: "chat", path: "/tmp/j", assistant: "main", assistant_name: "Jaken", today: T({}) },
 ];
 const ITEMS = [
   { kind: "user", text: "Why does the login loop?", key: "u1:0", rec: "u1", turn: true, at: "" },
@@ -193,7 +195,7 @@ async function page(browser, layout, port) {
         v.sessions = chats.map((c) => ({ ...c, today: { ...c.today } }));
         v.projects = [{ name: "proj", sessions: 3 }];
         v.today = { loops: [{ key: "l1", kind: "due", what: "Send the invoice", who: "", due: today, nudge: "", since: "", chase: "", ref: "", line: "x" }],
-                    source: "", error: "", sent: {}, assistant: null };
+                    source: "", error: "", sent: {}, assistant: { id: "me-jaken", name: "Jaken" } };
       }
       return v;
     };
@@ -399,16 +401,15 @@ async function onTheBoard(p, where) {
   p.held.priority = {};
   await p.evaluate(() => { ahead.clear(); app.view.sessions.forEach((s) => { s.priority = "normal"; }); todayRedraw(); });
 
-  // Chats | Tasks | Chats: the cards as they were.
-  const tabs = await p.evaluate(() => {
-    boardTab("chats");
-    const first = document.querySelector(".board-today .tcard");
-    boardTab("tasks");
-    const tasks = /Send the invoice/.test(document.querySelector(".board-today").innerText);
-    boardTab("chats");
-    return { tasks, same: document.querySelector(".board-today .tcard") === first };
-  });
-  check(where, tabs.tasks && tabs.same, `Chats, Tasks, Chats: Tasks drawn, then Chats' cards as they were, not drawn again (${JSON.stringify(tabs)})`);
+  // The home (your commitment under your assistant), a board in its place (your commitments), the home again: its cards as they were.
+  const was = await p.evaluate(() => { window.__first = document.querySelector(".board-today > .home .tcard");
+    return !!window.__first && /Send the invoice/.test((document.querySelector('.today-home-agents .ui-group[data-group="me-jaken"]') || {}).innerText || ""); });
+  await p.evaluate(() => boardsOpen("commitments"));
+  const shown = await until(p, () => !!document.querySelector(".board-today .ui-kanban") && /Send the invoice/.test(document.querySelector(".board-today").innerText));
+  await p.evaluate(() => boardsClose());
+  const home = await until(p, () => !!document.querySelector(".board-today > .home") && !document.querySelector(".board-today .ui-kanban"));
+  const same = await p.evaluate(() => document.querySelector(".board-today > .home .tcard") === window.__first);
+  check(where, was && shown && home && same, `the home (your commitment under Jaken), a board, the home: the board drawn, then the home's cards as they were, not drawn again (${JSON.stringify({ was, shown, home, same })})`);
 
   // Pressed: lit the moment it's pressed (no fade in).
   const pressed = await p.evaluate(() => {

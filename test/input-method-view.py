@@ -28,7 +28,7 @@ Here, for each browser:
   either Ctrl; never Ctrl+C twice, a tap then Ctrl+C, or taps far apart;
   the box as it was after;
 - and they do amarchy's things from the box: H the board, L the chat again
-  (what you wrote still there, the keys in its box), K J Tasks and Chats, /
+  (what you wrote still there, the keys in its box), K J the home's Projects and Agents, /
   the keys (H / L and J / K in them, O the preview), M the menu; Ctrl+Alt held down
   across them, L into a chat and H back out of it (the box it lands in steps
   aside too).
@@ -835,9 +835,9 @@ def run(where, name, b, desktop, kb):
     check(where, until(b, f"{box}.value === 'half!' && !{box}.readOnly", 2000), f"typed: it goes in ({value()!r})")
     check(where, desktop.im_has_a_box() != "", "and the input method on it again")
     kb.press("KeyK")
-    check(where, until(b, "!openId() && board.tab === 'tasks'", 4000), "Ctrl+Alt+K from the chat: the board, on Tasks")
+    check(where, until(b, "!openId() && boardPartOf() === 'projects'", 4000), "Ctrl+Alt+K from the chat: the board, the keys in Projects")
     kb.press("KeyJ")
-    check(where, until(b, "board.tab === 'chats'", 4000), "Ctrl+Alt+J: Chats")
+    check(where, until(b, "!openId() && !!document.querySelector('.today-home-agents')", 4000), "Ctrl+Alt+J: Agents (none here: the keys stay on the board)")
 
     # Held down across them: L into the chat lit (the keys in its box: it steps aside too), H back out.
     b.js(f"boardSelectId({json.dumps(ID)}); true")

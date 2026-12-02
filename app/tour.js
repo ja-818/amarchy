@@ -302,21 +302,19 @@ const TOUR_BRANCH = [
   "...GG....gg...",
 ];
 
-// Three columns of cards, the first one's at work: Now, At work, For later.
+// Two columns of cards: your agents (each with its cards under it), your projects.
 const TOUR_COLUMNS = [
-  "aaa.mmm.mmm",
+  "aaa..mmmmmm",
   "...........",
-  "ttt.ttt.ttt",
-  "tRt.tmt.tmt",
-  "ttt.ttt.ttt",
+  "gtt..tttttt",
+  ".tt..tRtttt",
+  ".Yt..tttttt",
   "...........",
-  "ttt.ttt....",
-  "tGt.tmt....",
-  "ttt.ttt....",
+  "ctt..tttttt",
+  ".tt..tttttt",
   "...........",
-  "ttt........",
-  "tmt........",
-  "ttt........",
+  "o.p..tttttt",
+  ".....tttttt",
 ];
 
 // A terminal's window, its prompt and cursor.
@@ -508,9 +506,9 @@ function tourSlides() {
       title: "Organized, for once.",
       features: () => [
         feat(TOUR_COLUMNS, 4, "Inbox zero, but for robots.",
-             "**At work** on top. **Now** is what you're on: pin what matters. **For later** is the guilt pile."),
+             "Your **Agents** beside your **Projects**, on one screen. Each project's chats under it; pin what matters. **For later** is the guilt pile."),
         feat(TOUR_TASKS, 4, "A to-do list that does itself.",
-             "**Tasks** is boards: what your agents need from you (a post to approve) and what you promised people, often straight from your meeting recordings. Comment on a card, and its agent revises it."),
+             "What an agent needs from you sits right under it: a post to approve, a promise to keep. Approve with a tap; comment on a card and its agent revises it."),
         feat(TOUR_LOCK, 4, "Secrets stay secret.",
              "Keys and passwords never go in the chat: Claude asks for them in a card, and they stay on your machine."),
       ],
@@ -522,7 +520,7 @@ function tourSlides() {
         feat(TOUR_FLAME, 3, "It's dopamine, but it ships.",
              "Every merge counts: streaks, combos, 40 badges, confetti."),
         feat(TOUR_KEYBOARD, 3, "Omarchy hands: welcome home.",
-             "**Ctrl+Alt** and a key, from anywhere, as Super on Omarchy: **↵** a new chat, **←** / **→** (or **h** / **l**) back and in, **↑** / **↓** (or **j** / **k**) Chats or Tasks, **M** the menu, **/** every key. **Ctrl** twice dictates. **Esc** stops Claude, as in Claude Code. **j** / **k** go card to card."),
+             "**Ctrl+Alt** and a key, from anywhere, as Super on Omarchy: **↵** a new chat, **←** / **→** (or **h** / **l**) back and in, **↑** / **↓** (or **j** / **k**) Agents or Projects, **M** the menu, **/** every key. **Ctrl** twice dictates. **Esc** stops Claude, as in Claude Code. **j** / **k** go card to card."),
         feat(TOUR_PHONE, 3, "Thumbs are keys too.",
              "On the phone, hold a card for its menu, and swipe a sheet down to close it."),
       ],
@@ -545,7 +543,7 @@ function tourSlides() {
       art: () => [art(tourBranches(), { scale: 4 }), art(tourBot("A"), { scale: 6, cls: "bob" })],
       body: [
         "**A project** is a repo. Each chat in it is one job: it works on its own branch, you ship it, the chat's done. Next.",
-        "**An agent** is a chat that never ends. Give it a name, a face and a job (your inbox, your X account, Monday's report). It texts you like a coworker who never logs off, and puts what needs you on Tasks.",
+        "**An agent** is a chat that never ends. Give it a name, a face and a job (your inbox, your X account, Monday's report). It texts you like a coworker who never logs off, puts what needs you right under its name, and starts missions of its own.",
       ],
       actions: () => [uiButton("New project…", tourNewProject), uiButton("New agent…", () => { closeSheets(); newAgentSheet(); })],
     },

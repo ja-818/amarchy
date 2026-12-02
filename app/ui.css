@@ -24,6 +24,13 @@
   --avatar-head: 40px;        /* over its chat */
   --avatar-inline: 32px;      /* in a button (Settings → Agents) */
   --avatar-big: 128px;        /* over its empty chat, in its sheet */
+  --avatar-face: 48px;        /* a quiet agent's face, in the home's row of faces (uiFaces) */
+  --face-width: 92px;         /* each face in that row */
+  /* A group (uiGroup): an agent's row, and what's its under it, joined by
+     a rule of its color down their left. */
+  --group-rule: 2px;
+  --group-indent: 12px;
+  --group-gap: 16px;          /* between one group and the next */
   /* A chat that answered and you haven't opened since (uiCard unseen). */
   --unseen: var(--accent);
   --unseen-wash: 24%;         /* how much of it the card's ground has */
@@ -167,6 +174,11 @@
      was said, the box you type in), centered, lined up with each other. */
   --page-width: 880px;
   --page-pad: 24px;
+  /* The home: Agents beside Projects where there's room (one under the
+     other on a phone), as wide as it takes for both. */
+  --home-page-width: 1320px;
+  --home-agents-width: 420px;
+  --home-gap: 28px;
   --chat-column: var(--page-width);
 }
 @media (pointer: coarse) { :root { --control-h: 44px; } }
@@ -494,13 +506,27 @@ html.keyed .chat.writing .ui-in { outline: none; }
 .act-text { overflow-wrap: anywhere; }
 .act-due { color: var(--text-muted); font-size: var(--caption); font-weight: 400; white-space: nowrap; }
 
+/* A group (uiGroup): its card on top, what's its under it, indented, a
+   rule of its color (--ph) down their left. */
+.ui-group { display: flex; flex-direction: column; gap: var(--card-gap); min-width: 0; }
+.ui-group-kids { display: flex; flex-direction: column; gap: var(--card-gap); min-width: 0;
+                 margin-left: var(--group-indent); padding-left: var(--group-indent);
+                 border-left: var(--group-rule) solid color-mix(in srgb, var(--ph, var(--accent)) 55%, transparent); }
+/* A row of faces (uiFaces): each a card of its own (kind "face"), its
+   picture over its name. */
+.ui-faces { display: flex; flex-wrap: wrap; gap: var(--card-gap); }
+.ui-faces > * { flex: 0 0 var(--face-width); min-width: 0; }
+.tcard.k-face .tcard-head { flex-direction: column; justify-content: center; gap: 6px; min-height: 0; padding: 12px 6px 10px; text-align: center; }
+.tcard.k-face .tcard-head .avatar { --avatar-size: var(--avatar-face); }
+.tcard.k-face .tcard-title { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--caption); font-weight: 700; }
+
 .tsec { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .tsec-head { margin: 0; display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 2px;
              font-size: var(--caption); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--section-head); }
 .tsec-count { font-weight: 700; letter-spacing: 0; color: var(--text-muted); opacity: 0.8; }
 .tsec-gap { flex: 1; }
 .tsec-head .tbtn { letter-spacing: 0; text-transform: none; font-size: var(--caption); min-height: var(--control-h-small); padding: 4px 10px; }
-.today-yours > .tsec-head { color: var(--section-head-yours); }
+
 .tsec-cards { display: flex; flex-direction: column; gap: var(--card-gap); }
 details.tsec > summary { list-style: none; cursor: pointer; border-radius: var(--radius-item); }
 details.tsec > summary:focus-visible, .keyed details.tsec > summary.ui-sel { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
@@ -643,17 +669,6 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
 .ui-tool { padding: 0; font-size: 16px; }
 @media (hover: hover) { .ui-tool:hover, .head-btn:hover, .ui-tabs .control:hover { color: var(--text); background: var(--control-hover); } }
 .ui-filter:disabled { opacity: .55; }
-/* A filter to one of several (uiFilterPick): what it shows, ▾; lit while one is picked, its color's dot by its name. */
-.ui-filter-pick { flex: 0 1 auto; min-width: 0; gap: 6px; }
-.ui-filter-pick-label { min-width: 0; max-width: 18ch; overflow: hidden; text-overflow: ellipsis; }
-.ui-filter-pick-short { display: none; }
-@media (max-width: 520px) {
-  .ui-filter-pick-label { max-width: 11ch; }
-  .ui-filter-pick-long { display: none; }
-  .ui-filter-pick-short { display: inline; }
-}
-.ui-filter-pick > .glyph:first-child svg { width: 16px; height: 16px; }
-.ui-filter-pick > .ui-drop-mark { margin-left: -2px; }
 .head-btn.on, .ui-tabs .control.on { color: var(--selected-text); background: var(--selected-bg); border-color: var(--selected-border); }
 .ui-tool .glyph svg, .head-btn .glyph svg, .ui-action .glyph svg { width: 18px; height: 18px; }
 .head-btn .ic { width: 18px; height: 18px; }
@@ -1064,10 +1079,13 @@ body.desk .ui-slides-stage .ui-scroll { margin-inline: calc(-1 * (var(--control-
 .ui-page-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .ui-page-title { margin: 0; font-size: var(--title); font-weight: 700; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-page-sub { font-size: var(--caption); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A board's Message <agent> (boards.js): its icon alone where there's little room. */
+.bpage-chat { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 719px) { .bpage-chat .label { display: none; } .bpage-chat { padding: 0 10px; } }
 
 /* ---- a board's columns (uiKanban): side by side where there's room; on a
    phone one at a time, its tabs on top (they stay as the page scrolls). */
-.board-scroll .today:has(> .ui-kanban) { max-width: var(--kanban-page-width); }
+.board-scroll .today:has(> .ui-kanban), .tasks-board:has(.today > .ui-kanban) .board-head-in { max-width: var(--kanban-page-width); }
 .ui-kanban { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .ui-kanban-tabs { position: sticky; top: 0; z-index: 3; align-self: stretch; padding: 4px 0; background: var(--pane-bg); }
 .ui-kanban-cols { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(var(--kanban-col-min), 1fr);

@@ -1,16 +1,19 @@
-// ---- Today: what to do now, without reading a chat
+// ---- Today: the home, what to do now, without reading a chat
 //
-// The app's home (the phone's first tab; on a computer, the board: tasks.js).
-// One queue, in the order things cost you:
+// The app's home, the same on the phone and on a computer (the board:
+// tasks.js), in two parts (docs/plan-agents-and-projects.md):
 //
-// - Your move: what a chat asks you (its question's buttons, a permission's
-//   Allow and Deny, a secret), a chat that's blocked, the people to chase
-//   today, and your commitments due by tomorrow.
-// - Finish: a chat that reached its goal (Close), one stalled for days (Ask
-//   status, Close). A chat exists to reach its goal and be closed: closing
-//   one with nothing to lose is a tap, with Undo.
-// - Waiting: the people you wait on, the chats at work, the rest of your
-//   week, the other chats. Folded, but for what's at work.
+// - Agents: your assistant and your agents, as a messaging app lists its
+//   chats, each with what it needs from you under it: what it asks you,
+//   the cards of yours on its boards (boards.js), your commitments due
+//   now (your assistant's), the missions it started. One with nothing of
+//   that is its face, in a row at the end.
+// - Projects: every other chat, under its project, in your order; For
+//   later folded at the end.
+//
+// On a computer side by side, on the phone one under the other. What needs
+// you sits on the card of whoever needs it: no tab of its own to open.
+// Needs you shows only that, and counts it.
 //
 // At work: a chat working, or one whose turn ended while something it
 // started still runs ("Running · the e2e tests": a test run, a helper; its
@@ -22,8 +25,7 @@
 // each reply ends with (its today: goal, state, asks; bin/amarchy
 // chat_reply). Your commitments are your loops file's (amarchy today
 // --loops), which Today only reads: Done, Chase, Ask and New chat go to your
-// assistant, which keeps it (loop_tell). Tasks is your boards (boards.js):
-// your agents' cards of what depends on you, your commitments among them.
+// assistant, which keeps it (loop_tell).
 
 const TODAY_STALE = 2 * 86400;      // s idle before a chat is stalled: Close or Ask status (bin/amarchy STALE_DAYS)
 const TODAY_NUDGE = "Where does this stand? Finish what's left for this chat's goal, or tell me what you need from me to close it.";
@@ -38,8 +40,7 @@ const todayUI = {
   sent: new Map(),      // a chat you answered: id -> {key: what it asked then, at}
   closing: new Set(),   // chats closing (their Undo still up): off the page
   more: new Set(),      // lists with "+N more" opened
-  needsOnly: false,     // Chats shows only what needs you (the filter beside your streak)
-  project: null,        // Chats and Tasks show only this project's ("" all; null: not read from this device yet)
+  needsOnly: false,     // the home shows only what needs you (the filter beside your streak)
   seen: new Set(),      // chats you marked seen here (until the view says so)
   expand: new Set(),    // loops whose whole text you opened
   version: 0,           // bumped by what's done here: drawn again (todayFill)
@@ -135,7 +136,7 @@ function todayHue(repo) {
 }
 
 function projectChip(s) {
-  const name = s.assistant ? s.assistant_name || projectName(s.repo) : projectName(s.repo);
+  const name = isAgent(s) ? s.assistant_name || projectName(s.repo) : projectName(s.repo);
   return h("span", { class: `pchip ph-${todayHue(s.repo)}`, title: `In ${projectName(s.repo)}`, "aria-label": `Project: ${name}` }, name);
 }
 
@@ -161,118 +162,44 @@ function todaySort(v, ss) {
 // bin/amarchy session_view). A dev server it left serving doesn't count.
 function todayBusy(s) { return s.status === "working" || s.status === "running"; }
 
-// Your agents' tasks still open (bin/amarchy tasks_view), as the server
-// orders them: but for one whose button you pressed, or whose time ran out
-// (the server's next list says so too, in a second).
-function todayTasks(v, scoped = false) {
-  return typeof boardsCount === "function" ? boardsCount(v, scoped) : 0;
+// The cards of yours on your agents' boards (boards.js boardsCount): but
+// for one whose button you pressed, or whose time ran out (the server's
+// next list says so too, in a second).
+function todayTasks(v) {
+  return typeof boardsCount === "function" ? boardsCount(v) : 0;
 }
 
-// ---- one project at a time: the filter beside your streak
+// ---- the home: Agents beside Projects (docs/plan-agents-and-projects.md)
 //
-// Picked, Chats and Tasks show only that project's: its chats (your
-// assistant and your agents too, each in its own), the boards its agents
-// lead, your commitments with your assistant's. Their counts (the tabs',
-// Needs you's, the line on Tasks) are what it shows; the app's icon, its
-// title and what tells you stay every project's: nothing waits unseen. One
-// filter for both tabs, kept on this device; a new chat starts in it.
+// What needs you sits on the card of whoever needs it: your agents' cards
+// (a post to approve, a commitment due) under the agent that keeps them,
+// an agent's missions under it, every other chat under its project. No tab
+// to remember to open: on a computer the two side by side, on the phone one
+// under the other.
 
-function todayProject() {
-  if (todayUI.project === null) todayUI.project = store.get("board-project") || "";
-  return todayUI.project;
+// The agent whose mission a chat is (its key), while that agent is on the
+// board: the one that started it, or whose folder it's in (bin/amarchy
+// mission_owner). "" for every other chat.
+function homeOwner(s) {
+  if (!s || isAgent(s) || !s.owner) return "";
+  const key = keyNamed(s, s.owner);
+  return isAgent(rowOf(key)) ? key : "";
 }
 
-function todaySetProject(name) {
-  name = name || "";
-  if (name === todayProject()) return;
-  todayUI.project = name;
-  store.set("board-project", name);
-  if (typeof uiWhole === "function") uiWhole();   // the board's all of it new (ui.js)
-  // Another list: from its top.
-  for (const el of document.querySelectorAll(".board-scroll")) el.scrollTop = 0;
-  todayRedraw();
-}
-
-// Whether it shows a chat (or what's its: a board, by the chat that leads it).
-function todayInProject(s) {
-  const on = todayProject();
-  return !on || !!(s && s.repo === on);
-}
-
-// The projects to pick from: every one with a chat here, in your order (the
-// new-chat picker's), and the one picked even with none left; each with
-// what it holds where you are (Chats: its chats and how many need you;
-// Tasks: its boards and what's yours on them).
-function todayProjects(v = app.view, only = "chats") {
-  const ss = ((v && v.sessions) || []).filter((s) => !s.setup && s.repo);
+// Your projects as the home groups them: every one with a chat of yours
+// (not an agent's mission), in your order (Order projects…), each with its
+// chats as the home orders them (todaySort).
+function homeProjects(v, ss) {
   const order = (typeof whereProjects === "function" ? whereProjects() : (v && v.projects) || []).map((p) => p.name);
-  const names = [...new Set([...ss.map((s) => s.repo), ...(todayProject() ? [todayProject()] : [])])]
+  const names = [...new Set(ss.map((s) => s.repo))]
     .sort((a, b) => ((order.indexOf(a) + 1) || 1e6) - ((order.indexOf(b) + 1) || 1e6) || a.localeCompare(b));
-  const p = v ? todayParts(v) : null;
-  const needs = p ? [...p.asks, ...p.blocked, ...p.fresh].filter((s) => !uiMachineOff(s)) : [];
-  return names.map((name) => {
-    const chats = ss.filter((s) => s.repo === name);
-    let detail;
-    if (only === "tasks") {
-      const bs = typeof boardsIn === "function" ? boardsIn(v, name) : [];
-      const yours = bs.reduce((n, b) => n + (b.loops ? b.yours : boardsYours(b)), 0);
-      detail = bs.length ? [`${bs.length} board${bs.length === 1 ? "" : "s"}`, yours ? `${yours} for you` : ""].filter(Boolean).join(" · ") : "No boards";
-    } else {
-      const n = needs.filter((s) => s.repo === name).length;
-      detail = chats.length ? [`${chats.length} chat${chats.length === 1 ? "" : "s"}`, n ? `${n} need${n === 1 ? "s" : ""} you` : ""].filter(Boolean).join(" · ") : "No chats now";
-    }
-    return { key: name, label: projectName(name), hue: todayHue(name), detail };
-  });
+  return names.map((name) => ({ name, chats: ss.filter((s) => s.repo === name) }));
 }
 
-// Your commitments' project: your assistant's (it keeps them).
-function todayLoopsProject(v) {
-  const id = ((v && v.today && v.today.assistant) || {}).id, ss = (v && v.sessions) || [];
-  const s = (id && ss.find((x) => x.id === id)) || ss.find((x) => x.assistant === "main");
-  return s ? s.repo : "";
-}
-
-// The filter's button: All projects, or the one picked (lit). With one
-// project, none (nothing to filter).
-function todayProjectPick(v, only) {
-  const on = todayProject();
-  if (!on && new Set((v.sessions || []).filter((s) => !s.setup && s.repo).map((s) => s.repo)).size < 2) return null;
-  return uiFilterPick({ key: "board-project", on, all: "All projects", title: on ? `Only ${projectName(on)}: pick another, or all` : "Show one project's only",
-                        items: () => todayProjects(app.view, boardTabNow()), pick: todaySetProject, hue: on ? todayHue(on) : null,
-                        label: on ? projectName(on) : "All projects", short: "All", allDetail: () => todayProjectsAll(app.view, boardTabNow()) });
-}
-
-// All projects' row: what there is in all (Chats: chats, what needs you; Tasks: boards, what's yours).
-function todayProjectsAll(v, only) {
-  if (!v) return "";
-  const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
-  if (only === "tasks") {
-    const loops = boardsLoops(v), n = boardsList(v).length + (loops ? 1 : 0), y = todayCount(v, "tasks");
-    return n ? [plural(n, "board"), y ? `${y} for you` : ""].filter(Boolean).join(" · ") : "";
-  }
-  const n = (v.sessions || []).filter((s) => !s.setup).length, y = todayCount(v, "chats");
-  return [plural(n, "chat"), y ? `${y} need${y === 1 ? "s" : ""} you` : ""].filter(Boolean).join(" · ");
-}
-
-// The Amarchy menu's (desk.js deskMenu): the same projects to pick from.
-function todayProjectItems() {
-  const on = todayProject();
-  return [{ key: "", label: "All projects", detail: todayProjectsAll(app.view, boardTabNow()) }, ...todayProjects(app.view, boardTabNow())].map((p) => ({
-    label: p.label, detail: p.detail || "", icon: p.key === on ? "check" : "project", on: p.key === on, act: () => todaySetProject(p.key) }));
-}
-
-// What the project filter leaves is nothing: said, and every project's a tap away.
-function todayProjectEmpty(words) {
-  return h("div", { class: "today-clear today-project-none" }, h("span", {}, words),
-    uiButton("Show all projects", () => todaySetProject(""), false, "quiet"));
-}
-
-// The chats and loops, sorted into Today's parts. scoped: only what the
-// project filter shows (todayProject).
-function todayParts(v, scoped = false) {
-  const all = (v.sessions || []).filter((s) => !s.setup && !todayUI.closing.has(s.id));
-  const ss = todaySort(v, scoped ? all.filter(todayInProject) : all);
-  const loops = scoped && !todayInProject({ repo: todayLoopsProject(v) }) ? [] : (v.today && v.today.loops) || [];
+// The chats and loops, sorted into Today's parts.
+function todayParts(v) {
+  const ss = todaySort(v, (v.sessions || []).filter((s) => !s.setup && !todayUI.closing.has(s.id)));
+  const loops = (v.today && v.today.loops) || [];
   const isMain = (s) => s.assistant === "main";
   const now = Date.now() / 1000;
   const asks = ss.filter(todayAsking);
@@ -301,7 +228,7 @@ function todayParts(v, scoped = false) {
   const someday = loops.filter((l) => l.kind === "someday" || l.kind === "other");
   // Ready: every other chat, stalled ones among them (as the list orders them).
   const ready = rest.filter((s) => !done.includes(s) && !working.includes(s));
-  return { asks, blocked, fresh, dueNow, week, later, waiting, chaseNow, main, agents, done, stale, working, idle, ready, someday, tasks: todayTasks(v, scoped) };
+  return { asks, blocked, fresh, dueNow, week, later, waiting, chaseNow, main, agents, done, stale, working, idle, ready, someday, tasks: todayTasks(v) };
 }
 
 // Whether a chat asks you something you haven't answered: a question, a
@@ -316,23 +243,20 @@ function todayMergedAll(s) {
   return !!(s.merged && !s.merged.since && !isAgent(s));
 }
 
-// What's your move: the count on Today's tab, the switch, the page's top.
-// scoped: what the project filter shows (the tabs', Needs you's); else
-// every project's (the app's icon and title: manage.js markWaiting).
-function todayCount(v, only = null, scoped = false) {
+// What's your move, everywhere on the home: a chat asking you, blocked, or
+// done and not seen; a card of yours on an agent's board; a commitment due
+// now, someone to chase. Needs you's count, the app's icon and its title
+// (manage.js markWaiting, with the messages you haven't read).
+function todayCount(v) {
   if (!v) return 0;
-  const p = todayParts(v, scoped);
-  // (Not a chat on a machine that's off: nothing answers it until it's back. Its card still shows, dimmed.)
-  const chats = [...p.asks, ...p.blocked, ...p.fresh].filter((s) => !uiMachineOff(s)).length, tasks = p.tasks + p.dueNow.length + p.chaseNow.length;
-  return only === "chats" ? chats : only === "tasks" ? tasks : chats + tasks;
-}
-
-// The one count line: what's your move, what's to close.
-function todaySummary(v, only = null) {
-  const p = todayParts(v, true);
-  const yours = todayCount(v, only, true);
-  if (only === "tasks") return yours ? `${yours} task${yours === 1 ? "" : "s"} for now` : "No task is due now";
-  return [yours ? `${yours} need${yours === 1 ? "s" : ""} you` : "Nothing needs you", only !== "tasks" && p.done.length ? `${p.done.length} done` : ""].filter(Boolean).join(" · ");
+  const p = todayParts(v);
+  // (A commitment you said is Done, Sent until your assistant ticks the
+  // line: off your move; one you only asked about or chased stays yours.
+  // Not a chat on a machine that's off: nothing answers it until it's back.
+  // Its card still shows, dimmed.)
+  const open = (l) => !todayLoopDone(v, l);
+  return [...p.asks, ...p.blocked, ...p.fresh].filter((s) => !uiMachineOff(s)).length + p.tasks
+    + p.dueNow.filter(open).length + p.chaseNow.filter(open).length;
 }
 
 // ---- doing
@@ -510,7 +434,9 @@ function todayInterruptedPill(s) {
     : "Its last turn was cut off before it finished: send it something to carry on" });
 }
 
-function todayChip(s) { return s.assistant ? s.assistant_name || projectName(s.repo) : projectName(s.repo); }
+// What a card names it by: an agent by its name; every other chat by its
+// project (an agent's mission too: it sits under its agent already).
+function todayChip(s) { return isAgent(s) ? s.assistant_name || projectName(s.repo) : projectName(s.repo); }
 
 // The first few, then "+N more" for the rest.
 function todayFirst(key, kids, n = TODAY_SHOW) {
@@ -523,8 +449,9 @@ function todayFirst(key, kids, n = TODAY_SHOW) {
 // with their answers (all picked, they go as one message, after Undo's
 // moment), a permission's Allow and Deny, else Answer (a secret, a plan,
 // Claude's own question: in the chat, at its card).
-function todayAsk(s) {
-  const base = { kind: "ask", hue: todayHue(s.repo), chip: todayChip(s), title: s.task || "New chat", open: () => todayOpen(s), id: s.id,
+// chip: its project named on it (not under its project's head on the home).
+function todayAsk(s, { chip = true } = {}) {
+  const base = { kind: "ask", hue: todayHue(s.repo), chip: chip ? todayChip(s) : "", title: s.task || "New chat", open: () => todayOpen(s), id: s.id,
                  lead: isAgent(s) ? avatar(s, "small") : null };
   return uiCard({ ...base, ...todayAskParts(s) });
 }
@@ -590,8 +517,8 @@ function todayAgent(s) {
     body: ask ? ask.body : [], actions: ask ? ask.actions : [uiPreview(s)] });
 }
 
-function todayBlocked(s) {
-  return uiCard({ kind: "blocked", hue: todayHue(s.repo), chip: todayChip(s), title: s.task || "New chat", id: s.id,
+function todayBlocked(s, { chip = true } = {}) {
+  return uiCard({ kind: "blocked", hue: todayHue(s.repo), chip: chip ? todayChip(s) : "", title: s.task || "New chat", id: s.id,
     open: () => todayOpen(s), pill: uiPill("Blocked", "late"),
     body: [(s.today || {}).goal ? h("p", { class: "tcard-text muted" }, s.today.goal) : null],
     actions: [uiButton("See why", () => todayOpen(s), true), uiPreview(s)] });
@@ -662,7 +589,7 @@ function todayLoop(l, v) {
       uiButton("Cancel", () => { todayUI.asking.delete(l.key); todayRedraw(); }, false, "quiet"),
       uiButton(session ? "Start a chat for this" : `Send to ${name}`, () => go(field.value.trim()), true)));
   })() : null;
-  return uiCard({ kind: chase ? "chase" : l.kind === "due" ? "due" : "someday", hue: chase ? todayHue(l.who) : "due", chip: chase ? l.who : "", id: null,
+  const card = uiCard({ kind: chase ? "chase" : l.kind === "due" ? "due" : "someday", hue: chase ? todayHue(l.who) : "due", chip: chase ? l.who : "", id: null,
     title: h("span", { class: `tcard-what${open ? " open" : ""}` }, l.what), label: l.what,
     open: () => { if (open) todayUI.expand.delete(l.key); else todayUI.expand.add(l.key); todayRedraw(); },
     body: [box],
@@ -672,6 +599,15 @@ function todayLoop(l, v) {
       h("button", { class: "tbtn", type: "button", title: `Tell ${name} what to do about it`, onclick: () => ask("ask") }, `Ask ${name}…`),
       chat ? openChat : h("button", { class: "tbtn loop-chat", type: "button", title: `${name} starts a chat just for this, with its brief`, onclick: () => ask("session") }, "New chat…"),
       uiButton("Done", () => act("done"), !chase && late, "loop-done")] });
+  if (todayLoopDone(v, l)) card.classList.add("loop-told");      // (off your move: tasks.js boardNextYours)
+  return card;
+}
+
+// A commitment you said is Done, your assistant told (Sent until it ticks
+// the line): no longer your move.
+function todayLoopDone(v, l) {
+  const sent = ((v && v.today && v.today.sent) || {})[l.key];
+  return (sent && sent.action === "done") || todayUI.told.get(l.key) === "done";
 }
 
 // How long a task has left, in its pill: "Until 3:40 PM", "12 min left"
@@ -685,9 +621,10 @@ function todayTaskWhen(t) {
   return { text: `Until ${at.replace(/^at /, "")}`, tone: "quiet" };
 }
 
-// A chat: its project, its name, where it stands; its goal (and in Tasks
-// what it last said); for one that's done or stalled, Close (and Ask status).
-function todayChat(s, kind) {
+// A chat: its project (chip: not under its project's head), its name, where
+// it stands; its goal (and what it last said); for one that's done or
+// stalled, Close (and Ask status).
+function todayChat(s, kind, { chip = true } = {}) {
   const t = s.today || {};
   const main = isAgent(s);        // your assistant or an agent: its name and picture, never to finish
   const quiet = t.at ? Math.floor((Date.now() / 1000 - t.at) / 86400) : 0;
@@ -712,7 +649,7 @@ function todayChat(s, kind) {
     glyph("next"), link.label && link.label.length <= 24 ? link.label : "Review") : null;
   const complete = finished && !main ? uiButton("Complete mission", () => todayComplete(s), false, "complete") : null;
   const seenBtn = kind === "fresh" && !finished ? uiButton("Seen", () => todaySeen(s), false, "quiet seen") : null;
-  return uiCard({ kind: kind === "fresh" ? (finished ? "done" : "fresh") : stalled ? "stale" : kind, hue: todayHue(s.repo), chip: main ? "" : todayChip(s),
+  return uiCard({ kind: kind === "fresh" ? (finished ? "done" : "fresh") : stalled ? "stale" : kind, hue: todayHue(s.repo), chip: main || !chip ? "" : todayChip(s),
     title: main ? s.assistant_name || s.task : s.task || "New chat",
     lead: main ? avatar(s, "small") : null, id: s.id, open: () => todayOpen(s), pill,
     body: [!main && t.goal ? h("p", { class: "tcard-text" }, t.goal) : null, said && kind !== "done" ? h("p", { class: "tcard-text muted said" }, said) : null],
@@ -887,7 +824,7 @@ function missionComplete(ss, title, { task = false } = {}) {
   const m = missionsNow();
   const rows = ss.map((s) => rowOf(s.id) || s);
   const merged = task ? [] : rows.filter((s) => s.merged);
-  const left = app.view ? Math.max(0, todayCount(app.view, typeof board !== "undefined" && boardOn() ? "chats" : null)) : 0;
+  const left = app.view ? Math.max(0, todayCount(app.view)) : 0;
   // Done ones still to complete count too: all clear is nothing needs you and nothing's left to complete.
   const gone = new Set(ss.map((s) => s.id));
   const more = app.view ? todayParts(app.view).done.filter((s) => !gone.has(s.id) && !isAgent(s)).length : 0;
@@ -896,8 +833,8 @@ function missionComplete(ss, title, { task = false } = {}) {
   const after = left ? `${left} still need${left === 1 ? "s" : ""} you` : more ? `${more} more to complete` : "nothing else needs you";
   if (!merged.length) {
     if (navigator.vibrate) try { navigator.vibrate(15); } catch (e) { /* not here */ }
-    missionMoment({ cls: "unmerged", kicker: task ? "Task done" : "Closed", title, bits: 0, stay: 2200,
-      stats: [task ? "Tasks don't count: only merges do" : ss.length > 1 ? "Not merged: they don't count" : "Not merged: it doesn't count", after].join(" · "),
+    missionMoment({ cls: "unmerged", kicker: task ? "Commitment kept" : "Closed", title, bits: 0, stay: 2200,
+      stats: [task ? "Commitments don't count: only merges do" : ss.length > 1 ? "Not merged: they don't count" : "Not merged: it doesn't count", after].join(" · "),
       next: left || more ? "Next mission →" : "Keep going →" });
     return todayRedraw();
   }
@@ -922,7 +859,8 @@ function missionComplete(ss, title, { task = false } = {}) {
     stats: [`${m.n} merged today`, took ? `merged ${took} in` : "", after].filter(Boolean).join(" · "),
     next: left || more ? "Next mission →" : "Keep going →",
     go: (calm) => {
-      const next = document.querySelector(".today:not([hidden]) .today-yours .today-go")
+      const yours = typeof boardNextYours === "function" ? boardNextYours() : null;
+      const next = (yours && yours.querySelector(".today-go"))
         || document.querySelector(".today:not([hidden]) .tcard.k-done .tbtn.complete");
       if (next) { next.focus({ preventScroll: true }); uiReveal(next, { block: "center", smooth: !calm }); }
     },
@@ -1048,63 +986,128 @@ function missionsSheet() {
     list.length ? uiSection("missions-done", "Merged today", { count: list.length }, h("ol", { class: "missions-list" }, ...list)) : null));
 }
 
-// Today, as nodes. top: with its count line (Tasks, a computer's middle; the
-// phone has it in its header). board: each chat a ticket (tasks.js).
-// only: "chats" (the chats alone), "tasks" (your loops alone), else both
-// (the phone's Today, a computer's middle).
-function todayNodes({ board = false, top = true, only = null } = {}) {
+// The home, as nodes (todayFill): Needs you and your score, then your
+// agents beside your projects (docs/plan-agents-and-projects.md); a board
+// open (#/b/<board>), that board in their place. board: each chat a ticket
+// (tasks.js).
+function todayNodes({ board = false } = {}) {
   const v = app.view;
   if (!v) return [h("div", { class: "empty" }, app.failed || "Connecting…")];
-  const p = todayParts(v, true);
-  // Each card with what it shows of its chat or task (todayData): drawn
-  // again, the same one is kept (todayPatch).
-  const tk = (draw, ...more) => (s) => { const n = board ? boardTicket(s, draw(s, ...more)) : draw(s, ...more); n.todayData = todayRowKey(s); return n; };
-  const nodes = [];
+  if (typeof boardsUI !== "undefined" && boardsUI.open) return boardsOpenNodes(v, boardsUI.open);
+  const p = todayParts(v);
   const needing = (s) => p.asks.includes(s) || p.blocked.includes(s) || p.fresh.includes(s);
-  // On Chats, Needs you; on Tasks, what's for now; then the project filter
-  // beside your streak.
-  if (top && !(only === "tasks" && boardsUI.open)) nodes.push(h("div", { class: "today-summary" }, only === "chats"
-    ? uiFilter({ label: "Needs you", count: todayCount(v, "chats", true), on: todayUI.needsOnly, title: "Only what needs you", act: () => todayNeedsOnly(!todayUI.needsOnly) })
-    : h("span", { class: "today-summary-text" }, todaySummary(v, only)), todayProjectPick(v, only), missionScore()));
-  // Notifications don't reach this device (app.js pushNotice): said above your chats.
-  if (only !== "tasks" && typeof pushNotice === "function") nodes.push(pushNotice());
-  // A chat's card, wherever it stands.
-  const cardOf = (s) => s === p.main || p.agents.includes(s) ? tk(todayAgent)(s)
-    : p.asks.includes(s) ? tk(todayAsk)(s) : p.blocked.includes(s) ? tk(todayBlocked)(s)
-    : tk(todayChat, p.fresh.includes(s) ? "fresh" : p.done.includes(s) ? "done" : p.working.includes(s) ? "working" : "ready")(s);
-  // Your chats: your assistant and your agents, what's at work (its own list, folded, so what
-  // you can act on starts right under it), then Now and For later, as you put
-  // them (todaySort). Done working, a chat is back in its place there; one
-  // put for later that has something new for you is in Now until you see it.
-  if (only === "chats") {
-    const ss = todaySort(v, (v.sessions || []).filter((s) => !s.setup && !todayUI.closing.has(s.id) && todayInProject(s)));
-    const on = todayUI.needsOnly;
-    const later = (s) => s.priority === "low" && !isAgent(s) && !p.fresh.includes(s);
-    const free = ss.filter((s) => !p.working.includes(s) && (on || (s !== p.main && !p.agents.includes(s))));
-    const nowAll = free.filter((s) => !later(s)), laterAll = free.filter(later);
-    const show = (list) => (on ? list.filter(needing) : list);
-    const now = show(nowAll), put = show(laterAll), waiting = laterAll.filter(needing).length;
-    if (!on) {
-      if (p.main) nodes.push(cardOf(p.main));
-      nodes.push(...p.agents.map(cardOf));
-      const runs = p.working.filter((s) => s.status === "running").length, works = p.working.length - runs;
-      nodes.push(uiSection("working", "At work", { count: p.working.length, fold: false,
-        extra: p.working.length ? uiPill([works ? `${works} working` : "", runs ? `${runs} running` : ""].filter(Boolean).join(" · "), works ? "working" : "running") : null },
-        p.working.map(cardOf)));
-    }
-    nodes.push(uiSection("now", "Now", { count: now.length, extra: on ? null : todayAll(now.filter((s) => p.done.includes(s))) }, now.map(cardOf)));
-    const pn = todayProject() ? ` in ${projectName(todayProject())}` : "";
-    if (pn && !ss.length) nodes.push(todayProjectEmpty(`No chats${pn} now.`));
-    else if (on && !now.length && !put.length) nodes.push(h("p", { class: "today-clear" }, glyph("check"), ` Nothing needs you${pn}.`));
-    else if (!now.length && !on && laterAll.length) nodes.push(h("p", { class: "today-clear" }, "Nothing in Now. Bring one back from For later."));
-    // Folded, what waits in it counted on its head; filtered, in sight.
-    nodes.push(uiSection(on ? "forlater-needs" : "forlater", "For later", { count: put.length, fold: on ? true : false,
-      extra: !on && waiting ? uiPill(`${waiting} need${waiting === 1 ? "s" : ""} you`, "ask") : null }, put.map(cardOf)));
-    return nodes.filter(Boolean);
-  }
-  // Tasks: your boards (boards.js), and what waits on you on each.
-  nodes.push(...boardsNodes(v));
+  // Each card with what it shows of its chat (todayRowKey): drawn again,
+  // the same one is kept (todayPatch). A ticket that's your move says so
+  // (yours: the next one lit once you've answered one, tasks.js boardSent).
+  const tk = (draw, ...more) => (s) => {
+    const n = board ? boardTicket(s, draw(s, ...more), needing(s)) : draw(s, ...more);
+    n.todayData = todayRowKey(s);
+    return n;
+  };
+  const home = {
+    v, p, tk, on: todayUI.needsOnly, needing,
+    // A chat's card, wherever it stands (chip: its project named on it).
+    card: (s, opts = {}) => (p.asks.includes(s) ? tk(todayAsk, opts)(s) : p.blocked.includes(s) ? tk(todayBlocked, opts)(s)
+      : tk(todayChat, p.fresh.includes(s) ? "fresh" : p.done.includes(s) ? "done" : p.working.includes(s) ? "working" : "ready", opts)(s)),
+    chats: (v.sessions || []).filter((s) => !s.setup && !todayUI.closing.has(s.id)),
+  };
+  const nodes = [h("div", { class: "today-summary" },
+    uiFilter({ label: "Needs you", count: todayCount(v), on: home.on, title: "Only what needs you", act: () => todayNeedsOnly(!home.on) }),
+    missionScore())];
+  // Notifications don't reach this device (app.js pushNotice): said above it all.
+  if (typeof pushNotice === "function") nodes.push(pushNotice());
+  const agents = homeAgentsPart(home), projects = homeProjectsPart(home);
+  if (home.on && !agents && !projects) nodes.push(h("p", { class: "today-clear" }, glyph("check"), " Nothing needs you."));
+  else nodes.push(h("div", { class: "home" }, agents, projects));
   return nodes.filter(Boolean);
+}
+
+// Agents: your assistant, then your agents (in the order you made them),
+// each its row (its picture, its last message, what it asks you, with the
+// answers) and under it what it needs from you: your commitments due now
+// (your assistant's), the first card of yours on each of its boards, its
+// missions. One with none of that, nothing unread and not typing is its
+// face, in a row at the end; Needs you shows only the ones that wait on you.
+function homeAgentsPart(home) {
+  const { v, p, tk, on } = home;
+  const groups = [], faces = [];
+  for (const a of [p.main, ...p.agents].filter(Boolean)) {
+    const missions = todaySort(v, home.chats.filter((s) => homeOwner(s) === a.id));
+    // (Its project named on each mission, but in its own folder: under it already.)
+    const kids = [...homeAgentCards(v, p, a), ...(on ? missions.filter(home.needing) : missions).map((s) => home.card(s, { chip: s.repo !== a.repo }))];
+    const asking = todayAsking(a);
+    if (on ? !asking && !kids.length : !asking && !kids.length && !a.unread && !todayBusy(a)) {
+      if (!on) faces.push(a);
+      continue;
+    }
+    groups.push(uiGroup(tk(todayAgent)(a), kids, { kind: "agent", hue: todayHue(a.repo), id: a.id }));
+  }
+  const row = faces.length ? uiFaces(faces.map((a) => tk(todayFace)(a)), { label: "Your other agents" }) : null;
+  if (on && !groups.length) return null;
+  const none = !groups.length && !row ? h("div", { class: "today-clear home-none" }, h("span", {}, "No agents yet: a chat that lives on, with a job."),
+    uiButton("New agent…", () => newAgentSheet(), false, "quiet")) : null;
+  return uiSection("home-agents", "Agents", {}, ...groups, row, none);
+}
+
+// What an agent needs from you, under its row: your assistant's, your
+// commitments due now and whom to chase (your loops file: Done, Follow up,
+// Ask…); each board's first card of yours, its buttons right there (press
+// one, and the next comes up), and how many more there ("9 more on Posts":
+// the board). Nothing on a board that waits on you: nothing of it here.
+function homeAgentCards(v, p, a) {
+  const out = [];
+  if (a.assistant === "main" && v.today) {
+    for (const l of [...p.chaseNow, ...p.dueNow]) {
+      const n = todayLoop(l, v);
+      n.todayData = JSON.stringify([l, (v.today.sent || {})[l.key] || null, (v.today.assistant || {}).name]);
+      out.push(n);
+    }
+    const loops = boardsLoops(v);
+    const rest = loops ? loops.columns.slice(1).reduce((n, c) => n + c.count, 0) : 0;
+    if (rest) out.push(boardsMore(loops, rest, `${rest} more commitment${rest === 1 ? "" : "s"}`));
+  }
+  for (const b of boardsLedBy(a)) {
+    const yours = boardsYours(b);
+    if (!yours) continue;
+    const first = (b.cards || []).find(boardsShown);
+    if (first) out.push(boardsCard(b, first, { list: true }));
+    if (yours > (first ? 1 : 0)) out.push(boardsMore(b, yours - (first ? 1 : 0)));
+  }
+  return out;
+}
+
+// An agent with nothing for you: its face (its picture, its name under it),
+// a tap opens its chat; held, its menu, as its row's.
+function todayFace(a) {
+  return uiCard({ kind: "face", hue: todayHue(a.repo), lead: avatar(a, "face"), title: a.assistant_name || a.task || "Agent", id: a.id,
+    open: () => todayOpen(a), unseen: false, label: `${a.assistant_name || "Agent"}: open its chat` });
+}
+
+// Projects: every other chat, under its project (in your order, each
+// foldable, + a new chat in it), pinned ones first, then the one you last
+// wrote to; what it does never moves it. For later: one folded group at the
+// end. Needs you: only what waits on you.
+function homeProjectsPart(home) {
+  const { v, p, on } = home;
+  const mine = todaySort(v, home.chats.filter((s) => !isAgent(s) && !homeOwner(s)));
+  const later = (s) => s.priority === "low" && !p.fresh.includes(s);
+  const show = (list) => (on ? list.filter(home.needing) : list);
+  const now = show(mine.filter((s) => !later(s))), put = show(mine.filter(later));
+  const groups = homeProjects(v, now).map(({ name, chats }) => {
+    const n = chats.filter(home.needing).length;
+    const add = uiTool("plus", `New chat in ${projectName(name)}`, (e) => { e.preventDefault(); e.stopPropagation(); newChatIn(name); },
+                       { cls: "home-project-new", title: `New chat in ${projectName(name)}` });
+    return uiSection(`project-${name}`, h("span", { class: `pchip ph-${todayHue(name)}` }, projectName(name)), { count: chats.length, fold: true,
+      extra: h("span", { class: "home-project-extra" }, n ? uiPill(`${n} need${n === 1 ? "s" : ""} you`, "ask") : null, add) },
+      chats.map((s) => home.card(s, { chip: false })));
+  });
+  const waiting = mine.filter(later).filter(home.needing).length;
+  const put_ = uiSection(on ? "forlater-needs" : "forlater", "For later", { count: put.length, fold: on,
+    extra: !on && waiting ? uiPill(`${waiting} need${waiting === 1 ? "s" : ""} you`, "ask") : null }, put.map((s) => home.card(s)));
+  if (on && !groups.length && !put.length) return null;
+  const none = !groups.length && !put.length ? h("div", { class: "today-clear home-none" }, h("span", {}, "No chats now."),
+    uiButton("New chat", () => boardNew(), false, "quiet")) : null;
+  return uiSection("home-projects", "Projects", { extra: on ? null : todayAll(mine.filter((s) => p.done.includes(s))) }, ...groups, put_, none);
 }
 
 // Complete all the done ones (two or more), the chats it closes its todayData.
@@ -1130,7 +1133,7 @@ function todayKey(v) {
   const m = missionsNow();
   // A card's pill says its minutes left: drawn again each minute while there's one.
   const minute = boardsTimed(v) ? Math.floor(Date.now() / 60000) : 0;
-  return JSON.stringify([todayUI.version, new Date().toDateString(), minute, v.today, v.needs, todayUI.needsOnly, todayProject(), boardsKey(),
+  return JSON.stringify([todayUI.version, new Date().toDateString(), minute, v.today, v.needs, todayUI.needsOnly, boardsKey(),
     [m.n, m.streak, m.goal, m.total], (v.sessions || []).map((s) => s.id).join(), (v.sessions || []).map((s) => [todayRowKey(s), todayTimes(s)])]);
 }
 
@@ -1148,13 +1151,13 @@ function todayRowKey(s) {
     s.moving || null, s.move_error || null]);
 }
 
-// While a task has a time, Tasks says how long it has left: looked at again
+// While a card has a time, it says how long it has left: looked at again
 // every 20 seconds (drawn again only when what it says changed, todayFill),
-// and its count with it.
+// and the count with it.
 setInterval(() => {
   if (document.visibilityState !== "visible" || !app.view || !boardsTimed(app.view)) return;
   for (const box of document.querySelectorAll(".today")) todayFill(box);
-  if (typeof modeButtons === "function") modeButtons();
+  if (typeof markWaiting === "function") markWaiting();
 }, 20000);
 
 // The times a chat's card says ("5 min ago", "Stalled 3d") and where they
@@ -1163,8 +1166,6 @@ function todayTimes(s) {
   const t = s.today || {}, quiet = t.at ? Date.now() / 1000 - t.at : 0;
   return [t.at ? autoPast(t.at) : "", Math.floor(quiet / 86400), quiet > TODAY_STALE, todayIsAnswered(s)];
 }
-
-function boardTabNow() { return typeof board !== "undefined" && board.tab === "tasks" ? "tasks" : "chats"; }
 
 // A computer's: the board (tasks.js) is the home, each chat a card.
 // The board (tasks.js) is the home, on the phone as on a computer.
@@ -1183,25 +1184,26 @@ function todayFill(box, force, top = null) {
   // A search on the board: what it found stays (a task's button pressed
   // there, a loop's Done), drawn again as it is now (tasks.js boardSearchDraw).
   if (onBoard && board.query) return boardSearchDraw();
-  const only = onBoard ? boardTabNow() : null;
-  const key = `${only}|${todayKey(app.view)}`;
+  // The page it shows: the home, or a board open in its place (#/b/<board>).
+  const page = typeof boardsUI !== "undefined" && boardsUI.open ? `b:${boardsUI.open}` : "home";
+  const key = `${page}|${todayKey(app.view)}`;
   if (!force && box.dataset.key === key) return;
-  const tab = (box.dataset.key || "").startsWith(`${only}|`);      // it shows this tab now (not another, a search, the welcome)
+  const same = (box.dataset.key || "").startsWith(`${page}|`);      // it shows this page now (not another, a search, the welcome)
   box.dataset.key = key;
   const scroller = box.closest(".scroll, .board-scroll");
   if (top === null) top = scroller ? scroller.scrollTop : 0;
-  // A tab as it was last drawn, when nothing changed since (Chats, Tasks,
-  // Chats again): its cards as they were, not drawn again.
+  // A page as it was last drawn, when nothing changed since (the home, a
+  // board, the home again): its cards as they were, not drawn again.
   box.drawn = box.drawn || new Map();
-  const was = box.drawn.get(only);
+  const was = box.drawn.get(page);
   const cached = !force && was && was.key === key;
-  const nodes = cached ? was.nodes : todayNodes({ board: onBoard, only });
+  const nodes = cached ? was.nodes : todayNodes({ board: onBoard });
   if (onBoard) boardMarkIn(nodes);      // the card the keys are on, lit as it will be (tasks.js)
-  // The same tab as it shows: only what changed drawn again (todayPatch),
+  // The same page as it shows: only what changed drawn again (todayPatch),
   // the rest kept as it is, under your finger, in focus, a box you write in.
-  const patched = !cached && tab && todayPatch(box, nodes);
+  const patched = !cached && same && todayPatch(box, nodes);
   if (!patched) keepFocus(box, () => box.replaceChildren(...nodes));
-  box.drawn.set(only, { key, nodes: [...box.childNodes] });
+  box.drawn.set(page, { key, nodes: [...box.childNodes] });
   if (scroller) scroller.scrollTop = top;
   if (onBoard) boardMark();      // (one gone: the one in its place)
 }
@@ -1246,8 +1248,7 @@ function todayShape(el) {
 function todayRedraw(changed = true) {
   if (changed) todayUI.version++;
   for (const box of document.querySelectorAll(".today")) todayFill(box);
-  if (typeof modeButtons === "function") modeButtons();      // the tabs' counts
-  if (typeof markWaiting === "function") markWaiting();      // the tab's title, the icon's badge (manage.js)
+  if (typeof markWaiting === "function") markWaiting();      // the page's title, the icon's badge (manage.js)
 }
 
 // Settings → Today: the loops file.

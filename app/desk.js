@@ -1537,10 +1537,9 @@ function chime(v) {
 // has it: Omarchy only Ctrl+Alt+Del and Tab, a browser lets a page have it,
 // a Mac too (Option alone types é and ñ, and jumps words), a box and a
 // terminal type nothing with it. The arrows move: ← back, → into the chat
-// lit, ↑ ↓ Chats or Tasks. H and L are ← and →, as vim's; J and K are Chats
-// and Tasks, left and right on the keyboard as the tabs are on the board. (Not
-// from chat to chat: the board's order changes as they work, so where that
-// would land is anyone's guess.) The rest each do one thing; what else there
+// lit, ↑ ↓ the home's Agents or Projects. H and L are ← and →, as vim's; J
+// and K are ↑ and ↓. (Not from chat to chat: the board's order changes as
+// they work, so where that would land is anyone's guess.) The rest each do one thing; what else there
 // is to do is in the menu (M), and / (or ?) shows them all. Never Space: Alt+Space (and Right Alt)
 // is Omarchy's dictation, and a desktop can take Ctrl+Alt+Space for it too.
 // Esc is Claude Code's: it stops Claude (chat.js navKey); plain keys only
@@ -1548,9 +1547,9 @@ function chime(v) {
 
 const APP_KEYS = {
   ArrowLeft: () => keysBack(), ArrowRight: () => keysInto(),
-  ArrowUp: () => keysTab(-1), ArrowDown: () => keysTab(1),
+  ArrowUp: () => keysPart("agents"), ArrowDown: () => keysPart("projects"),
   KeyH: () => keysBack(), KeyL: () => keysInto(),
-  KeyJ: () => keysTab(-1), KeyK: () => keysTab(1),
+  KeyJ: () => keysPart("agents"), KeyK: () => keysPart("projects"),
   Enter: () => boardNew(), NumpadEnter: () => boardNew(),
   KeyM: () => deskMenu(),
   KeyW: () => closeCurrent(),
@@ -1645,8 +1644,8 @@ function openChat() {
 }
 
 // Ctrl+Alt+← (H): back. A chat: the board, where you were (the phone's
-// terminal: its chat first, as its ‹ does); a board open in Tasks: Tasks;
-// the new chat's box: put away (what you wrote stays).
+// terminal: its chat first, as its ‹ does); a board open: where you opened
+// it from; the new chat's box: put away (what you wrote stays).
 function keysBack() {
   if (app.desk && desk.current) return boardBack();
   if (!app.desk && app.session) {
@@ -1843,15 +1842,11 @@ window.addEventListener("blur", () => {
   if (desk.talkDown !== null && desk.talkDown !== undefined) talkLetGo(Infinity);
 });
 
-// Ctrl+Alt+↑ / ↓ (J / K): the board's tab before or after, Chats then Tasks
-// (from a chat: the board, on that tab). At the first or the last, it stays.
-function keysTab(n) {
-  const at = BOARD_TABS.indexOf(board.tab);
-  const tab = BOARD_TABS[Math.max(0, Math.min(BOARD_TABS.length - 1, at + n))];
-  const open = openId();
-  if (tab === board.tab && !open) return;
-  if (open && !app.desk) go("#/");
-  boardTab(tab);
+// Ctrl+Alt+↑ / ↓ (J / K): the home's Agents / Projects, the keys on its
+// first card (from a chat or a board: the home first).
+function keysPart(part) {
+  if (openId() && !app.desk) { go("#/"); return setTimeout(() => boardPart(part)); }
+  boardPart(part);
 }
 
 // The side panel closed, or back on the tab it had.
@@ -2067,10 +2062,11 @@ function deskMenu() {
       : s && uiPreviews(s).length ? { label: "Open the preview", icon: "preview", key: "Ctrl+Alt+O", act: () => uiPreviewGo(s) } : null,
     s && desk.current ? { label: "View", icon: "status", desk: true, group: () => ({ title: "View", items: viewItems() }) } : null,
     s && desk.current ? { label: "This chat", icon: "more", desk: true, group: () => ({ title: s.task || where(s), items: sessionItems(s) }) } : null,
-    !open && boardTabNow() === "chats" && !board.query ? { label: todayUI.needsOnly ? "Show every chat" : "Only what needs you", icon: "waiting", act: () => todayNeedsOnly(!todayUI.needsOnly) } : null,
-    !open && !board.query && (todayProject() || todayProjects().length > 1)
-      ? { label: todayProject() ? `Only ${projectName(todayProject())}` : "Only one project…", icon: "project", detail: todayProject() ? "pick another, or all" : "its chats and its boards",
-          group: () => ({ title: "Show one project", items: todayProjectItems() }) } : null,
+    !open && !board.query && !boardsUI.open ? { label: todayUI.needsOnly ? "Show everything" : "Only what needs you", icon: "waiting", act: () => todayNeedsOnly(!todayUI.needsOnly) } : null,
+    s && isAgent(s) && boardsOf(s).length ? { label: boardsOf(s).length > 1 ? `${s.assistant_name || "Its"} boards` : `${s.assistant_name || "Its"} board`, icon: "board",
+      detail: boardsOf(s).length > 1 ? "" : boardsOf(s)[0].title, group: boardsOf(s).length > 1 ? () => ({ title: "Boards",
+        items: boardsOf(s).map((b) => ({ label: b.title, icon: "board", detail: boardsYoursOf(b) ? `${boardsYoursOf(b)} for you` : "", act: () => boardsGo(b.key, open === s.id ? s.id : null) })) }) : undefined,
+      act: boardsOf(s).length > 1 ? undefined : () => boardsGo(boardsOf(s)[0].key, open === s.id ? s.id : null) } : null,
     { label: "Automations", icon: "clock", detail: autoState.failed ? `${autoState.failed} failed last time` : "what runs by itself", act: () => automationsSheet() },
     { label: "Theme, font and wallpaper…", icon: "image", act: () => openLook() },
     { label: "Sound…", icon: "status", detail: "the chimes", act: () => soundSheet(null) },
@@ -2127,8 +2123,9 @@ function sessionItems(s) {
                                               : { label: "Put to sleep", act: () => sleepSession(s) }]),
     { label: s.assistant === "main" ? "Your assistant…" : s.assistant === "agent" ? `${s.assistant_name || "Agent"}, an agent…` : "Make it an agent…",
       detail: isAgent(s) ? "name, picture, chime" : "or your assistant", act: () => agentSheet(s) },
-    // Its boards (Tasks): each a tap away.
-    ...boardsLedBy(s).map((b) => ({ label: b.title, icon: "organize", detail: b.yours ? `its board · ${b.yours} for you` : "its board", act: () => boardsGo(b.key) })),
+    // Its boards: each a tap away (Back: this chat again).
+    ...boardsOf(s).map((b) => ({ label: b.title, icon: "board", detail: boardsYoursOf(b) ? `its board · ${boardsYoursOf(b)} for you` : "its board",
+                                 act: () => boardsGo(b.key, desk.current === s.id ? s.id : null) })),
     // Your assistant and your agents are on top whatever their priority.
     ...(isAgent(s) ? [] : LEVELS.slice().reverse().map((p) => ({ label: PRIORITY[p], detail: on((s.priority || "normal") === p),
                                                 act: () => priorityNow(s, p).catch(() => {}) }))),
@@ -2159,13 +2156,13 @@ function showKeys() {
     h("div", { class: "keys-table" }, ...keys.map(([k, what]) => h("div", { class: "keys-row" }, h("kbd", {}, k), h("span", {}, what))))];
   sheet(sheetHead("Keys", "Ctrl+Alt does, Esc stops"),
     ...part("Anywhere, even typing", [["Ctrl+Alt+← / →", "Back to the board / into the chat lit"],
-      ["Ctrl+Alt+↑ / ↓", "Chats / Tasks"], ["Ctrl+Alt+H / L", "← / →, as vim's"], ["Ctrl+Alt+J / K", "Chats / Tasks, as the tabs sit"], ["Ctrl+Alt+↵", "New chat"], ["Ctrl+Alt+M", "The menu: everything else, any chat by name"],
+      ["Ctrl+Alt+↑ / ↓", "The home's Agents / Projects"], ["Ctrl+Alt+H / L", "← / →, as vim's"], ["Ctrl+Alt+J / K", "↑ / ↓, as vim's"], ["Ctrl+Alt+↵", "New chat"], ["Ctrl+Alt+M", "The menu: everything else, any chat by name"],
       ["Ctrl+Alt+W", "Complete the chat's mission, with Undo"], ["Ctrl+Alt+T", "Its terminal; again, back to the chat"],
       ["Ctrl+Alt+O", "Its preview beside the chat (on the board: open it); again, the chat alone"], ["Ctrl twice  or  Ctrl+Alt+D", "Dictate: hold the second, or tap it and Ctrl again"], ["Ctrl+Alt+/", "These keys"]]),
     ...part("Stop", [["Esc", "Stop Claude, as in Claude Code (on its question: no). Nothing else."]]),
     ...part("On the board", [["j / k  or  ↓ / ↑", "Next / previous card"], ["g / G  or  Home / End", "First / last card"],
       ["l / h  or  → / ←", "Along a card's buttons / back out"], ["Enter", "Open the chat; on a button, press it"],
-      ["1 – 4", "Pick that answer on the card"], ["Tab", "Chats / Tasks"], ["/", "Search"],
+      ["1 – 4", "Pick that answer on the card"], ["Tab", "Agents / Projects"], ["/", "Search"],
       ["Tab / Shift+Tab  in a new chat", "The next / previous project"]]),
     ...part("In a chat: it opens in the box", [["Enter / Shift+Enter", "Send / a new line"],
       ["↑  with nothing above it", "Up onto the messages"], ["Page Up / Down", "Scroll the messages, still writing"],

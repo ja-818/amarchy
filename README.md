@@ -24,9 +24,10 @@ One board says which one needs you and what for. You answer with a tap.
 
 ## What you get
 
-- **A board that says who needs you.** **Needs you** filters to the chats waiting on you,
-  the project filter to one project's chats and boards, **At work** has the busy ones, and **Now** and **For later** are in the order you decide. A
-  chat's question shows on its card: answer it there, without opening the chat.
+- **A board that says who needs you.** Your **Agents** beside your **Projects**, on one
+  screen: what each agent needs from you sits right under it, and every coding chat
+  under its project, in the order you decide. **Needs you** filters to what waits on
+  you. A chat's question shows on its card: answer it there, without opening the chat.
 - **Briefings, not walls of text.** Every reply opens with what happened, what was checked and
   what's on you. Your choices are buttons; the details stay folded until you want them.
 - **Questions and permissions as buttons.** When Claude needs a yes, a choice or a plan
@@ -61,8 +62,10 @@ One board says which one needs you and what for. You answer with a tap.
   provider bills you, never amarchy), sets it up with Claude Code and amarchy, puts it on your
   tailnet and on your board. Then Sign in to Claude there, from the app.
 - **Agents with a job.** A chat that never ends: your inbox, your X account, Monday's report.
-  It texts you like a coworker and keeps what needs you on **Tasks**, as boards: comment on a
-  card and it revises it, write it a task and it helps you get it done. Approving is yours alone.
+  It texts you like a coworker, and what it needs from you (a post to approve) sits right
+  under its name on your home, with the buttons: approve with a tap, comment on a card and
+  it revises it. Approving is yours alone. Real work, it starts as missions of its own:
+  chats that ask you on their own cards, and that it hears back from when they're done.
   Each has a character it picks with you, a tone and an emoji it chats with (Calcifer: a proud,
   grumpy fire demon under contract, 🔥), and stays in it in every message.
 - **On your phone, in your browser, and on your desktop.** An app you add to your home
@@ -134,9 +137,11 @@ More in the guide: [On Omarchy](docs/guide.md#on-omarchy).
 
 ## The app
 
-- **The list**: your chats, each with its name, what it's doing ("Needs your answer",
-  "Working", "Done", "Ready") and its project, in **At work** (folded, on top) and two lists you decide: **Now**
-  (pinned on top) and **For later**. Only working moves a card; **Needs you** filters to what waits on you, **All projects ▾** to one project.
+- **The home**: **Agents** (your assistant and your agents, each with what it needs from
+  you under it, and its missions) beside **Projects** (each project's chats, each with its
+  name and what it's doing: "Needs your answer", "Working", "Done", "Ready"; pinned on top,
+  **For later** folded at the end). On the phone, one under the other. Nothing moves a
+  card; **Needs you** filters to what waits on you.
 - **The chat**: what you said, what Claude says, the steps it took (folded into one line you
   can open), and the cards for its questions and permissions. Under it, the box you type in,
   with the model and how Claude asks for permission.
@@ -155,7 +160,7 @@ Claude**, as in Claude Code, and nothing else; every other key only moves, or ty
 | Key | |
 | --- | --- |
 | `Ctrl+Alt+←` / `→` (or `H` / `L`) | Back to the board / into the chat lit |
-| `Ctrl+Alt+↑` / `↓` (or `J` / `K`) | Chats / Tasks |
+| `Ctrl+Alt+↑` / `↓` (or `J` / `K`) | The home's Agents / Projects |
 | `Ctrl+Alt+↵` | New chat |
 | `Ctrl+Alt+M` | **The amarchy menu: everything else, and any chat by its name** |
 | `Ctrl+Alt+W` | Complete the chat's mission (close it, with Undo) |

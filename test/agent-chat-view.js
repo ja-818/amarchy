@@ -2,8 +2,9 @@
 // and on a computer alike. On the board, each is a conversation's row: its
 // picture, its name over its last message (typing… while it works, what it
 // asks you when it does), when it wrote, and how many of its messages you
-// haven't read, a round count; on top whatever it does: asking you, its row
-// has the answers. Its chat: its messages in bubbles on the left, yours on the
+// haven't read, a round count; in the home's Agents whatever it does:
+// asking you, its row has the answers; one read, with nothing for you, just
+// its face in a row at the end. Its chat: its messages in bubbles on the left, yours on the
 // right, each with its time (yours with ticks), the day between them, its
 // steps one quiet line, a tap away, never open by themselves; what a script
 // or another chat sent, a quiet line in the middle; three dots while it
@@ -33,7 +34,7 @@ const today = (h, m) => { const d = new Date(NOW * 1000); d.setHours(h, m, 0, 0)
 // Scout: three messages you haven't read, the last two minutes ago.
 const SCOUT = { id: "scout-scout", repo: "scout", name: "scout", task: "Scout", status: "idle", engine: "chat", path: "/tmp/sc",
                 assistant: "agent", assistant_name: "Scout", picture: "", chime: "fairy", today: T({}), unseen: true,
-                said: "Two posts worth a reply tonight. Both are on your Tasks.", said_at: Math.floor(NOW - 120), unread: 3 };
+                said: "Two posts worth a reply tonight. Both are on my board.", said_at: Math.floor(NOW - 120), unread: 3 };
 // Fireship: read, quiet since yesterday.
 const FIRESHIP = { id: "fireship-fireship", repo: "fireship", name: "fireship", task: "", status: "idle", engine: "chat", path: "/tmp/fs",
                    assistant: "agent", assistant_name: "Fireship", picture: "", chime: "elementary", today: T({}),
@@ -49,7 +50,7 @@ const ITEMS = [
   { kind: "tool", id: "t1", name: "Bash", input: { command: "bin/x-hunt --hours 3" }, key: "c2:0", at: yesterday(21, 3) },
   { kind: "result", tool: "t1", error: false, text: "8 posts", key: "c3:0", at: yesterday(21, 3) },
   { kind: "claude", text: "Found two. **@levelsio** on AI replies, and a thread on Omarchy.", key: "c4:0", at: yesterday(21, 4) },
-  { kind: "claude", text: "Both are on your Tasks, with a button each.\n\n```link label=\"Open the thread\"\nhttps://x.com/a/status/1\n```", key: "c5:0", at: yesterday(21, 4) },
+  { kind: "claude", text: "Both are on my board, with a button each.\n\n```link label=\"Open the thread\"\nhttps://x.com/a/status/1\n```", key: "c5:0", at: yesterday(21, 4) },
   { kind: "user", text: "Ritual (automatic timer): run the hunt skill. Read and follow ~/Work/scout/.claude/skills/hunt/SKILL.md", turn: true, from: "script", key: "u2:0", at: today(8, 0) },
   { kind: "user", text: "<cross-session-message from=\"uds:/run/x.sock\" from-name=\"post-amarchy-14\" from-mode=\"bypass\">Mission report: the post is live.</cross-session-message>", key: "u3:0", at: today(8, 1) },
   { kind: "claude", text: "Morning! The amarchy post is live. Two more targets tonight.", key: "c6:0", at: today(8, 2) },
@@ -82,13 +83,14 @@ async function run(browser, port, layout) {
     time: (c.querySelector(".tcard-time") || {}).innerText || "", lit: !!c.querySelector(".tcard-time.on"),
     count: (c.querySelector(".ui-unread") || {}).innerText || "", complete: [...c.querySelectorAll(".tbtn")].some((b) => /Complete|Seen/.test(b.innerText)),
     pill: !!c.querySelector(".tpill") })));
-  const scout = rows.find((r) => r.id === "scout-scout") || {}, fire = rows.find((r) => r.id === "fireship-fireship") || {}, jaken = rows.find((r) => r.id === "me-jaken") || {};
-  check(where, rows.map((r) => r.id).join() === "me-jaken,scout-scout,fireship-fireship", `your assistant and your agents, on top, in order (${rows.map((r) => r.id).join()})`);
+  const scout = rows.find((r) => r.id === "scout-scout") || {}, jaken = rows.find((r) => r.id === "me-jaken") || {};
+  check(where, rows.map((r) => r.id).join() === "me-jaken,scout-scout", `your assistant and your agents with something for you, in Agents, in order (${rows.map((r) => r.id).join()})`);
   check(where, scout.two && scout.avatar >= 40 && scout.name === "Scout", `a row: its picture, big, and its name (${JSON.stringify(scout)})`);
   check(where, /Two posts worth a reply/.test(scout.sub), "its last message under its name");
   check(where, scout.count === "3" && scout.lit && /\d/.test(scout.time), `how many you haven't read, its time lit (${scout.count}, ${scout.time})`);
   check(where, jaken.count === "1", "your assistant's too");
-  check(where, !fire.count && fire.time === "Yesterday" && !fire.lit, `read: no count, its time quiet (${fire.time})`);
+  check(where, !rows.some((r) => r.id === "fireship-fireship") && await p.evaluate(() => !!document.querySelector('.today-home-agents .ui-faces .tcard.k-face[data-id="fireship-fireship"]')),
+    "one you've read, with nothing for you: just its face, in the row at the end");
   check(where, !rows.some((r) => r.complete || r.pill), "no Complete, no Seen, no state pill on them");
   const row = await p.evaluate(() => { const c = document.querySelector(".board-today .tcard[data-id=scout-scout]"), r = (q) => c.querySelector(q).getBoundingClientRect();
     return { side: r(".ui-unread").left > r(".tcard-sub").right - 2, under: r(".ui-unread").top >= r(".tcard-time").bottom - 1, sub: r(".tcard-sub").top >= r(".tcard-title").bottom - 1 }; });

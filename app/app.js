@@ -39,6 +39,7 @@ const ICONS = {
   stop: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
   search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>',
   organize: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 6h16M4 12h10M4 18h6"/></svg>',
+  board: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="11" rx="1"/><rect x="17" y="4" width="4" height="7" rx="1"/></svg>',      // an agent's board: its columns
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   brand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M8.2 16.8 12 7l3.8 9.8M9.6 13.4h4.8"/></svg>',
@@ -970,7 +971,7 @@ function closeList() {
 function badge() { markWaiting(); }
 
 // The phone's home: the board (tasks.js), the very one a computer has:
-// Chats | Tasks, the search, the tools, New chat, the same
+// your agents and your projects, the search, the tools, New chat, the same
 // cards. Only its layout fits the phone (today.css). A chat opens over it
 // (SessionView); back, it's where you were.
 function homeView() {
@@ -1134,9 +1135,9 @@ function sessionActions(s) {
   return [
     h("button", { class: "control wide", onclick: () => renameSheet(s) }, "Rename…"),
     h("button", { class: "control wide", onclick: () => agentSheet(s) }, agentMenuLabel(s)),
-    // Its boards (Tasks): each a tap away.
-    ...boardsLedBy(s).map((b) => h("button", { class: "control wide", onclick: () => boardsGo(b.key) },
-      `${b.title}${b.yours ? ` · ${b.yours} for you` : ""}`)),
+    // Its boards: each a tap away (Back: its chat again, when it's open).
+    ...boardsOf(s).map((b) => h("button", { class: "control wide", onclick: () => boardsGo(b.key, app.session && app.session.id === s.id ? s.id : null) },
+      `${b.title}${boardsYoursOf(b) ? ` · ${boardsYoursOf(b)} for you` : ""}`)),
     sleepButton(s),
     ...moveButtons(s),      // Move to <machine>… (manage.js)
   ].filter(Boolean);
@@ -3086,7 +3087,6 @@ document.addEventListener("visibilitychange", () => {
     if (app.session) app.session.close();
   } else {
     openList();
-    if (backFromAway() && board.tab === "tasks") boardTab("chats");       // home again: your chats first
     if (app.session && backFromAway()) go("#/");
     else if (app.session) app.session.reopen();
   }
