@@ -389,26 +389,40 @@ plugin_sum() {
   (cd "$repo/omarchy/plugin" && find . -type f ! -name '.*' -print0 | LC_ALL=C sort -z | xargs -0 cksum) | cksum
 }
 
+# The link to the plugin replaced by a new one to the same place, in one
+# step (a rename over it). The shell's watcher sees the plugin's entry in its
+# folder change, as when you edit a plugin, and reloads it with fresh code.
+# The new link waits under a hidden name, which the watcher ignores.
+plugin_relink() {
+  local tmp
+  tmp="$(dirname "$plugin_dir")/.$plugin_id.amarchy-new"
+  rm -f "$tmp"
+  ln -s "$repo/omarchy/plugin" "$tmp" 2>/dev/null && mv -Tf "$tmp" "$plugin_dir" 2>/dev/null && return 0
+  rm -f "$tmp"
+  return 1
+}
+
 # The running shell on the Ⓐ as this checkout has it now. The shell watches
 # its plugins folder (inotifywait -r), which doesn't follow the link into
 # this checkout: an update that changes the plugin's files goes unseen, and
 # the bar keeps the Ⓐ it loaded. So when they changed since it last loaded
-# them, it's asked to reload its plugins (Omarchy's reloadPlugins: "for an
-# update that kept its manifest"), once. A link just made ($1) needs none:
-# the shell sees the link come. With no shell running, it reads the files
-# when it starts. A shell that runs and didn't take it (it didn't answer,
-# or couldn't be reached from here) is asked again: on the next update, and
-# by every amarchy update in between (--plugin), so it doesn't wait for the
-# next thing shipped.
+# them, it reloads them, once: through Omarchy's reloadPlugins ("for an
+# update that kept its manifest"), else (a shell without it over IPC, as
+# Omarchy 4.5, or one that can't be reached from here) by the link replaced,
+# which its own watcher takes. A link just made ($1) needs neither: the
+# shell sees the link come. With no shell running, it reads the files when
+# it starts. Whatever didn't go through is tried again: on the next update,
+# and by every amarchy update in between (--plugin).
 plugin_fresh() {
-  local now why
+  local now
   now=$(plugin_sum)
   [[ $now == "$(cat "$plugin_read" 2>/dev/null)" ]] && return 0
-  if [[ -z ${1:-} ]]; then
-    if why=$(OMARCHY_SHELL_IPC_TIMEOUT=${OMARCHY_SHELL_IPC_TIMEOUT:-3} omarchy-shell shell reloadPlugins 2>&1 >/dev/null); then
+  if [[ -z ${1:-} ]] && shell_running; then
+    if OMARCHY_SHELL_IPC_TIMEOUT=${OMARCHY_SHELL_IPC_TIMEOUT:-3} omarchy-shell shell reloadPlugins >/dev/null 2>&1 ||
+      plugin_relink; then
       did+=("the Ⓐ reloaded in the bar")
-    elif shell_running; then
-      echo "amarchy: the bar didn't reload the Ⓐ (${why:-no answer}); asked again on the next amarchy update" >&2
+    else
+      echo "amarchy: the bar didn't reload the Ⓐ (couldn't replace $plugin_dir); tried again on the next amarchy update" >&2
       return 0
     fi
   fi
