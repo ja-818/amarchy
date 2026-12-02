@@ -11,7 +11,7 @@
 #
 #   python3 test/agent-missions.py         exits 0 when every check passed
 
-import importlib.machinery, importlib.util, io, json, os, subprocess, sys, time
+import importlib.machinery, importlib.util, io, json, os, shutil, subprocess, sys, time
 from contextlib import redirect_stdout, redirect_stderr
 from pathlib import Path
 
@@ -165,14 +165,58 @@ faked(lambda: am.mission_tell({**b, "today": {**b["today"], "goal_at": 500}}))
 check(len(sent) == 3, "its agent no longer an agent: no one told")
 run("agents", "gilfoyle-gilfoyle", "--name", "Gilfoyle")
 
-# Completed (closed): told so, merged or not.
+# Where what they were told is kept, a file instead of a folder: the streak's
+# reminder and the week's recap were written there by mistake for a while
+# (both went by MISSION_TOLD), and every second the app logged "File exists"
+# and told no one. Told all the same; those days back where the reminder
+# looks (the latest of each); the file gone, the folder in its place.
+check(am.MISSION_AGENT_TOLD != am.MISSION_TOLD, f"the reminder's days and what agents were told: apart ({am.MISSION_TOLD}, {am.MISSION_AGENT_TOLD})")
+def leftover():
+    shutil.rmtree(am.MISSION_AGENT_TOLD, ignore_errors=True)
+    am.write_file(am.MISSION_TOLD, json.dumps({"reminder": "2026-11-20", "recap": "2026-11-30"}))
+    am.MISSION_AGENT_TOLD.write_text(json.dumps({"reminder": "2026-11-28", "recap": "2026-11-23"}))
+leftover()
+err = io.StringIO()
+with redirect_stderr(err):
+    faked(lambda: am.missions_tell([{**b, "today": {**b["today"], "goal_at": 600}}]))
+check(len(sent) == 4 and "says it's done" in sent[-1]["argv"][4] and not err.getvalue(),
+      f"a file where the folder goes: his mission done, Gilfoyle told all the same ({len(sent)}, {err.getvalue()!r})")
+check(am.MISSION_AGENT_TOLD.is_dir() and (am.MISSION_AGENT_TOLD / "proj-b").read_text() == "600", "kept that he was told, in the folder")
+check(json.loads(am.MISSION_TOLD.read_text()) == {"reminder": "2026-11-28", "recap": "2026-11-30"},
+      f"the file's days back with the reminder's, the latest of each ({am.MISSION_TOLD.read_text()})")
+faked(lambda: am.missions_tell([{**b, "today": {**b["today"], "goal_at": 600}}]))
+check(len(sent) == 4, "the next second: not told again")
+# The app's start mends it too, before the sync looks at what was told.
+leftover()
+am.mission_told_mend()
+check(am.MISSION_AGENT_TOLD.is_dir() is False and not am.MISSION_AGENT_TOLD.exists()
+      and json.loads(am.MISSION_TOLD.read_text())["reminder"] == "2026-11-28", "mended on its own (the app's start)")
+leftover()
+
+# Completed (closed): told so, merged or not (a file where the folder goes
+# never stops it: it used to stop the close halfway, before its reap).
 am.preview_close = lambda s: []
-am.detach = lambda argv: None
+reaped = []
+am.detach = lambda argv: reaped.append(argv)
 am.mission_done = lambda s: None
-check(faked(lambda: am.close("proj-b")) is None, "you complete his mission")
-check(len(sent) == 4 and "completed your mission" in sent[-1]["argv"][4] and "proj-b" in sent[-1]["argv"][4] and "not merged" in sent[-1]["argv"][4] and sent[-1]["argv"][3] == "gilfoyle-gilfoyle",
+check(faked(lambda: am.close("proj-b")) is None and reaped and reaped[-1][-2:] == ["reap", "proj-b"], f"you complete his mission: closed, reaped ({reaped})")
+check(not am.MISSION_AGENT_TOLD.is_file(), "the file gone there too")
+check(len(sent) == 5 and "completed your mission" in sent[-1]["argv"][4] and "proj-b" in sent[-1]["argv"][4] and "not merged" in sent[-1]["argv"][4] and sent[-1]["argv"][3] == "gilfoyle-gilfoyle",
       f"completed: Gilfoyle told, not merged ({len(sent)}: {sent[-1]['argv'][4] if sent else ''})")
-check(faked(lambda: am.close("proj-a")) is None and len(sent) == 4, "a chat of yours completed: no one told")
+check(faked(lambda: am.close("proj-a")) is None and len(sent) == 5, "a chat of yours completed: no one told")
+
+# Telling him failing never stops the close.
+mk("proj-d", "proj", by="gilfoyle-gilfoyle")
+real_tell, reaped[:] = am.mission_tell, []
+def broken(s, closed=False):
+    raise OSError("disk gone")
+am.mission_tell = broken
+err = io.StringIO()
+with redirect_stderr(err):
+    r = am.close("proj-d")
+am.mission_tell = real_tell
+check(r is None and reaped and reaped[-1][-2:] == ["reap", "proj-d"] and "disk gone" in err.getvalue(),
+      f"telling him failed: closed and reaped all the same, said in the log ({reaped}, {err.getvalue()!r})")
 
 if failed:
     print(f"\n{len(failed)} failed:\n  " + "\n  ".join(failed))

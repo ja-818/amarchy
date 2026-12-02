@@ -4835,9 +4835,6 @@ def woke_chat(sid, buf):
             text, edited = text[:-1], True
 
 
-ANSI = re.compile(r"\x1b\[[0-9;]*m")
-
-
 def wrap(line, width, hang=""):
     """Wrap a line at spaces to width visible characters (color codes take
     none), the lines after the first indented by hang. Long words are cut."""
@@ -4989,7 +4986,10 @@ def close(sid, force=False):
     (STATUS / sid).unlink(missing_ok=True)
     mark_seen(sid)
     mission_done(s)
-    mission_tell(s, closed=True)
+    try:
+        mission_tell(s, closed=True)
+    except Exception as e:      # (its agent not told never stops the close)
+        print(f"amarchy: couldn't tell {s.get('by')} its mission was completed: {e}", file=sys.stderr)
     detach([ENTRY, "reap", sid])
     return None
 
@@ -7042,7 +7042,7 @@ def is_agent(s, crew=None):
 # turn with NO_REPLY (nothing of it shown).
 
 MISSION_BY = re.compile(r"(?:[A-Za-z0-9][\w.-]{0,62}:)?[A-Za-z0-9][\w.-]{0,120}")
-MISSION_TOLD = STATE / "mission-told"       # <chat id>: the goal (its goal_at) its agent was last told was done
+MISSION_AGENT_TOLD = STATE / "mission-told"     # <chat id>: the goal (its goal_at) its agent was last told was done
 
 
 def mission_owner_env():
@@ -7071,6 +7071,17 @@ def mission_owner(s, crew=None):
     return who["id"] if role == "near" and who else ""
 
 
+def mission_told_mend():
+    """MISSION_AGENT_TOLD is a folder, but may be a file: for a while (from
+    932676b) the streak's reminder and the week's recap were written there
+    by mistake (both went by MISSION_TOLD), and no mission's agent could be
+    told. Those days go back to MISSION_TOLD (the latest of each), and the
+    file makes way for the folder. At the app's start, and before each use."""
+    if MISSION_AGENT_TOLD.is_file():
+        told_take(sync_json(MISSION_AGENT_TOLD, {}))
+        MISSION_AGENT_TOLD.unlink(missing_ok=True)
+
+
 def mission_tell(s, closed=False):
     """Tell the agent whose mission s is (the one that started it, by) that
     it's done (its goal block says so: once for each goal it says is done),
@@ -7079,18 +7090,10 @@ def mission_tell(s, closed=False):
     by = s.get("by") if isinstance(s.get("by"), str) else ""
     if not by or s.get("setup") or is_agent(s) or (":" not in by and not is_agent({"id": by})):
         return
-    try:
-        task = s.get("task") or session_task(s, host_titles().get(s["id"], ""))      # (closing: its Claude's title, while its tmux is there)
-    except Exception:
-        task = s.get("title") or ""
-    name = f"“{task}” ({s['id']})" if task else s["id"]
-    told = MISSION_TOLD / s["id"]
-    if closed:
-        n = len((merges_read().get(s["id"]) or {}).get("merges") or [])
-        text = (f"The user completed your mission {name}, {'merged' if n else 'not merged'}. "
-                "Carry on with what it unblocks; if there's nothing for them, end with NO_REPLY.")
-        told.unlink(missing_ok=True)
-    else:
+    # Told already (each second, for each mission that's done): nothing more looked up.
+    mission_told_mend()
+    told = MISSION_AGENT_TOLD / s["id"]
+    if not closed:
         r = s.get("today") or chat_reply(s)
         if r.get("state") != "done" or not r.get("goal_at"):
             return
@@ -7099,6 +7102,17 @@ def mission_tell(s, closed=False):
                 return
         except OSError:
             pass
+    try:
+        task = s.get("task") or session_task(s, host_titles().get(s["id"], ""))      # (closing: its Claude's title, while its tmux is there)
+    except Exception:
+        task = s.get("title") or ""
+    name = f"“{task}” ({s['id']})" if task else s["id"]
+    if closed:
+        n = len((merges_read().get(s["id"]) or {}).get("merges") or [])
+        text = (f"The user completed your mission {name}, {'merged' if n else 'not merged'}. "
+                "Carry on with what it unblocks; if there's nothing for them, end with NO_REPLY.")
+        told.unlink(missing_ok=True)
+    else:
         write_file(told, str(r["goal_at"]))
         text = (f"Your mission {name} says it's done: {r.get('goal') or 'its goal is reached'}. Its card already tells "
                 "the user, with Complete: don't tell them again. Carry on with what it unblocks; if there's nothing "
@@ -24882,6 +24896,10 @@ def app_serve():
     threading.Thread(target=tailnet, daemon=True).start()
     st.peers = Peers(st)                # every paired machine's chats on the board (see "machines")
     st.peers.start()
+    try:
+        mission_told_mend()             # (before the sync's first look at what was told)
+    except OSError as e:
+        print(f"amarchy app: missions: {e}", file=sys.stderr, flush=True)
     st.sync = Sync(st)                  # your stuff the same on every machine (see "your stuff on every machine")
     st.sync.start()
     threading.Thread(target=outbox_tend, args=(st,), daemon=True).start()     # what waits for a machine, sent once it's back

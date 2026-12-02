@@ -175,6 +175,17 @@ try:
     py(alpha, "am.mission_badge('clean')")
     check(bool(until(lambda: "clean" in json.loads((gamma.home / "state/amarchy/missions-badges.json").read_text() or "{}"), limit=20)),
           "a badge earned on alpha: on gamma")
+    # The streak's reminder sent on alpha: not again on gamma. Kept in
+    # missions-told.json; never in mission-told, the folder where agents'
+    # missions keep what they were told (a file there once stopped them).
+    py(beta, "am.write_file(am.MISSION_AGENT_TOLD / 'proj-z', '7')")
+    py(alpha, "am.write_file(am.MISSION_TOLD, '{\"reminder\": \"2026-12-01\"}')")
+    told = lambda m: json.loads((m.home / "state/amarchy/missions-told.json").read_text() or "{}") if (m.home / "state/amarchy/missions-told.json").is_file() else {}
+    check(bool(until(lambda: all(told(m).get("reminder") == "2026-12-01" for m in (beta, gamma)), limit=20)),
+          f"the streak's reminder sent on alpha: marked sent on beta and gamma ({told(beta)}, {told(gamma)})")
+    check(not any((m.home / "state/amarchy/mission-told").is_file() for m in ms)
+          and (beta.home / "state/amarchy/mission-told/proj-z").read_text() == "7",
+          "what agents were told kept apart, on every machine")
 
     print("a machine off during a change")
     beta.stop()
