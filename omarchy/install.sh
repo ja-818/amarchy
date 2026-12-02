@@ -75,9 +75,13 @@ load_line="dofile(\"$repo/omarchy/hypr/amarchy.lua\") -- amarchy"
 # What omarchy/hypr/amarchy.lua said when Hyprland last read it: an update
 # that changes it (not the line that loads it) has Hyprland read it again.
 hypr_read="$state/omarchy-hypr-read"
-# What omarchy/plugin said when the running shell last loaded it (see
-# plugin_fresh).
-plugin_read="$state/omarchy-plugin-read"
+# What omarchy/plugin said when the running bar was last seen on it (see
+# plugin_fresh). The one before it (omarchy-plugin-read) was written for a
+# reload that wasn't checked, and is taken away.
+plugin_read="$state/omarchy-plugin-loaded"
+plugin_read_old="$state/omarchy-plugin-read"
+# How long the bar gets to rebuild the Ⓐ before the next way is tried.
+bar_wait=${AMARCHY_BAR_WAIT:-8}
 # What the amarchy from before put here (its plugin, "amarchy", and a theme
 # hook that ran a command it no longer has).
 old_plugin_dir="$config/omarchy/plugins/amarchy"
@@ -402,27 +406,85 @@ plugin_relink() {
   return 1
 }
 
-# The running shell on the Ⓐ as this checkout has it now. The shell watches
+# The processes the Ⓐ in the running bar follows amarchy with (`amarchy bar
+# --follow`, one for each bar it's on: python running amarchy, nothing else,
+# not a shell whose command only says those words). A bar that rebuilt the Ⓐ
+# ended them (and started its own again): how a reload is known to have
+# happened.
+bar_pids() {
+  pgrep -u "$(id -u)" -f '^[^ ]*python[0-9.]* [^ ]*/amarchy bar --follow$' 2>/dev/null | tr '\n' ' ' || true
+}
+
+# A process runs ($1): there, and not a zombie (ended, its parent not told
+# yet).
+proc_runs() {
+  local stat
+  stat=$(cat "/proc/$1/stat" 2>/dev/null) || return 1
+  stat=${stat##*) }
+  [[ ${stat%% *} != Z ]]
+}
+
+# None of these ($1) runs any more, within $bar_wait seconds.
+bar_rebuilt() {
+  local pid alive deadline=$((SECONDS + bar_wait))
+  while :; do
+    alive=0
+    for pid in $1; do
+      proc_runs "$pid" && alive=1
+    done
+    ((alive)) || return 0
+    ((SECONDS < deadline)) || return 1
+    sleep 0.5
+  done
+}
+
+# Omarchy's shell restarted (omarchy restart shell: it refuses while the
+# screen is locked, and returns once the new one answers), bounded.
+shell_restart() {
+  if command -v omarchy-restart-shell >/dev/null; then
+    timeout 150 omarchy-restart-shell >/dev/null 2>&1
+  else
+    command -v omarchy >/dev/null && timeout 150 omarchy restart shell >/dev/null 2>&1
+  fi
+}
+
+# The running bar on the Ⓐ as this checkout has it now. The shell watches
 # its plugins folder (inotifywait -r), which doesn't follow the link into
 # this checkout: an update that changes the plugin's files goes unseen, and
-# the bar keeps the Ⓐ it loaded. So when they changed since it last loaded
-# them, it reloads them, once: through Omarchy's reloadPlugins ("for an
-# update that kept its manifest"), else (a shell without it over IPC, as
-# Omarchy 4.5, or one that can't be reached from here) by the link replaced,
-# which its own watcher takes. A link just made ($1) needs neither: the
-# shell sees the link come. With no shell running, it reads the files when
-# it starts. Whatever didn't go through is tried again: on the next update,
-# and by every amarchy update in between (--plugin).
+# the bar keeps the Ⓐ it loaded. So when they changed since the bar was
+# last seen on them, it's made to load them, once, each way checked by the
+# Ⓐ's own processes ending (bar_pids) before the next is tried:
+#   1. Omarchy's reloadPlugins ("for an update that kept its manifest"),
+#      which a shell without it over IPC (Omarchy 4.5) answers "Function
+#      not found."
+#   2. the link replaced in one step, for the shell's own watcher (which may
+#      only rescan, and keep the code it has)
+#   3. the shell restarted (Omarchy's own omarchy restart shell): a fresh
+#      shell has no old code, so that's enough; refused while the screen is
+#      locked
+# A link just made ($1) needs none: the shell sees the link come. With no
+# shell running, it reads the files when it starts; with no Ⓐ on a bar
+# (taken off it), there's nothing to rebuild: the next one is loaded fresh.
+# What didn't go through is said, and tried again by every amarchy update.
 plugin_fresh() {
-  local now
+  local now old
   now=$(plugin_sum)
+  rm -f "$plugin_read_old"
   [[ $now == "$(cat "$plugin_read" 2>/dev/null)" ]] && return 0
   if [[ -z ${1:-} ]] && shell_running; then
-    if OMARCHY_SHELL_IPC_TIMEOUT=${OMARCHY_SHELL_IPC_TIMEOUT:-3} omarchy-shell shell reloadPlugins >/dev/null 2>&1 ||
-      plugin_relink; then
+    old=$(bar_pids)
+    if [[ -z ${old// /} ]]; then
+      OMARCHY_SHELL_IPC_TIMEOUT=${OMARCHY_SHELL_IPC_TIMEOUT:-3} omarchy-shell shell reloadPlugins >/dev/null 2>&1 || true
+    elif { OMARCHY_SHELL_IPC_TIMEOUT=${OMARCHY_SHELL_IPC_TIMEOUT:-3} omarchy-shell shell reloadPlugins >/dev/null 2>&1 &&
+      bar_rebuilt "$old"; } || { plugin_relink && bar_rebuilt "$old"; }; then
       did+=("the Ⓐ reloaded in the bar")
+    elif shell_restart; then
+      # A fresh shell has no old code. What the old Ⓐ left running (if its
+      # shell didn't take it along) goes now, not at its next line.
+      kill $old 2>/dev/null || true
+      did+=("the bar restarted for the new Ⓐ")
     else
-      echo "amarchy: the bar didn't reload the Ⓐ (couldn't replace $plugin_dir); tried again on the next amarchy update" >&2
+      echo "amarchy: the bar still runs the Ⓐ from before (a reload didn't take, and Omarchy's shell didn't restart: the screen locked?); tried again on the next amarchy update" >&2
       return 0
     fi
   fi
@@ -517,7 +579,7 @@ remove_home() {
     did+=("the Ⓐ in the bar")
   fi
   shell_ask rescanPlugins >/dev/null || true
-  rm -f "$placed" "$on_right" "$plugin_read"
+  rm -f "$placed" "$on_right" "$plugin_read" "$plugin_read_old"
   hypr_line ""
   menu_block ""
   look_remove

@@ -19,6 +19,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import atexit
+import ctypes
+import select
+import signal
+import struct
+import threading
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent)); import homes      # (test/homes.py: a kill ends it as an exit does, its folders gone)
 
@@ -40,9 +46,25 @@ def check(what, ok, detail=""):
 # omarchy-shell does) or NOT_ANSWERING (one that times out); NO_MOVE: an
 # Omarchy without moveBarWidget.
 FAKE_SHELL = r'''#!/usr/bin/env python3
-import json, os, sys
+import json, os, signal, subprocess, sys
 from pathlib import Path
 home = Path(os.environ["HOME"])
+def rebuild(keep=False):
+    # The bar rebuilt the Ⓐ: its processes (amarchy bar --follow) end (keep:
+    # outlive it), and as many new ones start.
+    pids = (home / "bar-pids").read_text().split() if (home / "bar-pids").exists() else []
+    for pid in [] if keep else pids:
+        try:
+            os.kill(int(pid), signal.SIGTERM)
+        except OSError:
+            pass
+    new = [str(subprocess.Popen(["sleep", "600"], start_new_session=True).pid) for _ in pids]
+    (home / "bar-pids").write_text(" ".join(new))
+    with open(os.environ["ALL_BAR_PIDS"], "a") as f:
+        f.write(" ".join(new) + "\n")
+if sys.argv[1:2] == ["__rebuild"]:
+    rebuild(keep="--keep" in sys.argv)
+    sys.exit(0)
 with open(home / "shell-calls", "a") as f:
     f.write(" ".join(sys.argv[1:]) + "\n")
 with open(home / "shell-env", "a") as f:
@@ -59,6 +81,13 @@ if (home / "UNREACHABLE").exists():
 if (home / "OLD_SHELL").exists() and sys.argv[1:3] == ["shell", "reloadPlugins"]:
     print("Function not found.")
     sys.exit(1)
+# reloadPlugins rebuilds the Ⓐ, unless RELOAD_NOOP (a shell that answers and
+# keeps the code it has).
+if sys.argv[1:3] == ["shell", "reloadPlugins"]:
+    if not (home / "RELOAD_NOOP").exists():
+        rebuild()
+    print("ok")
+    sys.exit(0)
 if (home / "NOT_ANSWERING").exists():
     sys.stderr.write("omarchy-shell is not responding\n")
     sys.exit(1)
@@ -101,8 +130,98 @@ else:
     print("ok")
 '''
 FAKE_HYPRCTL = '#!/bin/sh\necho "$@" >> "$HOME/hyprctl-calls"\necho ok\n'
-# Omarchy's shell runs (a quickshell process) unless SHELL_DOWN is there.
-FAKE_PGREP = '#!/bin/sh\necho "$@" >> "$HOME/pgrep-calls"\n[ -e "$HOME/SHELL_DOWN" ] && exit 1\nexit 0\n'
+# Omarchy's shell runs (a quickshell process) unless SHELL_DOWN is there;
+# -f 'amarchy bar --follow': the Ⓐ's processes still alive, from bar-pids.
+FAKE_PGREP = r'''#!/bin/sh
+echo "$@" >> "$HOME/pgrep-calls"
+case " $* " in
+  *" -f "*)
+    found=1
+    for pid in $(cat "$HOME/bar-pids" 2>/dev/null); do
+      kill -0 "$pid" 2>/dev/null && { echo "$pid"; found=0; }
+    done
+    exit $found ;;
+esac
+[ -e "$HOME/SHELL_DOWN" ] && exit 1
+exit 0
+'''
+# omarchy restart shell: refused while locked (LOCKED); a fresh shell has
+# the Ⓐ's new code (rebuilt), and ORPHANS: the old Ⓐ's processes outlive it.
+FAKE_RESTART = r'''#!/bin/sh
+echo restart >> "$HOME/restart-calls"
+[ -e "$HOME/LOCKED" ] && { echo "Refusing to restart Omarchy shell while the session is locked." >&2; exit 1; }
+if [ -e "$HOME/ORPHANS" ]; then
+  old=$(cat "$HOME/bar-pids"); omarchy-shell __rebuild --keep; echo "$old" > "$HOME/orphans"
+else
+  omarchy-shell __rebuild
+fi
+exit 0
+'''
+
+# Every stand-in for the Ⓐ's processes the fakes start, ended when the test does.
+ALL_BAR_PIDS = tempfile.mkstemp(prefix="omarchy-install-bars-")[1]
+
+
+@atexit.register
+def _end_bars():
+    for pid in Path(ALL_BAR_PIDS).read_text().split():
+        try:
+            os.kill(int(pid), signal.SIGTERM)
+        except OSError:
+            pass
+    os.unlink(ALL_BAR_PIDS)
+
+
+def bars_start(home, n=1):
+    """The Ⓐ on n bars: a process each, as `amarchy bar --follow` is."""
+    # Not this test's children: ended, they go as the bar's do (reaped by
+    # their parent), not left as zombies.
+    pids = [subprocess.run(["sh", "-c", "setsid sleep 600 >/dev/null 2>&1 & echo $!"], capture_output=True,
+                           text=True).stdout.strip() for _ in range(n)]
+    (home / "bar-pids").write_text(" ".join(pids))
+    with open(ALL_BAR_PIDS, "a") as f:
+        f.write(" ".join(pids) + "\n")
+    return pids
+
+
+def alive(pid):
+    """Whether a process runs (a zombie, ended but not reaped, doesn't)."""
+    try:
+        return Path(f"/proc/{int(pid)}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+    except (OSError, ValueError, IndexError):
+        return False
+
+
+class Watcher:
+    """The shell's own plugin watcher (inotify on its plugins folder, not
+    through links), as an Omarchy whose watcher reloads a plugin whose entry
+    changed: amarchy.chats moved in or made there rebuilds the Ⓐ."""
+
+    def __init__(self, home):
+        self.home, self.stop = home, False
+        libc = ctypes.CDLL("libc.so.6", use_errno=True)
+        self.fd = libc.inotify_init1(os.O_NONBLOCK)
+        libc.inotify_add_watch(self.fd, str(home / ".config/omarchy/plugins").encode(), 0x80 | 0x100 | 0x8)
+        self.thread = threading.Thread(target=self.run, daemon=True)
+        self.thread.start()
+
+    def run(self):
+        while not self.stop:
+            if not select.select([self.fd], [], [], 0.2)[0]:
+                continue
+            buf, i = os.read(self.fd, 4096), 0
+            while i < len(buf):
+                _, mask, _, n = struct.unpack_from("iIII", buf, i)
+                name = buf[i + 16:i + 16 + n].rstrip(b"\0").decode()
+                i += 16 + n
+                if name == "amarchy.chats":
+                    subprocess.run(["omarchy-shell", "__rebuild"], env={**os.environ, "HOME": str(self.home),
+                                   "PATH": f"{self.home.parent / 'bin'}:/usr/bin:/bin", "ALL_BAR_PIDS": ALL_BAR_PIDS})
+
+    def close(self):
+        self.stop = True
+        self.thread.join()
+        os.close(self.fd)
 FAKE_SYSTEMCTL = '#!/bin/sh\necho "$@" >> "$HOME/systemctl-calls"\n'
 
 MENU_PARSE = r'''
@@ -129,10 +248,12 @@ def home_setup(base, omarchy=True):
     (fakes / "omarchy-shell").write_text(FAKE_SHELL)
     (fakes / "hyprctl").write_text(FAKE_HYPRCTL)
     (fakes / "pgrep").write_text(FAKE_PGREP)
+    (fakes / "omarchy-restart-shell").write_text(FAKE_RESTART)
     (fakes / "systemctl").write_text(FAKE_SYSTEMCTL)
     for f in fakes.iterdir():
         f.chmod(0o755)
     env = {"HOME": str(home), "PATH": f"{fakes}:/usr/bin:/bin", "HYPRLAND_INSTANCE_SIGNATURE": "test",
+           "AMARCHY_BAR_WAIT": "1", "ALL_BAR_PIDS": ALL_BAR_PIDS,
            "OMARCHY_PATH": str(SRC) if omarchy else str(Path(base) / "no-omarchy")}
     return home, env
 
@@ -197,7 +318,7 @@ def main():
         check("a new install doesn't move it again", "moveBarWidget" not in calls, calls)
         check("a new install doesn't reload the shell's plugins (it sees the link come)",
               "reloadPlugins" not in calls, calls)
-        check("what the shell loaded is kept", (home / ".local/state/amarchy/omarchy-plugin-read").is_file())
+        check("what the shell loaded is kept", (home / ".local/state/amarchy/omarchy-plugin-loaded").is_file())
         hypr = (home / ".config/hypr/hyprland.lua").read_text()
         check("hyprland.lua loads the key, at its end", hypr.rstrip().endswith(load), hypr[-200:])
         check("hyprland.lua otherwise as it was",
@@ -243,78 +364,127 @@ def main():
               "reloadPlugins" not in (home / "shell-calls").read_text())
 
         # An update that changes the Ⓐ's files: the shell doesn't see them
-        # through the link, so it reloads its plugins, once: through
-        # reloadPlugins where it has it, its link untouched.
-        read_plugin = home / ".local/state/amarchy/omarchy-plugin-read"
+        # through the link, so the bar is made to load them, once, each way
+        # checked by the Ⓐ's own processes ending (a rebuilt Ⓐ starts new
+        # ones) before the next is tried.
+        read_plugin = home / ".local/state/amarchy/omarchy-plugin-loaded"
         link = home / ".config/omarchy/plugins/amarchy.chats"
         kept = read_plugin.read_text()
+        bars_start(home, 2)
 
-        def calls_since(n):
-            return (home / "shell-calls").read_text().splitlines()[n:]
+        def since(name, n):
+            f = home / name
+            return f.read_text().splitlines()[n:] if f.exists() else []
 
         def stale():
             read_plugin.write_text("1 2\n")
-            return len((home / "shell-calls").read_text().splitlines()), os.lstat(link).st_ino
+            lines = lambda name: len((home / name).read_text().splitlines()) if (home / name).exists() else 0
+            return {"calls": lines("shell-calls"), "restarts": lines("restart-calls"), "ino": os.lstat(link).st_ino,
+                    "bars": (home / "bar-pids").read_text().split()}
 
-        n, ino = stale()
+        def rebuilt(s):
+            now = (home / "bar-pids").read_text().split()
+            return len(now) == len(s["bars"]) and not set(now) & set(s["bars"]) and not any(map(alive, s["bars"]))
+
+        s = stale()
         r = run(env)
         run(env)
-        check("Ⓐ changed by an update: the shell reloads its plugins, once",
-              calls_since(n).count("shell reloadPlugins") == 1, calls_since(n))
+        check("Ⓐ changed by an update: reloadPlugins, the Ⓐ rebuilt on both bars, once, nothing more",
+              since("shell-calls", s["calls"]).count("shell reloadPlugins") == 1 and rebuilt(s)
+              and not since("restart-calls", s["restarts"]) and os.lstat(link).st_ino == s["ino"],
+              (since("shell-calls", s["calls"]), r.stderr))
         check("Ⓐ changed by an update: says so", "the Ⓐ reloaded in the bar" in r.stdout, r.stdout)
         check("Ⓐ changed by an update: what it loaded kept", read_plugin.read_text() == kept)
-        check("Ⓐ changed by an update: reloadPlugins was enough, the link untouched", os.lstat(link).st_ino == ino)
         check("omarchy-shell gets OMARCHY_PATH", set((home / "shell-env").read_text().split()) == {str(SRC)},
               (home / "shell-env").read_text())
 
-        # A shell without reloadPlugins over IPC (Omarchy 4.5), one that
-        # doesn't answer, or one this can't reach: the link replaced in one
-        # step, which the shell's own watcher takes; still to this checkout,
-        # nothing left beside it.
-        for flag, what in (("OLD_SHELL", "a shell without reloadPlugins"), ("NOT_ANSWERING", "a shell not answering"),
-                           ("UNREACHABLE", "a shell this can't reach")):
-            n, ino = stale()
-            (home / flag).write_text("")
-            r = run(env)
-            (home / flag).unlink()
-            check(f"Ⓐ changed, {what}: the link replaced for its watcher, and done", os.lstat(link).st_ino != ino
-                  and os.readlink(link) == str(REPO / "omarchy/plugin") and read_plugin.read_text() == kept
-                  and "the Ⓐ reloaded in the bar" in r.stdout and not r.stderr.strip(), (r.stdout, r.stderr))
-            check(f"Ⓐ changed, {what}: nothing left beside the link",
-                  sorted(x.name for x in link.parent.iterdir()) == ["amarchy.chats"], list(link.parent.iterdir()))
-
-        # Neither went through (no reloadPlugins, and the folder can't take a
-        # new link): said, not taken as read, and tried again by the next
-        # amarchy update (--plugin), which takes it once it can.
-        n, ino = stale()
+        # Omarchy 4.5 (no reloadPlugins over IPC), its watcher reloading a
+        # plugin whose entry changed: the link replaced in one step does it.
+        s = stale()
         (home / "OLD_SHELL").write_text("")
-        link.parent.chmod(0o555)
+        w = Watcher(home)
         r = run(env)
-        check("Ⓐ changed, nothing went through: said, not taken as read",
-              read_plugin.read_text() == "1 2\n" and "didn't reload the Ⓐ" in r.stderr and os.lstat(link).st_ino == ino,
-              r.stderr)
-        r = run(env, "--plugin")
-        check("--plugin, still nothing: tried again later", read_plugin.read_text() == "1 2\n", r.stderr)
-        link.parent.chmod(0o755)
-        snap_before = {k: v for k, v in snapshot(home).items() if "omarchy-plugin-read" not in k}
-        r = run(env, "--plugin")
-        check("--plugin: done once it can, and says so", r.returncode == 0 and read_plugin.read_text() == kept
-              and os.lstat(link).st_ino != ino and "the Ⓐ reloaded in the bar" in r.stdout, (r.stdout, r.stderr))
-        check("--plugin: only that", {k: v for k, v in snapshot(home).items() if "omarchy-plugin-read" not in k}
-              == snap_before)
-        (home / "OLD_SHELL").unlink()
-        n = len((home / "shell-calls").read_text().splitlines())
-        r = run(env, "--plugin")
-        check("--plugin with nothing new: nothing asked, nothing said", r.stdout == "" and not calls_since(n), r.stdout)
+        w.close()
+        check("no reloadPlugins, a watcher that reloads: the link replaced, the Ⓐ rebuilt, no restart",
+              rebuilt(s) and os.lstat(link).st_ino != s["ino"] and os.readlink(link) == str(REPO / "omarchy/plugin")
+              and not since("restart-calls", s["restarts"]) and read_plugin.read_text() == kept
+              and "the Ⓐ reloaded in the bar" in r.stdout, (r.stdout, r.stderr))
+        check("the link replaced: nothing left beside it", sorted(x.name for x in link.parent.iterdir()) == ["amarchy.chats"])
 
-        # No shell running: nothing to reload (it reads the files when it
-        # starts), and nothing asked.
-        n, ino = stale()
+        # Omarchy 4.5 as Castle has it: its watcher keeps the code it has.
+        # Neither reload takes, so Omarchy's shell is restarted.
+        s = stale()
+        r = run(env)
+        check("no reloadPlugins, a watcher that doesn't reload: the shell restarted, once, the Ⓐ new",
+              since("restart-calls", s["restarts"]) == ["restart"] and rebuilt(s) and read_plugin.read_text() == kept
+              and "the bar restarted for the new Ⓐ" in r.stdout, (r.stdout, r.stderr))
+        (home / "OLD_SHELL").unlink()
+
+        # A reloadPlugins that answers and keeps its code: the same.
+        s = stale()
+        (home / "RELOAD_NOOP").write_text("")
+        r = run(env)
+        (home / "RELOAD_NOOP").unlink()
+        check("a reload that didn't rebuild the Ⓐ: the shell restarted", since("restart-calls", s["restarts"]) == ["restart"]
+              and rebuilt(s) and read_plugin.read_text() == kept, (r.stdout, r.stderr))
+
+        # The restart leaves the old Ⓐ's processes behind: they're ended.
+        s = stale()
+        (home / "OLD_SHELL").write_text("")
+        (home / "ORPHANS").write_text("")
+        r = run(env)
+        (home / "ORPHANS").unlink()
+        orphans = (home / "orphans").read_text().split()
+        check("restarted, the old Ⓐ's processes left behind: ended", orphans and not any(map(alive, orphans))
+              and read_plugin.read_text() == kept, orphans)
+
+        # The screen locked: the restart refuses. Said, not taken as read,
+        # and done by the next amarchy update (--plugin) once it can.
+        s = stale()
+        (home / "LOCKED").write_text("")
+        r = run(env)
+        check("screen locked: no restart, said, not taken as read", read_plugin.read_text() == "1 2\n"
+              and "still runs the Ⓐ from before" in r.stderr and not rebuilt(s), r.stderr)
+        r = run(env, "--plugin")
+        check("--plugin, still locked: tried again later", read_plugin.read_text() == "1 2\n", r.stderr)
+        (home / "LOCKED").unlink()
+        snap_before = {k: v for k, v in snapshot(home).items() if "omarchy-plugin" not in k}
+        r = run(env, "--plugin")
+        check("--plugin once unlocked: the shell restarted, the Ⓐ new, and said", r.returncode == 0 and rebuilt(s)
+              and read_plugin.read_text() == kept and "the bar restarted for the new Ⓐ" in r.stdout, (r.stdout, r.stderr))
+        check("--plugin: only that", {k: v for k, v in snapshot(home).items() if "omarchy-plugin" not in k} == snap_before)
+        (home / "OLD_SHELL").unlink()
+        s = stale()
+        read_plugin.write_text(kept)
+        r = run(env, "--plugin")
+        check("--plugin with nothing new: nothing asked, nothing said", r.stdout == "" and not since("shell-calls", s["calls"])
+              and not since("restart-calls", s["restarts"]), r.stdout)
+
+        # What an earlier amarchy kept (omarchy-plugin-read, for a reload it
+        # never checked, as Castle has): not taken for the bar on this code.
+        s = stale()
+        read_plugin.unlink()
+        (home / ".local/state/amarchy/omarchy-plugin-read").write_text(kept)
+        r = run(env)
+        check("the old record isn't trusted: the Ⓐ rebuilt, the old record gone", rebuilt(s) and read_plugin.read_text() == kept
+              and not (home / ".local/state/amarchy/omarchy-plugin-read").exists(), (r.stdout, r.stderr))
+
+        # The Ⓐ on no bar (taken off it): nothing to rebuild or restart.
+        (home / "bar-pids").write_text("")
+        s = stale()
+        r = run(env)
+        check("Ⓐ on no bar: no restart, taken as read", not since("restart-calls", s["restarts"])
+              and read_plugin.read_text() == kept, (r.stdout, r.stderr))
+
+        # No shell running: nothing asked; it reads the files when it starts.
+        bars_start(home, 1)
+        s = stale()
         (home / "SHELL_DOWN").write_text("")
         r = run(env)
         (home / "SHELL_DOWN").unlink()
-        check("Ⓐ changed, no shell running: taken as read, nothing reloaded", read_plugin.read_text() == kept
-              and "shell reloadPlugins" not in calls_since(n) and os.lstat(link).st_ino == ino, calls_since(n))
+        check("Ⓐ changed, no shell running: taken as read, nothing asked", read_plugin.read_text() == kept
+              and "shell reloadPlugins" not in since("shell-calls", s["calls"]) and not since("restart-calls", s["restarts"]),
+              since("shell-calls", s["calls"]))
 
         # An update that changes amarchy.lua (the window's rules), not the line
         # that loads it: Hyprland reads it again, once.
@@ -347,7 +517,7 @@ def main():
         check("uninstall takes the plugin link away", ".config/omarchy/plugins/amarchy.chats" not in gone)
         check("uninstall forgets the bar was placed", ".local/state/amarchy/omarchy-bar-placed" not in gone
               and ".local/state/amarchy/omarchy-bar-right" not in gone)
-        check("uninstall forgets what the shell loaded", ".local/state/amarchy/omarchy-plugin-read" not in gone)
+        check("uninstall forgets what the shell loaded", ".local/state/amarchy/omarchy-plugin-loaded" not in gone)
         check("uninstall forgets what Hyprland read", not (home / ".local/state/amarchy/omarchy-hypr-read").exists())
         check("uninstall says what it took", "Took away" in r.stdout, r.stdout)
         check("uninstall takes the live theme's hook and units away", not hook.exists()
@@ -463,7 +633,7 @@ def main():
             calls = (home / "shell-calls").read_text()
             if flag == "SHELL_DOWN":
                 check("update, no shell: nothing to reload, the files read when it starts",
-                      (home / ".local/state/amarchy/omarchy-plugin-read").is_file(), calls)
+                      (home / ".local/state/amarchy/omarchy-plugin-loaded").is_file(), calls)
             else:
                 check(f"update from the left, {name}: the shell reloads its plugins",
                       calls.count("shell reloadPlugins") == 1, calls)
