@@ -55,6 +55,10 @@ if (home / "SHELL_DOWN").exists():
 if (home / "UNREACHABLE").exists():
     sys.stderr.write("omarchy-shell is not running\n")
     sys.exit(1)
+# Omarchy 4.5: no reloadPlugins over IPC.
+if (home / "OLD_SHELL").exists() and sys.argv[1:3] == ["shell", "reloadPlugins"]:
+    print("Function not found.")
+    sys.exit(1)
 if (home / "NOT_ANSWERING").exists():
     sys.stderr.write("omarchy-shell is not responding\n")
     sys.exit(1)
@@ -239,48 +243,78 @@ def main():
               "reloadPlugins" not in (home / "shell-calls").read_text())
 
         # An update that changes the Ⓐ's files: the shell doesn't see them
-        # through the link, so it's asked to reload its plugins, once; one
-        # that doesn't answer is asked again next time.
+        # through the link, so it reloads its plugins, once: through
+        # reloadPlugins where it has it, its link untouched.
         read_plugin = home / ".local/state/amarchy/omarchy-plugin-read"
+        link = home / ".config/omarchy/plugins/amarchy.chats"
         kept = read_plugin.read_text()
-        read_plugin.write_text("1 2\n")
-        (home / "NOT_ANSWERING").write_text("")
-        run(env)
-        check("Ⓐ changed, shell not answering: asked again next time", read_plugin.read_text() == "1 2\n"
-              and (home / "shell-calls").read_text().count("shell reloadPlugins") == 1)
-        (home / "NOT_ANSWERING").unlink()
+
+        def calls_since(n):
+            return (home / "shell-calls").read_text().splitlines()[n:]
+
+        def stale():
+            read_plugin.write_text("1 2\n")
+            return len((home / "shell-calls").read_text().splitlines()), os.lstat(link).st_ino
+
+        n, ino = stale()
         r = run(env)
         run(env)
         check("Ⓐ changed by an update: the shell reloads its plugins, once",
-              (home / "shell-calls").read_text().count("shell reloadPlugins") == 2, (home / "shell-calls").read_text())
+              calls_since(n).count("shell reloadPlugins") == 1, calls_since(n))
         check("Ⓐ changed by an update: says so", "the Ⓐ reloaded in the bar" in r.stdout, r.stdout)
         check("Ⓐ changed by an update: what it loaded kept", read_plugin.read_text() == kept)
+        check("Ⓐ changed by an update: reloadPlugins was enough, the link untouched", os.lstat(link).st_ino == ino)
         check("omarchy-shell gets OMARCHY_PATH", set((home / "shell-env").read_text().split()) == {str(SRC)},
               (home / "shell-env").read_text())
 
-        # A shell that runs but can't be reached from here says "not running":
-        # it's asked again, by the next amarchy update (--plugin), which takes
-        # it once it can be reached.
-        read_plugin.write_text("1 2\n")
-        (home / "UNREACHABLE").write_text("")
+        # A shell without reloadPlugins over IPC (Omarchy 4.5), one that
+        # doesn't answer, or one this can't reach: the link replaced in one
+        # step, which the shell's own watcher takes; still to this checkout,
+        # nothing left beside it.
+        for flag, what in (("OLD_SHELL", "a shell without reloadPlugins"), ("NOT_ANSWERING", "a shell not answering"),
+                           ("UNREACHABLE", "a shell this can't reach")):
+            n, ino = stale()
+            (home / flag).write_text("")
+            r = run(env)
+            (home / flag).unlink()
+            check(f"Ⓐ changed, {what}: the link replaced for its watcher, and done", os.lstat(link).st_ino != ino
+                  and os.readlink(link) == str(REPO / "omarchy/plugin") and read_plugin.read_text() == kept
+                  and "the Ⓐ reloaded in the bar" in r.stdout and not r.stderr.strip(), (r.stdout, r.stderr))
+            check(f"Ⓐ changed, {what}: nothing left beside the link",
+                  sorted(x.name for x in link.parent.iterdir()) == ["amarchy.chats"], list(link.parent.iterdir()))
+
+        # Neither went through (no reloadPlugins, and the folder can't take a
+        # new link): said, not taken as read, and tried again by the next
+        # amarchy update (--plugin), which takes it once it can.
+        n, ino = stale()
+        (home / "OLD_SHELL").write_text("")
+        link.parent.chmod(0o555)
         r = run(env)
-        check("Ⓐ changed, shell running but unreachable: not taken as read, and said",
-              read_plugin.read_text() == "1 2\n" and "didn't reload the Ⓐ" in r.stderr, r.stderr)
+        check("Ⓐ changed, nothing went through: said, not taken as read",
+              read_plugin.read_text() == "1 2\n" and "didn't reload the Ⓐ" in r.stderr and os.lstat(link).st_ino == ino,
+              r.stderr)
         r = run(env, "--plugin")
-        check("--plugin, still unreachable: asked again later", read_plugin.read_text() == "1 2\n", r.stderr)
-        (home / "UNREACHABLE").unlink()
-        calls_before = (home / "shell-calls").read_text()
-        snap_before = snapshot(home)
+        check("--plugin, still nothing: tried again later", read_plugin.read_text() == "1 2\n", r.stderr)
+        link.parent.chmod(0o755)
+        snap_before = {k: v for k, v in snapshot(home).items() if "omarchy-plugin-read" not in k}
         r = run(env, "--plugin")
-        calls = (home / "shell-calls").read_text()[len(calls_before):]
-        check("--plugin: the shell reloads its plugins, and says so", r.returncode == 0
-              and calls.splitlines() == ["shell reloadPlugins"] and "the Ⓐ reloaded in the bar" in r.stdout, (calls, r.stdout))
-        check("--plugin: only that", read_plugin.read_text() == kept
-              and {k: v for k, v in snapshot(home).items() if "omarchy-plugin-read" not in k}
-              == {k: v for k, v in snap_before.items() if "omarchy-plugin-read" not in k})
+        check("--plugin: done once it can, and says so", r.returncode == 0 and read_plugin.read_text() == kept
+              and os.lstat(link).st_ino != ino and "the Ⓐ reloaded in the bar" in r.stdout, (r.stdout, r.stderr))
+        check("--plugin: only that", {k: v for k, v in snapshot(home).items() if "omarchy-plugin-read" not in k}
+              == snap_before)
+        (home / "OLD_SHELL").unlink()
+        n = len((home / "shell-calls").read_text().splitlines())
         r = run(env, "--plugin")
-        check("--plugin with nothing new: nothing asked, nothing said", r.stdout == "" and
-              (home / "shell-calls").read_text()[len(calls_before):].count("reloadPlugins") == 1, r.stdout)
+        check("--plugin with nothing new: nothing asked, nothing said", r.stdout == "" and not calls_since(n), r.stdout)
+
+        # No shell running: nothing to reload (it reads the files when it
+        # starts), and nothing asked.
+        n, ino = stale()
+        (home / "SHELL_DOWN").write_text("")
+        r = run(env)
+        (home / "SHELL_DOWN").unlink()
+        check("Ⓐ changed, no shell running: taken as read, nothing reloaded", read_plugin.read_text() == kept
+              and "shell reloadPlugins" not in calls_since(n) and os.lstat(link).st_ino == ino, calls_since(n))
 
         # An update that changes amarchy.lua (the window's rules), not the line
         # that loads it: Hyprland reads it again, once.
