@@ -641,7 +641,7 @@ async function run(browser, base, layout) {
   const server = await startServer(port, HOME);
   const browser = await pw.chromium.launch({ executablePath: findChrome() });
   try {
-    for (const layout of ONLY ? [ONLY] : ["phone", "wide"]) await run(browser, `http://127.0.0.1:${port}/`, layout);
+    for (const layout of ONLY ? [ONLY] : ["phone", "wide"]) await run(browser, `http://127.0.0.1:${port}/#/today`, layout);      // (the home: the bare address is New chat)
     if (!ONLY) for (const what of ["home", "board", "pane"]) {
       const a = JSON.stringify(shapes[`phone ${what}`]), b = JSON.stringify(shapes[`wide ${what}`]);
       check(`phone = wide (${what})`, a === b, `the same rows, lines, cards, words and buttons${a === b ? "" : ` (${a} vs ${b})`}`);

@@ -9,8 +9,9 @@
 // everywhere; Open, the whole board, Back his chat again. Projects, as it
 // always was: At work on top, folded (one working), Now (the rest, an
 // agent's mission among them with its face) and For later, folded; each card
-// naming its project; Needs you shows only what waits on you (one finished,
-// not seen). Your score is on the bar, not a row of its own. Each tab counts
+// naming its project; what waits on you (one finished, not seen) lit as
+// yours, counted on the tab, nothing over the list (no Needs you filter).
+// Your score is on the bar, not a row of its own. Each tab counts
 // what's your move in it. Tab goes from one tab to the other. The same cards
 // and words on the phone and wide. With screenshots.
 //
@@ -278,14 +279,9 @@ async function run(browser, base, layout) {
     return !!g && !!g.querySelector(".tcard-head .avatar") && !!j && !j.querySelector(".tcard-head .avatar");
   }), "an agent's mission wears its face; your own chat doesn't");
   check(where, await p.evaluate(() => { const d = document.querySelector(".today-forlater"); return !!d && d.tagName === "DETAILS" && !d.open; }), "For later: folded");
-  check(where, await p.evaluate(() => /Needs you\s*1/.test((document.querySelector(".today-summary .ui-filter") || {}).textContent || "")), "Needs you: 1, over the list");
-  // Needs you: only what waits on you (the one finished, not seen).
-  await p.click(".today-summary .ui-filter");
-  check(where, await until(p, () => { const c = [...document.querySelectorAll(".today-home-projects .tcard[data-id]")].map((x) => x.dataset.id);
-    return c.join() === "amarchy-fab" && !document.querySelector(".today-working"); }), "Needs you: only the one finished, not seen");
-  await p.screenshot({ path: path.join(SHOTS, `${where}-needs.png`), fullPage: false });
-  await p.click(".today-summary .ui-filter");
-  await until(p, () => !!document.querySelector(".today-working"));
+  check(where, await p.evaluate(() => !document.querySelector(".board-today .today-summary, .ui-filter")
+    && [...document.querySelectorAll(".today-home-projects .ticket.yours")].map((x) => x.dataset.id).join() === "amarchy-fab"),
+    "what waits on you (the one finished, not seen) lit as yours; nothing over the list (no Needs you)");
   check(where, await p.evaluate(() => store.get("board-tab") === "projects"), "the tab kept for next time");
   await p.screenshot({ path: path.join(SHOTS, `${where}-projects.png`), fullPage: false });
   shapes[where] = { agents: shape, projects: pshape };
@@ -375,7 +371,7 @@ async function run(browser, base, layout) {
   const server = await startServer(port, home);
   const browser = await pw.chromium.launch({ executablePath: findChrome(), args: ["--no-sandbox"] });
   try {
-    for (const layout of ["phone", "wide"]) if (!ONLY || ONLY === layout) await run(browser, `http://127.0.0.1:${port}/`, layout);
+    for (const layout of ["phone", "wide"]) if (!ONLY || ONLY === layout) await run(browser, `http://127.0.0.1:${port}/#/today`, layout);      // (the home: the bare address is New chat)
     if (shapes.phone && shapes.wide) {
       check("both", JSON.stringify(shapes.phone) === JSON.stringify(shapes.wide), "the phone and wide show the same tabs, agents, lines, lists, cards and words");
     }

@@ -115,33 +115,49 @@ with what's your move in it on its tab, the same on the phone and on a computer:
 
   Inside each, the chat you last wrote to comes first. A chat's state (Asks you,
   New, Done) is a label on its card and never moves it, so nothing shifts while you
-  read. **Needs you**, over them, shows only the chats waiting on you, For later's
-  too.
+  read. What waits on you is lit on its card, and counted on the tab.
 
 Each tab counts what's your move in it: on Agents, what an agent asks you, your
 agents' cards and your commitments due; on Projects, the chats waiting on you. Your
 score (the streak, today's merges) is on the bar, by the search. The
 app's icon counts both, plus the messages from your assistant and your agents you
 haven't read. `Tab` goes from one tab to the other,
-and `Ctrl+Alt+↑` / `↓` are Agents and Projects; the app opens on the one you were on
+and `Ctrl+Alt+↑` / `↓` are Agents and Projects; the board is on the one you were on
 (the first time, Agents; Projects when you have no agent yet). Hold a
 card (a right click on a computer) to pin it or put it for later. Every chat
 still notifies you, wherever it is.
 
 Your projects come in the order you choose, not alphabetically: on the home, and
-in the row over a new chat's box. **Order projects…** (in
+in a new chat's list of projects. **Order projects…** (in
 Settings, or the menu) puts them in order one at a time: up, down, to the top or
 bottom, or right before another one. A project you haven't placed comes after the
 ones you have, by name.
 
-**New chat**: pick a project, say what you want, and send. The chat starts in the
-project lit in the row over the box (your projects, in your order; **+** adds
-one): the one you tap, or step to with **Tab** in the box (**Shift+Tab**, the one
+**New chat** is a screen of its own, as ChatGPT's, and the one the app opens on
+(see [Opening the app](#opening-the-app)): **What do you want to do?**, the box, and
+under it what the chat starts with, each a tap to change: the project, where it
+runs (with two or more machines), the model and the effort. Say what you want and
+send (`Enter` with a keyboard; `Shift+Enter` is a new line). The chat starts in the
+project under the box (a tap on it: your projects, in your order, and **New
+project…**): the one you pick, or step to with **Tab** in the box (**Shift+Tab**, the one
 before), else one that what you wrote names ("fix the login page in jaken" starts in jaken, and says
-so), else the last one you used. The chat shows up at once in the list, with a
+so), else the last one you used. **Agents** or **Projects** on the bar (or
+`Ctrl+Alt+←`) is the board again, your words kept for the next time. Started, you're
+on Projects, where the chat shows up at once, with a
 spinning row while it sets up: it fetches the latest of the base branch, makes the
 worktree, and starts Claude. If that fails (say, a bad base branch), it says why
 and the chat goes away; without a network it starts from what was fetched last.
+
+### Opening the app
+
+Opening amarchy is for something new, as ChatGPT's: it's on **New chat**, not the
+chat you left nor the board, whether it's the phone's app launched, the desktop
+app's window closed and opened again, or the bare address in a browser tab. On
+the phone, back after 10 minutes or more away, it's on New chat again (back
+sooner, where you were). The rest open what they name: a notification you tap
+its chat, a link its chat or board (`#/today` the board), a reload where it was,
+and a chat with words or an answer you haven't sent stays. With no project yet,
+it's the welcome, to add one.
 
 **Close** a chat when you're done with it. Closing asks first if it has uncommitted
 changes, and says what would be lost. Its Claude exits as if you had quit it, any
@@ -291,21 +307,21 @@ search reads names, projects and branches.
   with it.
 - **Settings** (the gear) picks the chimes, your assistant and agents, your projects, the
   look, the sleep time, what tells you, dictation, secrets, the terminals and the
-  links. **New project…** is there too, and the **+** by a new chat's projects.
-- **The box under the list**, **What do you want to do?**, starts a new chat: say
-  it, typed or dictated with its mic, and send. Over it, your projects in a row,
-  the one it starts in lit (tap another); under it, the model (**on Opus 5.5 ▾**): the model you pick there
-  stays the one every new chat starts on, on every phone and browser of yours,
-  until you pick another (Opus until you do; a chat's own model is still its
-  composer's to change). With no project yet, the app opens on a welcome (and, the first time on that
+  links. **New project…** is there too, and at the end of a new chat's projects.
+- **New chat** (the **+** at the top) is a screen of its own, **What do you want
+  to do?**, with the box at the bottom, over the keyboard: say it, typed or
+  dictated with its mic, and send with the arrow (the keyboard's return is a new
+  line). Under it, the project (tap it for another), the model (**on Opus 5.5 ▾**)
+  and the effort: the model you pick there stays the one every new chat starts on,
+  on every phone and browser of yours, until you pick another (Opus until you do; a
+  chat's own model is still its composer's to change). With no project yet, the app opens on a welcome (and, the first time on that
   phone, [the tour](#the-tour) over it): what it
   does in a sentence, and **Add a project from GitHub** or **Start an empty
   project**.
-- **Opening the app is for something new**: back after 10 minutes or more away,
-  it's on Today, not the chat you left (the **+** at the top brings up **What do
-  you want to do?** in one tap)
-  (back sooner, the same chat; a notification you tap still opens its chat, and a
-  chat with an answer half given stays).
+- **Opening the app is for something new** (see [Opening the app](#opening-the-app)):
+  launched, or back after 10 minutes or more away, it's on New chat, not the chat
+  you left (back sooner, the same chat; a notification you tap still opens its
+  chat, and a chat with an answer half given stays).
 - **Share to Amarchy**: a screenshot or photo, from the phone's share sheet to a
   chat. Open Amarchy and **Send it to a chat** is waiting, on every screen of
   yours: **Send** by a chat sends it as it is; a chat tapped opens with it in the
@@ -400,9 +416,9 @@ host's chats without anything else installed.
   you**, a line for each of what they need from you.
 - **Projects**: every chat a card (its project, its state, its goal and what it
   last said, its question's buttons), in **At work** (folded), **Now** and **For
-  later**: pinned on top, then the one you last wrote to.
-  **Needs you** shows only what asks you, what's blocked, what was interrupted
-  (**Resume**) and what finished that you haven't opened yet. A done chat's
+  later**: pinned on top, then the one you last wrote to. What asks you, what's
+  blocked, what was interrupted (**Resume**) and what finished that you haven't
+  opened yet are lit as yours, and counted on the tab. A done chat's
   **Review** opens the link its last reply gave, **Complete mission** closes it,
   with Undo; **Complete all**, on Now's head, closes every done one.
 - **An agent's chat** has its board beside it: the side panel's **Board**, open by
@@ -467,14 +483,18 @@ host's chats without anything else installed.
   Claude's own menu), `Tab` is the other tab, Agents or Projects (`Shift+Tab` too), `/` the search.
   A plain key never does more: what does something is `Ctrl+Alt` and a key, on
   the card lit (see [Keys](#keys)).
-- **New chat** is **What do you want to do?** at the top of the board: a big box
-  with the project and the model under it (the model stays the default of every
-  new chat, as on the phone), the mic, and the picture button. A **screenshot
+- **New chat** is a screen of its own, in the middle of the window: **What do you
+  want to do?** over the box, and under it the project, where it runs, the model
+  (it stays the default of every new chat, as on the phone) and the effort; the
+  mic, and the picture button. The app opens on it, and so does the desktop app's
+  window closed and opened again (see [Opening the app](#opening-the-app)). A **screenshot
   pasted** into it (`⌘V`, `Ctrl+V`), or a picture dropped on it or picked, goes
   with what you wrote: Claude sees it with its first message. `Enter` starts it
-  and you stay on the board, on with the rest (as after sending any chat
-  something): it works under **At work**, and shows under **Needs you** once it's
-  done. `Esc` in its empty box (or `Ctrl+Alt+←`) puts it away.
+  (`Shift+Enter`, a new line), even in a window too narrow for this layout, and
+  you're on the board's Projects, on with the rest (as after sending any chat
+  something): it works under **At work**, and is lit as yours once it's done.
+  **Agents** or **Projects** on the bar (or `Ctrl+Alt+←`) is the board again; `Esc`
+  does nothing there (it only stops Claude).
 - **A chat opened**, with a click or the keys (`Enter` on its card), takes the
   whole window, the keys in its box: write (or, when it asks you something, on
   its card: answer, approve). `↑` with nothing above it in the box goes up onto
@@ -1079,7 +1099,7 @@ waited on still ran in the background (a CI watch, a test run): that stopped too
 before it ended, and its Claude would wait forever for it. Its chat says what
 stopped, over the box you type in ("Stopped before it ended: Watch the PR's CI
 checks"), and the next thing it's sent tells its Claude, unseen in the chat, so it
-runs it again. Either way it needs you: it's under **Needs you**. **Resume**, on its
+runs it again. Either way it needs you: it's lit as yours on Projects. **Resume**, on its
 card and in the chat, tells it to carry on where it was cut off (and wakes it if it
 sleeps) (`amarchy list`: `interrupted`, and `cut`: what stopped).
 
@@ -1414,8 +1434,7 @@ each tab counting what's your move in it:
 - **What's your move** is on its card, with its buttons: what a chat asks you (tap
   one and the answer goes to the chat; **Other…** opens it to say more), a
   permission's **Allow** and **Deny**, a secret to give (**Answer** opens the chat
-  at its card), a chat that's blocked: on Projects (**Needs you** there shows only
-  them). On Agents,
+  at its card), a chat that's blocked: on Projects, lit as yours. On Agents,
   under your agents, **Waiting on you**: a line for each card their boards wait on
   you for ([Your agents' boards](#your-agents-boards)), and for the people to chase
   today and your commitments due by tomorrow (late ones in red); a tap opens its
@@ -1639,7 +1658,7 @@ assistant's); it has [boards of its own](#your-agents-boards) instead:
   assistant and your agents alone). What it sends with `amarchy notify` goes under its
   name too.
 - **It's never a mission**: no **Complete** on its card, its bar, its menu or its
-  keys, no Done strip in its chat, never **Stalled** or new for **Needs you**, and its
+  keys, no Done strip in its chat, never **Stalled** or new for your move, and its
   merges don't count on your score. Asking you something, it's your move like any chat.
   It sleeps when idle like every chat, and wakes when you or a timer write to it.
 

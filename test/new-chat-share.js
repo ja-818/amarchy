@@ -176,10 +176,10 @@ async function run(browser, layout, port, home) {
       return v;
     };
   }, CHATS);
-  await page.goto(layout === "wide" ? "/#/new" : "/");
+  await page.goto("/");
   await until(page, () => window.app && app.view && app.view.sessions && app.view.sessions.length);
-  // The phone opens on the board: its + is the new chat's box.
-  if (layout === "phone") await page.evaluate(() => document.querySelector(".board-new-btn").click());
+  // The app opens on New chat; started, it's the board again, and New chat its button.
+  const again = () => page.evaluate(() => document.querySelector(".board-new-btn").click()).then(() => until(page, () => board.composing && !!document.querySelector(".board-new:not([hidden]) .start-chat")));
 
   // ---- the new chat's model
   await sleep(500);
@@ -207,10 +207,11 @@ async function run(browser, layout, port, home) {
   check(where, kept === "sonnet", `kept on the host for every new chat (${kept})`);
   check(where, await until(page, () => app.view.new_model === "sonnet", null, 4000), "and the list says so on every screen");
   await page.fill(".start-chat textarea", "Look into the search page");
-  await page.click(layout === "wide" ? ".start-chat .cta.go" : ".start-chat .send");
+  await page.click(".start-chat .cbtn.send");
   await sleep(300);
   check(where, started.length === 1 && started[0].model === "sonnet" && started[0].repo === "proj",
         `the chat it starts is on it (${JSON.stringify(started[0] || {})})`);
+  await again();
   await page.click(".start-chat .pick.model");
   await page.waitForSelector(menu);
   await page.locator(menu, { hasText: "Opus 5.5" }).first().click();
@@ -230,10 +231,11 @@ async function run(browser, layout, port, home) {
   const keptEffort = fs.readFileSync(path.join(home, "state", "amarchy", "new-effort"), "utf8").trim();
   check(where, keptEffort === "max", `kept on the host for every new chat (${keptEffort})`);
   await page.fill(".start-chat textarea", "Make it faster");
-  await page.click(layout === "wide" ? ".start-chat .cta.go" : ".start-chat .send");
+  await page.click(".start-chat .cbtn.send");
   await sleep(300);
   check(where, started.length === 2 && started[1].effort === "max" && started[1].model === "opus",
         `the chat it starts thinks at it (${JSON.stringify(started[1] || {})})`);
+  await again();
   const back = await page.evaluate(async () => (await fetch("/api/new/effort", { method: "POST", headers: { "Content-Type": "application/json" },
                                                                                  body: JSON.stringify({ effort: "auto" }) })).status);
   check(where, back === 200, "back on Auto");
