@@ -3,9 +3,12 @@
 # passing the check); a reply's blocks are read and checked (what can't be
 # drawn, said so Claude can fix it); when a turn ends, the Stop hook sends a
 # reply back to be written again, or asks for its goal block alone, or lets
-# it be; the reply sent back isn't shown, nor the hook's words, and they
-# aren't something you said; a reply that's only its goal block doesn't hide
-# the questions of the one before it from Today.
+# it be; the reply sent back isn't shown once it's written again (read as it
+# grows, as the app's stream reads it: withdrawn just before the new one; in
+# the list's preview line and the search too), nor the hook's words, and
+# they aren't something you said; never written again, it stays; a reply
+# that's only its goal block doesn't hide the questions of the one before
+# it from Today. (test/reply-rewrite-view.js: the same in a browser.)
 #
 #   python3 test/reply-check.py         exits 0 when every check passed
 
@@ -212,6 +215,69 @@ check([i.get("aside", False) for i in items if i["kind"] == "claude"] == [False,
       "asked for its goal alone: the reply stays, the hook's words don't show")
 other = am.user_item(f"{am.HOOK_FEEDBACK}\nlint failed")
 check(other == {"kind": "note", "text": f"{am.HOOK_FEEDBACK}\nlint failed"}, "another hook's words: a quiet line")
+
+# Read as it grows (AppConversation: the app's stream), the reply sent back
+# is said so ("sentback"), and withdrawn just before the one written again:
+# the app shows only that one. Never written again (the turn stopped, a
+# message of yours next): it stays. The list's preview line and the search
+# have the one written again.
+import uuid
+def rec(r):
+    return {**r, "uuid": str(uuid.uuid4()), "timestamp": "2026-12-03T13:47:30.000Z"}
+f = Path(home) / "growing.jsonl"
+f.write_text("")
+s = {"id": "x", "path": home}
+saved = (am.transcript, am.turns_hidden, am.sent_by_read)
+am.transcript, am.turns_hidden, am.sent_by_read = (lambda _s: f), (lambda _s: ([], None)), (lambda _sid: [])
+try:
+    conv = am.AppConversation(s)
+    def grow(*records):
+        with open(f, "a") as fh:
+            for r in records:
+                fh.write(json.dumps(r) + "\n")
+        return conv.poll()[0]
+    grow()
+    first = rec(said("Keep UTM. 🤘\n---\nLONG " + words(70)))
+    got = grow(rec(you), first)
+    check([i.get("aside", False) for i in got if i["kind"] == "claude"] == [False], "the reply, as it lands: shown")
+    fb = rec({**feedback, "message": {"role": "user", "content": f"{am.HOOK_FEEDBACK}\n{am.FIX_ASK.format(issues='- 69 words')}"}})
+    got = grow(fb, rec({"type": "system", "subtype": "stop_hook_summary"}))
+    check([(i["kind"], i["keys"]) for i in got] == [("sentback", [f"{first['uuid']}:0"])], f"sent back: said so, its keys ({got})")
+    again = rec(said("Keep UTM. 🤘\n---\nShort now."))
+    got = grow(rec({"type": "assistant", "message": {"content": [{"type": "thinking", "thinking": ""}]}}), again)
+    check([(i["kind"], i.get("keys")) for i in got] == [("withdrawn", [f"{first['uuid']}:0"]), ("claude", None)], f"written again: the old one withdrawn, then the new one ({got})")
+    whole = [i for i in am.app_items(am.read_records(f, 0, f.stat().st_size), s) if i["kind"] == "claude"]
+    check([(i["text"][:9], bool(i.get("aside"))) for i in whole] == [("Keep UTM.", True), ("Keep UTM.", False)]
+          and not any(i["kind"] in am.APP_MARKS for i in am.app_items(am.read_records(f, 0, f.stat().st_size), s)),
+          "read whole (a reload, the API's earlier): the old one aside, no marks")
+    check(am.last_words(s)["said"] == "Keep UTM. 🤘 --- Short now." and am.last_words(s, deep=True)["said"] == "Short now.",
+          f"the list's preview line: the new one's ({am.last_words(s, deep=True)['said']})")
+    check(not any("LONG" in t for _, _, t, _ in am.said_in(s)) and sum("Short now" in t for _, _, t, _ in am.said_in(s)) == 1, "the search: the new one, once")
+    # Never written again: a message of yours next. It stays.
+    kept = rec(said("KEPT " + words(70)))
+    grow(rec({**you, "message": {"role": "user", "content": "And the mouse?"}}), kept, rec(fb))
+    got = grow(rec({"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user]"}]}}),
+               rec({**you, "message": {"role": "user", "content": "Ok, thanks"}}), rec(said("Anytime.")))
+    check(not any(i["kind"] in am.APP_MARKS for i in got), f"never written again, your message next: nothing withdrawn ({[i['kind'] for i in got]})")
+    whole = [i for i in am.app_items(am.read_records(f, 0, f.stat().st_size), s) if i["kind"] == "claude"]
+    check([bool(i.get("aside")) for i in whole if i["text"].startswith("KEPT")] == [False], "and read whole: it stays")
+    check(sum(t.startswith("KEPT") for _, _, t, _ in am.said_in(s)) == 1, "the search has it, once")
+    fresh = am.AppConversation(s)
+    got = fresh.poll()[0]
+    check(not any(i["kind"] == "sentback" for i in got), "read from scratch (a stream again): no sentback once a message of yours settled it")
+    # Show earlier messages: a page as small as the rewrite alone still starts at its turn.
+    end = f.read_bytes().index(b'"KEPT ')
+    end = f.read_bytes().rindex(b"\n", 0, end) + 1      # (the turn after the first: its message, a line before)
+    end = f.read_bytes().rindex(b"\n", 0, end - 1) + 1
+    chunk, am.APP_CHUNK = am.APP_CHUNK, len(json.dumps(again)) + 10
+    try:
+        items, start = am.app_earlier(s, end)
+    finally:
+        am.APP_CHUNK = chunk
+    claude = [(i["text"][:9], bool(i.get("aside"))) for i in items if i["kind"] == "claude"]
+    check(start == 0 and claude == [("Keep UTM.", True), ("Keep UTM.", False)], f"Show earlier messages: whole turns, the old one aside there too ({start}, {claude})")
+finally:
+    am.transcript, am.turns_hidden, am.sent_by_read = saved
 
 # Today: a reply that's only its goal block keeps the one before it's questions.
 q = 'Ready.\n\n```choices question="Ship it?"\n- Ship it\n- Not yet\n```'

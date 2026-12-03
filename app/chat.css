@@ -60,6 +60,7 @@
 /* ---- Claude: its words on the page, real markdown */
 
 .chat .msg.claude { line-height: 1.6; }
+.chat .msg.claude[hidden] { display: none; }     /* a reply sent back, while the one written again comes in (chat.js hideBack) */
 .chat .msg.claude > :first-child, .chat .msg.claude > .stream-part:first-child > :first-child, .chat .msg.claude > .stream-part:empty + .stream-part > :first-child { margin-top: 0; }
 .chat .msg.claude > :last-child, .chat .msg.claude > .stream-part:last-child > :last-child { margin-bottom: 0; }
 .chat .msg.claude :is(p, ul, ol, .code, .table-wrap, blockquote) { margin: 0 0 12px; }

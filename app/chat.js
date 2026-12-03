@@ -9,7 +9,8 @@
 //   session:      the session's row (status, engine, sleep)
 //   conversation: {items, reset, start}: the transcript as app_items in
 //                 bin/amarchy makes it (tool items carry their input, results
-//                 their diff and answers)
+//                 their diff and answers), and what became of a reply the
+//                 reply check sent back (sentback, withdrawn: settleBack)
 //   screen:       Claude's screen and the dialog read off it (terminal engine)
 //   live:         the chat engine's state: partial text, the step under way,
 //                 the requests waiting (pending), the queue (chat engine only)
@@ -1341,6 +1342,7 @@ class Chat {
     this.opened = new Map();    // the blocks you opened or folded, by their key -> open
     this.outbox = [];           // what you sent, shown at once, until the conversation (or the queue) has it (send)
     this.answeredAsks = new Map();      // the cards you answered, off the dock at once: their id -> when (act)
+    this.back = new Set();      // the keys of a reply sent back to be written again, until it is (settleBack)
     // Your assistant's or an agent's chat: a messaging app's (bubbles, their
     // times, the day between them, typing…), not a working chat's.
     this.bubbles = isAgent(this.row);
@@ -1359,6 +1361,7 @@ class Chat {
     this.taskCard = null;
     this.lastStep = null;
     this.said = null;           // the last thing Claude said, as the conversation has it
+    this.saidKey = null;        // its item's key
     this.lastDay = null;        // the day of the last message drawn (bubbles: a day's mark between two)
     this.endStream();
   }
@@ -1999,6 +2002,15 @@ class Chat {
   // ---- the conversation
 
   conversation(d) {
+    // What became of a reply sent back to be written again: not items to
+    // show (settleBack, once they're drawn). And a reply shown that the
+    // conversation has aside now (the stream came again after it was
+    // written again: the phone woke): it goes too.
+    const marks = (d.items || []).filter((it) => it.kind === "sentback" || it.kind === "withdrawn");
+    if (marks.length) d = { ...d, items: d.items.filter((it) => !marks.includes(it)) };
+    const had = new Map(this.items.map((it) => [it.key, it]));
+    const turned = (d.items || []).filter((it) => it.aside && it.kind === "claude" && had.has(it.key) && !had.get(it.key).aside).map((it) => it.key);
+    if (turned.length) marks.unshift({ kind: "withdrawn", keys: turned });
     // The stream again (it reconnected: the phone woke, the server restarted)
     // with the conversation as it was and maybe more: only the more, so the
     // view doesn't jump, nor the answers you started go.
@@ -2045,6 +2057,7 @@ class Chat {
     const frag = document.createDocumentFragment();
     for (const item of d.items) this.add(item, frag);
     this.tail.before(frag);
+    this.settleBack(marks);
     this.renderTail();
     // The classic terminal's model and mode are read off its conversation:
     // again once Claude said something (the chat engine's are live).
@@ -2116,9 +2129,14 @@ class Chat {
       this.items.unshift(...fresh);
       for (const out of this.outbox) out.mark += fresh.length;
     } else this.items.push(...fresh);
-    // What the chat is for: the goal in the newest reply that says one (shown
-    // under its name, opts.onGoal; not on each reply).
-    // Its state with it (the goal block's): a done chat offers to close (renderDone).
+    if (!front) this.settleOutbox();
+    this.aimAgain();
+  }
+
+  // What the chat is for: the goal in the newest reply that says one (shown
+  // under its name, opts.onGoal; not on each reply).
+  // Its state with it (the goal block's): a done chat offers to close (renderDone).
+  aimAgain() {
     let goal = null, state = "";
     for (let i = this.items.length - 1; i >= 0 && goal === null; i--) {
       const it = this.items[i];
@@ -2127,7 +2145,6 @@ class Chat {
         if (g && g.goal) { goal = g.goal; state = g.state; }
       }
     }
-    if (!front) this.settleOutbox();
     if (state !== this.goalState) {
       this.goalState = state;
       this.renderDone();
@@ -2387,6 +2404,11 @@ class Chat {
     if (it.kind === "user") {
       this.endWork();         // what came before you (or what was put in your name) stays as it is
       if (it.turn && !earlier) this.pastQuestions(where);
+      if (it.turn && !earlier && this.back.size) {
+        // A message before the reply sent back was written again: it stays (as the server has it).
+        this.hideBack(false);
+        this.back.clear();
+      }
       // A message's pictures and its words are items of their own (keyed
       // "<its record>:<n>"): one bubble.
       const rec = it.rec || String(it.key || "").split(":")[0];
@@ -2435,12 +2457,14 @@ class Chat {
         if (!view.childElementCount) return;
         if (!earlier) this.pastQuestions(where);
         if (this.bubbles) this.stampOn(view, it.at);
+        if (it.key) view.dataset.said = it.key;        // (its words, a bubble each: all of them go if it's withdrawn)
         where.append(view);
         this.loose = view;
       });
       if (!earlier) {
         // What Claude was writing is in the conversation now.
         this.said = String(it.text || "").replace(/\s+$/, "");
+        this.saidKey = it.key || null;
         if (this.stream && (this.stream.done || this.said.startsWith(this.stream.text.slice(0, 40)))) this.endStream();
       }
     }
@@ -2895,6 +2919,7 @@ class Chat {
         // Your assistant's or an agent's: its messages, a bubble each, as they come (drawStreamBubbles).
         this.streamEl = this.bubbles ? h("div", { class: "stream-msgs", "aria-live": "off" })
           : h("div", { class: "msg claude streaming", "aria-live": "off" });
+        this.hideBack(true);        // a reply sent back: this one comes in its place
       } else {
         s.text = text;
         s.shown = Math.min(s.shown, text.length);
@@ -3019,6 +3044,45 @@ class Chat {
     this.streamFrame = this.streamTimer = null;
     this.stream = null;
     this.streamEl = null;
+    this.hideBack(false);       // (the reply sent back, if what came in its place isn't here: back as it was)
+  }
+
+  // A reply the reply check sent back to be written again (bin/amarchy
+  // app_items: "sentback", then "withdrawn" just before the one written
+  // again): you see the new one in its place, never both. It stays as it is
+  // until the new one comes in (hideBack, while its words stream in where
+  // it was), then it goes: from the conversation (aside, as a reload has
+  // it), from the screen, and its goal with it. marks: in order.
+  settleBack(marks) {
+    let gone = false;
+    for (const m of marks) {
+      const keys = new Set(m.keys || []);
+      if (m.kind === "sentback") {
+        // (Not one a message of yours came after: none was written again, and it stays.)
+        const you = this.items.findLastIndex((it) => it.kind === "user" && it.turn);
+        this.items.forEach((it, i) => { if (keys.has(it.key) && !it.aside && i > you) this.back.add(it.key); });
+      } else {
+        for (const it of this.items) if (keys.has(it.key)) it.aside = gone = true;
+        for (const el of this.saidEls(keys)) {
+          if (this.loose === el) this.loose = null;
+          el.remove();
+        }
+        for (const k of keys) this.back.delete(k);
+      }
+      // What it said isn't what's said any more: the new one's words stream in, though they begin the same.
+      if (keys.has(this.saidKey)) this.said = this.saidKey = null;
+    }
+    if (gone) this.aimAgain();
+    if (this.stream) this.hideBack(true);
+  }
+
+  // The reply sent back, out of sight while what comes in its place streams in (or back).
+  hideBack(hide) {
+    if (this.back && this.back.size) for (const el of this.saidEls(this.back)) el.hidden = hide;
+  }
+
+  saidEls(keys) {
+    return this.conv ? [...this.conv.querySelectorAll(".msg.claude[data-said]")].filter((el) => keys.has(el.dataset.said)) : [];
   }
 
   // ---- the dock: Claude's question as a card, or the box you type in

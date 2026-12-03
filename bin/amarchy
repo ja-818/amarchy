@@ -7475,6 +7475,7 @@ def last_words(s, limit=240, deep=False):
     # The last 64 KB has it nearly always; a long tool result can push it further back.
     for tail in (64_000, 400_000):
         said, said_at, stamps, after_you, step, done, looking, counting, fixed = "", 0, [], 0, None, set(), True, True, False
+        wrote = False       # words of Claude's after this point, before your next message
         for r in reversed(conversation_records(f, tail=tail)):
             if not isinstance(r, dict) or r.get("isSidechain") or record_hidden(r, hidden):
                 continue
@@ -7484,11 +7485,14 @@ def last_words(s, limit=240, deep=False):
                 if isinstance(content, list):
                     done.update(b.get("tool_use_id") for b in content if isinstance(b, dict) and b.get("type") == "tool_result")
                 # A message of yours (or sent in your name): what came before it, you'd read.
-                if counting and human_record(r):
+                mine = human_record(r)
+                if counting and mine:
                     counting = False
                 # A reply sent back to be written again (reply_fix): the words
-                # just before it were replaced by the ones after it.
-                fixed = fix_feedback(r)
+                # just before it were replaced by the ones written after it
+                # (none, and they stay: app_items).
+                fixed = fix_feedback(r) and wrote
+                wrote = wrote and not mine
                 continue
             if r.get("type") != "assistant":
                 continue
@@ -7505,6 +7509,7 @@ def last_words(s, limit=240, deep=False):
                 texts = [m for t in texts for m in chat_messages(t)]       # several messages, a bubble each
             if not texts or fixed:
                 continue
+            wrote = True
             if len(stamps) < UNREAD_MAX:
                 n = min(len(texts), UNREAD_MAX - len(stamps))
                 stamps[:0] = [gh_time(r.get("timestamp") or "") or 0] * n
@@ -11316,7 +11321,10 @@ def brief_text(b):
     return "\n\n".join(out)
 
 
-def app_items(records, s, hidden=None):
+APP_MARKS = ("sentback", "withdrawn")       # what app_items says of a reply sent back, not items to show
+
+
+def app_items(records, s, hidden=None, carry=None):
     """A conversation's records as the app shows them: what you said, what
     Claude said, its tool calls (each result follows as "result", for the
     call it answers) and notes. Thinking and Claude Code's bookkeeping are left out.
@@ -11324,8 +11332,22 @@ def app_items(records, s, hidden=None):
     marked aside: it repeats what it said, and the app leaves it out; the
     brief itself is shown as the text it held (brief_text). The turns that
     aren't shown (hidden: turns_hidden's, read here if not given) are left
-    out whole: the quiet ones, and the one held under way."""
+    out whole: the quiet ones, and the one held under way.
+    A reply the Stop hook sent back to be written again (reply_fix) is aside
+    once the one written again comes, so only that one shows; until then, or
+    if none comes before the next message of yours (a turn stopped halfway),
+    it stays, as there's nothing else to read.
+    carry: kept from one part of a conversation to the next, for a reader
+    that has it as it grows (AppConversation): the keys of the claude items
+    its last part ended with (tail) and of the reply sent back that isn't
+    written again yet (back). Then the items also say what became of what
+    was sent before (APP_MARKS, keyed as items): {"kind": "sentback", "keys"}
+    when a reply is sent back (the app hides it as the new one streams in),
+    and {"kind": "withdrawn", "keys"}, just before the reply written again,
+    for the one it replaces (the app takes it away)."""
     out, briefed = [], False
+    tail, back = list((carry or {}).get("tail") or []), list((carry or {}).get("back") or [])
+    mark = None         # the "sentback" said in this part (none to say once it's settled here)
     # What a script, a timer or another chat sent it (amarchy send), each
     # matched once, by its words, to the message it became: "from".
     sent = [dict(e) for e in sent_by_read(s["id"])] if s and s.get("id") else []
@@ -11343,11 +11365,15 @@ def app_items(records, s, hidden=None):
             continue
         if r.get("type") == "user" and fix_feedback(r):
             # The reply sent back to be written again (reply_fix): its words
-            # go, the one written again takes their place.
-            for item in reversed(out):
-                if item.get("kind") != "claude":
-                    break
-                item["aside"] = True
+            # (all of them since its last step, some maybe in a part read
+            # before: tail) go once the one written again comes, in their place.
+            said = app_tail(out, tail)
+            if said:
+                back = said
+                if carry is not None:
+                    mark = {"kind": "sentback", "keys": said_keys(said), "key": f"{r.get('uuid') or ''}:sentback",
+                            "at": r.get("timestamp") or ""}
+                    out.append(mark)
             continue
         if r.get("isMeta"):
             continue
@@ -11403,8 +11429,46 @@ def app_items(records, s, hidden=None):
             elif sub == "local_command" and isinstance(r.get("content"), str):
                 found.append(user_item(r["content"]))
         for i, item in enumerate(x for x in found if x):
-            out.append({**item, "key": f"{rid}:{i}", "at": at})
+            item = {**item, "key": f"{rid}:{i}", "at": at}
+            if back and item["kind"] == "claude" and not item.get("aside"):
+                # Written again: the reply sent back is aside, and what of it
+                # went out in a part before is withdrawn, before this one.
+                for x in back:
+                    if isinstance(x, dict):
+                        x["aside"] = True
+                before = [x for x in back if not isinstance(x, dict)]
+                if before and carry is not None:
+                    out.append({"kind": "withdrawn", "keys": before, "key": f"{rid}:withdrawn", "at": at})
+                back = []
+            elif back and item["kind"] == "user" and item.get("turn"):
+                back = []       # a message before any was written again: the one sent back stays
+            if not back and mark is not None:
+                out.remove(mark)        # settled in this part: nothing to say of it
+                mark = None
+            out.append(item)
+    if carry is not None:
+        carry["tail"], carry["back"] = said_keys(app_tail(out, tail)), said_keys(back)
     return out
+
+
+def app_tail(out, tail):
+    """What Claude said at the end of a conversation's items so far, since
+    anything else (a step, a message of yours): its reply, if the turn ends
+    there. Its items, and before them the keys of tail: the same of the
+    part read before, for a reply that began there (app_items' carry)."""
+    said = []
+    for item in reversed(out):
+        if item.get("kind") in APP_MARKS:
+            continue
+        if item.get("kind") != "claude":
+            return said
+        said.insert(0, item)
+    return list(tail) + said
+
+
+def said_keys(said):
+    """app_tail's, as keys."""
+    return [x["key"] if isinstance(x, dict) else x for x in said]
 
 
 def sent_by_match(sent, text, at):
@@ -11498,12 +11562,13 @@ class AppConversation:
 
     def __init__(self, s):
         self.s, self.file, self.start, self.offset = s, None, 0, 0
+        self.carry = {}         # app_items': what a reply sent back is, from one read to the next
 
     def poll(self):
         """(items, reset): what's new, or with reset, all there is to show from scratch."""
         f = transcript(self.s)
         if f != self.file:
-            self.file = f
+            self.file, self.carry = f, {}
             if not f:
                 self.start = self.offset = 0
                 return [], True
@@ -11546,7 +11611,7 @@ class AppConversation:
                     records.append(r)
             pos = end
         self.offset += done
-        return app_items(records, self.s, hidden)
+        return app_items(records, self.s, hidden, self.carry)
 
 
 def app_closing(s):
@@ -11762,12 +11827,14 @@ def app_details(s):
 
 
 def app_earlier(s, before):
-    """The part of the conversation before an offset: (items, its start)."""
+    """The part of the conversation before an offset: (items, its start).
+    Whole turns, as the first part is (AppConversation.poll): a reply sent
+    back to be written again comes with the one written again (app_items)."""
     f = transcript(s)
     if not f or before <= 0:
         return [], 0
     with open(f, "rb") as fh:
-        start = line_start(fh, before - APP_CHUNK)
+        start = turn_start(fh, line_start(fh, before - APP_CHUNK))
     return app_items(read_records(f, start, before), s, turns_hidden(s)), start
 
 
@@ -16546,7 +16613,10 @@ def said_in(s):
     with _said_lock:
         got = _said_in.get(str(f))
         if not got or got["off"] > size:
-            got = _said_in[str(f)] = {"off": 0, "items": []}
+            # tail: how many of the items at its end are Claude's since anything
+            # else (its reply); back: how many of those were sent back to be
+            # written again (reply_fix), until the next of Claude's replaces them.
+            got = _said_in[str(f)] = {"off": 0, "items": [], "tail": 0, "back": 0}
         if got["off"] == size:
             return got["items"]
         try:
@@ -16562,17 +16632,32 @@ def said_in(s):
                 r = json.loads(line)
             except ValueError:
                 continue
-            if not isinstance(r, dict) or r.get("isSidechain") or r.get("isMeta") or r.get("type") not in ("user", "assistant"):
+            if not isinstance(r, dict) or r.get("isSidechain") or r.get("type") not in ("user", "assistant"):
+                continue
+            if r["type"] == "user" and fix_feedback(r):
+                got["back"] = got["tail"]       # its reply, to go when the one written again comes
+                continue
+            if r.get("isMeta"):
                 continue
             content = (r.get("message") or {}).get("content") if isinstance(r.get("message"), dict) else None
-            if isinstance(content, list):
-                text = "\n".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
-            else:
-                text = content if isinstance(content, str) else ""
+            blocks = [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
+            text = "\n".join(b.get("text", "") for b in blocks if b.get("type") == "text") if blocks \
+                else content if isinstance(content, str) else ""
             text = without_goal(text).strip()
-            if not text or (r["type"] == "user" and (text.startswith("<") or text.startswith("amarchy:"))):
-                continue
-            got["items"].append(("you" if r["type"] == "user" else "claude", timestamp(r) or 0, text, text.lower()))
+            if r["type"] == "user":
+                got["tail"] = 0         # a step's result, a message: what Claude says next is a new reply
+                if not text or text.startswith("<") or text.startswith("amarchy:"):
+                    continue
+                got["back"] = 0         # a message before it was written again: the one sent back stays
+            elif text:
+                if got["back"]:
+                    del got["items"][-got["back"]:]
+                    got["back"] = 0
+                got["tail"] += 1
+            if any(b.get("type") == "tool_use" for b in blocks):
+                got["tail"] = 0         # a step after it: not its reply
+            if text:
+                got["items"].append(("you" if r["type"] == "user" else "claude", timestamp(r) or 0, text, text.lower()))
         return got["items"]
 
 

@@ -1699,7 +1699,9 @@ sections, the steps, the buttons).
   are the same as any chat's (a link, a draft, a picture, an X post, a date, a
   chart), and a question with a few clear answers is buttons. The end of a turn
   sends back a message over 60 words (to split it), a heading, or a block that can't
-  be drawn. A chat you make an agent (or your assistant), or one that stops being
+  be drawn: you read it as it was until the one written again comes in, in its
+  place, and then only that one (never both; if none comes, the turn stopped, it
+  stays). A chat you make an agent (or your assistant), or one that stops being
   one, is started again once idle, the same conversation, with the format it writes
   in now.
 - **Real work gets a chat of its own**: an agent that needs code written or something

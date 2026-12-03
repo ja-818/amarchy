@@ -265,7 +265,13 @@ the places Claude put them:
   that isn't numbers, a chat id that isn't one, an address not to open, a
   block not closed) sends the reply back to Claude with what's wrong, to
   write it again whole; the chat stays Working meanwhile, and the reply
-  sent back isn't shown (`fix_feedback`: its words go aside). So does a
+  sent back is replaced by the one written again (`fix_feedback`: its words
+  go aside once that one comes; none, and they stay). The app has had it
+  as it streamed in: the stream says `sentback` and then `withdrawn`, just
+  before the new one (`app_items`' carry), and the app hides it while the
+  new one streams in where it was, then takes it away (chat.js
+  `settleBack`); a reload, the list's preview line and the search have the
+  new one only (test/reply-rewrite-view.js). So does a
   shape that reads as a wall of text (`reply_shape`, `reply_outline`): a
   long reply in one piece, with a long opening or none, without its brief
   block (or one with rows it doesn't take, without `You`, or a row over 200 characters), a
