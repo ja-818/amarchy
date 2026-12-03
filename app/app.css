@@ -256,9 +256,9 @@ html.on-omarchy[data-omarchy-windows="glassy"] .desk-root {
    Its components take it through their tokens (ui.css), hovered and
    pressed over the same ground. */
 html.on-omarchy:not([data-omarchy-windows="opaque"]) {
-  --float-tone: light-dark(color-mix(in srgb, var(--term-background, var(--surface)) 55%, white),
-                           color-mix(in srgb, var(--term-background, var(--surface)) 70%, black));
-  --float-bg: color-mix(in srgb, var(--float-tone) 92%, transparent);
+  --float-tone: light-dark(color-mix(in srgb, var(--term-background, var(--surface)) 35%, white),
+                           color-mix(in srgb, var(--term-background, var(--surface)) 35%, black));
+  --float-bg: color-mix(in srgb, var(--float-tone) 97%, transparent);
   --float-hover: color-mix(in srgb, var(--text) 8%, var(--float-bg));
   --float-on: color-mix(in srgb, var(--text) 14%, var(--float-bg));
   --float-pressed: color-mix(in srgb, var(--text) 20%, var(--float-bg));

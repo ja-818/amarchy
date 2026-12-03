@@ -188,7 +188,7 @@ async function run(browser, port, layout, wall, look) {
     return out;
   });
   const lum = (c) => { const m = c.match(/[\d.]+/g).map(Number); const [r, g, b] = c.startsWith("color(") ? m.slice(0, 3).map((x) => x * 255) : m.slice(0, 3); return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255; };
-  check(where("transparent"), Math.abs(alphaOf(tok.float) - 0.92) < 0.01 && alphaOf(tok.card) > 0.9, `a card on the floating ground: nearly solid (${tok.card})`);
+  check(where("transparent"), Math.abs(alphaOf(tok.float) - 0.97) < 0.01 && alphaOf(tok.card) > 0.9, `a card on the floating ground: nearly solid (${tok.card})`);
   check(where("transparent"), look === "dark" ? lum(tok.float) < lum(tok.term) - 0.01 : lum(tok.float) > lum(tok.term) + 0.01,
         `${look === "dark" ? "darker" : "lighter"} than the window's own ground, so it stands off it (${tok.float} on ${tok.term})`);
   check(where("transparent"), alphaOf(tok.hover) > 0.9, `hovered, over the same ground, not the page through it (${tok.hover})`);
@@ -327,7 +327,7 @@ async function run(browser, port, layout, wall, look) {
   await until(p, () => !!document.querySelector(".tcard[data-id]"));
   await sleep(500);
   const browserSaw = await p.evaluate(() => ({ said: window.__frost.length, card: getComputedStyle(document.querySelector(".tcard[data-id]")).backgroundColor }));
-  check(where("a browser"), browserSaw.said === 0 && alphaOf(browserSaw.card) !== 0.92, `a browser: nothing told, its cards as they were (${JSON.stringify(browserSaw)})`);
+  check(where("a browser"), browserSaw.said === 0 && alphaOf(browserSaw.card) !== 0.97, `a browser: nothing told, its cards as they were (${JSON.stringify(browserSaw)})`);
   await p.context().close();
 }
 

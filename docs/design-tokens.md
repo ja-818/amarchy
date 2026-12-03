@@ -122,7 +122,7 @@ What floats on such a window (Transparent and Glassy: not
 `data-omarchy-windows="opaque"`) wears a ground of its own, so it reads over
 a busy wallpaper and stands off the window: `--float-tone` is
 `--term-background` with black in it (white, on a light theme:
-`light-dark()`), `--float-bg` that at 92%, and `--float-hover`, `--float-on`,
+`light-dark()`), `--float-bg` that at 97%, and `--float-hover`, `--float-on`,
 `--float-pressed` the text over it. app.css sets the components' grounds to
 them there (`--control-*`, `--selected-bg`, `--code-bg`, `--ask-bg`, the
 bubbles' `--bubble-user-bg`, `--chat-them-bg`, `--chat-you-bg`,
