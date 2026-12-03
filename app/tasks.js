@@ -20,7 +20,7 @@
 const BOARD_TABS = ["agents", "projects"];      // the home's tabs, Tab from one to the other
 const board = {
   el: null, box: null, head: null, slot: null, scroll: null,
-  composing: false,  // the new chat's box at the top
+  composing: false,  // the New chat screen up (#/new) in the home's place
   waitFor: null,     // a chat its address asks for that the list hasn't yet: opened once it has
   tab: "agents",     // Agents or Projects: the one you were on (boardBuild)
   query: "",         // what the search box has: the board shows what it finds instead of the home
@@ -54,7 +54,8 @@ function boardBuild() {
       h("span", { class: "board-break", "aria-hidden": "true" }),
       boardSearchBox(),
       board.scoreEl,
-      uiAction("plus", "New chat", () => boardNew(), { title: "New chat (Ctrl+Alt+↵)", cls: "board-new-btn" })));
+      board.newBtn = uiAction("plus", "New chat", () => boardNew(), { title: "New chat (Ctrl+Alt+↵)", cls: "board-new-btn" })));
+  // New chat, a screen of its own in the home's place (boardCompose).
   board.slot = h("div", { class: "board-new", hidden: true });
   board.box = h("div", { class: "today board-today" });
   board.startingEl = h("div", { class: "board-starting", hidden: true });
@@ -190,6 +191,11 @@ function boardFocus(el, smooth) {
 // the card lit (boardSel).
 function boardRefocus() {
   if (desk.current || !board.box) return;
+  // New chat's: its box, with a keyboard (a phone's would cover the screen).
+  if (boardNewShown()) {
+    if (desk.newChat && (app.desk || matchMedia("(pointer: fine)").matches) && !board.slot.contains(document.activeElement)) desk.newChat.focus();
+    return;
+  }
   const a = document.activeElement;
   // On something of the board's already (the search, a tab, a card): there.
   if (a && board.el.contains(a) && a !== board.scroll && shown(a)) return boardMark();
@@ -208,6 +214,7 @@ function cardInside(card) {
 // anywhere; Esc stops a chat, and on the board there's none to stop.
 function boardKeys(e) {
   if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (boardNewShown()) return;      // New chat's: no cards there (what you type goes in its box, desk.js typeToChat)
   if (document.querySelector(".sheet-back, .picker-back, .ui-dropdown, .mission")) return;
   // A box you type in, if it's still there to type in: Safari keeps the
   // keys in the chat's box after it closed (sent, back on the board).
@@ -256,21 +263,29 @@ function boardKeys(e) {
 }
 
 // The board's tabs, Agents and Projects, each with what's your move there;
-// your score on the bar by them (today.js missionScore).
+// your score on the bar by them (today.js missionScore). On the New chat
+// screen neither is lit, New chat is (a tab, the board again on it).
 function modeButtons() {
   if (!app.view || !board.switchEl) return;
   if (board.scoreEl && typeof missionScore === "function") uiSwap(board.scoreEl, [missionScore()]);
   uiTabs([{ key: "agents", label: "Agents", count: todayCount(app.view, "agents"), title: "Agents (Tab)" },
-          { key: "projects", label: "Projects", count: todayCount(app.view, "projects"), title: "Projects (Tab)" }], board.tab, boardTab, board.switchEl);
+          { key: "projects", label: "Projects", count: todayCount(app.view, "projects"), title: "Projects (Tab)" }],
+    boardNewShown() ? null : board.tab, boardTab, board.switchEl);
+  if (board.newBtn) {
+    board.newBtn.classList.toggle("on", boardNewShown());
+    if (boardNewShown()) board.newBtn.setAttribute("aria-current", "page"); else board.newBtn.removeAttribute("aria-current");
+  }
 }
 
 // Agents or Projects on the board, kept for the next time (from a chat, a
 // board open, a search: the home, on that tab).
 function boardTab(tab) {
   if (!BOARD_TABS.includes(tab)) tab = "agents";
+  const fresh = board.composing;      // from New chat: the board again, drawn whole
+  boardLeaveNew();
   if (typeof boardsUI !== "undefined" && boardsUI.open) boardsLeave();
   if (board.query) { board.search.value = ""; boardSearch(""); }
-  if (tab !== board.tab) uiWhole();      // the board's all of it new: drawn whole a moment (ui.js)
+  if (tab !== board.tab || fresh) uiWhole();      // the board's all of it new: drawn whole a moment (ui.js)
   board.tab = tab;
   board.tabPicked = true;
   store.set("board-tab", tab);
@@ -331,7 +346,6 @@ function boardRefresh(force) {
     board.waitFor = null;
     boardOpen(id);
   }
-  // Projects and no chat yet: the new chat's box, the way to start one.
   const v = app.view;
   // The first time here, no agent yet: on Projects, your chats (once the
   // list has them: a first one may come before they do).
@@ -339,8 +353,7 @@ function boardRefresh(force) {
     board.tabPicked = true;
     if (!v.sessions.some((s) => isAgent(s))) board.tab = "projects";
   }
-  if (v && !v.sessions.length && (v.projects || []).length && !board.composing && !desk.current) { board.composing = true; boardComposeShow(); }
-  else if (board.composing && desk.newChat) desk.newChat.update();      // its projects, its model, as the list has them now
+  if (board.composing) boardComposeShow();      // its projects, its model, as the list has them now (the first project: up)
   if (board.query) boardSearchDraw();
   else boardFill(force);
   if (board.starting && board.starting.length) boardStarting();      // a chat you started, up: its own card now
@@ -432,49 +445,89 @@ function boardSentToast() {
   toast(left ? `Sent. ${left} more for you` : there ? `Sent. ${there} more on ${other === "agents" ? "Agents" : "Projects"}` : "Sent. Nothing else waits on you");
 }
 
-// New chat: first where it works. Your projects, in your order, the last
-// one you used lit: Enter (or a tap) and you're in the box, in that one,
-// to say what to do. Type to narrow them; a new project from here too.
-// One project (or none yet): straight to the box.
+// New chat: a screen of its own, #/new, in the home's place under the bar
+// (app.js newChat), as ChatGPT's: the box, and under it the project it
+// starts in, where, the model and the effort, each a tap to change. The
+// app opens on it (app.js start), and comes back to it after a while away.
+// Agents or Projects on the bar (or Ctrl+Alt+←) is the board again;
+// started, the board on Projects, its card at work there.
 function boardNew() {
-  const ps = whereProjects();         // every machine's (machines.js)
-  if (ps.length < 2) return boardCompose();
-  const last = [desk.newChat && desk.newChat.repo(), store.get("last-project")].find((n) => n && ps.some((p) => p.name === n));
-  const lit = last || ps[0].name;
-  uiMenu("New chat: which project?", [
-    ...ps.map((p) => ({ label: projectName(p.name), icon: "project", on: p.name === lit,
-                        detail: p.sessions ? `${p.sessions} chat${p.sessions === 1 ? "" : "s"}` : "",
-                        act: () => newChatIn(p.name) })),
-    { label: "New project…", icon: "plus", always: true,
-      act: () => (app.desk ? newProject() : newProjectSheet((p) => newChatIn(p))) }],
-  { search: "Project" });
+  boardCompose();
 }
 
-// The new chat's box at the top of the board (what you were writing stays).
-function boardCompose() {
-  if (!app.desk && app.session) go("#/");
-  if (desk.current) boardBack(true);
-  board.composing = true;
+// To New chat: its address (Back, a reload: there again), on screen now
+// (the keyboard in its box from this very tap: a phone opens its keyboard
+// only then). focus: the keyboard in its box.
+function boardCompose({ focus = true } = {}) {
+  if (here() !== "#/new") {
+    if (standalone) routed.hash = "#/new";
+    else history.pushState(null, "", `${location.pathname}${location.search}#/new`);
+  }
+  if (app.desk) deskRoute(); else route();
+  if (focus && desk.newChat && board.composing) desk.newChat.focus();
+}
+
+// The address says New chat, or not (app.js route, desk.js deskRoute): its
+// screen up or gone. Up, with a keyboard, the keys in its box.
+function boardRoutedNew(hash) {
+  const on = hash === "#/new";
+  if (on === board.composing) { if (on && desk.newChat) desk.newChat.update(); return; }
+  board.composing = on;
+  if (on) {
+    if (typeof boardsUI !== "undefined" && boardsUI.open) boardsLeave();      // (a board open in the home's place: closed)
+    if (board.query) { board.search.value = ""; boardSearch(""); }
+    uiWhole();      // the window's all of it new: drawn whole a moment (ui.js)
+  }
   boardComposeShow();
-  board.scroll.scrollTop = 0;
-  if (desk.newChat) desk.newChat.focus();
+  modeButtons();
+  if (on) {
+    board.scroll.scrollTop = 0;
+    boardRefocus();
+  }
 }
 
+// Off New chat, to the board (a tab, a search, started): the address the
+// board's, in its place (not one more step back).
+function boardLeaveNew() {
+  if (!board.composing) return;
+  if (here() === "#/new") {
+    if (standalone) routed.hash = "#/today";
+    else history.replaceState(null, "", `${location.pathname}${location.search}#/today`);
+  }
+  boardRoutedNew("#/today");
+}
+
+// Started: the board, on Projects, where its card is at work ("Starting…"
+// until the chat's own is there: boardStarting).
+function boardStarted() {
+  boardTab("projects");
+}
+
+// Its screen, up or not (the box kept while it's away, with what you wrote,
+// but out of the page: no dictation into it from the board, desk.js talkBox).
+// With no project yet, the welcome in its place (boardFill), to add one:
+// once there's one, New chat.
 function boardComposeShow() {
   if (!board.slot) return;
-  // Started: the box goes, the board stays (the chat is at work on it).
-  if (board.composing && !desk.newChat) desk.newChat = newChat({ wide: !!app.desk, starting: boardStarting, started: () => {
-    board.composing = false;
-    boardComposeShow();
-    boardRefocus();
-  }, failed: () => boardCompose() });
-  board.slot.hidden = !board.composing;
-  if (board.composing) {
-    if (!board.slot.contains(desk.newChat.el)) board.slot.replaceChildren(desk.newChat.el, h("button", { class: "text-btn board-new-close", type: "button",
-      title: "Esc", onclick: () => leaveNewChat() }, "Not now"));
+  if (board.composing && !desk.newChat) desk.newChat = newChat({ wide: !!app.desk, starting: boardStarting, started: () => boardStarted(),
+    failed: () => boardCompose({ focus: !!app.desk }) });
+  const up = boardNewShown();
+  const was = board.el.classList.contains("composing");
+  board.el.classList.toggle("composing", up);
+  document.body.classList.toggle("new-chat-up", up);      // (the phone's toasts out of its box's way: today.css)
+  board.slot.hidden = !up;
+  if (up) {
+    if (!board.slot.contains(desk.newChat.el)) board.slot.replaceChildren(desk.newChat.el);
     desk.newChat.update();
   } else if (desk.newChat && board.slot.contains(desk.newChat.el)) board.slot.replaceChildren();
+  if (up !== was) {
+    modeButtons();
+    if (up && board.composing) boardRefocus();      // (the first project came: its box, as launched)
+  }
 }
+
+// New chat's screen is what shows: its address, and a project to start in.
+function boardNewShown() { return board.composing && !boardEmpty(); }
 
 // A chat you started, while the server sets it up: its card at the top of
 // the board, "Starting…", until the chat's own is there (its row in the
@@ -516,6 +569,7 @@ function boardSearchBox() {
 let searchTimer = null, searchAsk = null;
 function boardSearch(q) {
   if (q.trim() !== board.query) board.sel.search = null;      // what it finds now: from its first
+  if (q.trim() && board.composing) boardLeaveNew();      // (New chat's screen: the board, what it finds)
   board.query = q.trim();
   clearTimeout(searchTimer);
   if (searchAsk) searchAsk.abort();

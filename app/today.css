@@ -52,9 +52,16 @@
 .board-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; outline: none; }
 .board-scroll .today { padding-top: 18px; padding-bottom: 48px; }
 .board-scroll .welcome { margin: 10vh auto 0; }
-.board-new { padding-top: 18px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+/* New chat (tasks.js boardCompose): a screen of its own under the bar, in
+   the home's place, as a chat that hasn't begun: "What do you want to do?"
+   over the box, what it starts with under it. In the middle of a
+   computer's window, as ChatGPT's; on the phone the box at the bottom, over
+   the keyboard, as a chat's, the question in the middle above it. */
+.tasks-board.composing .board-scroll { display: flex; flex-direction: column; }
+.tasks-board.composing .board-today, .tasks-board.composing .board-starting { display: none; }
+.board-new { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: center; padding-top: 24px; padding-bottom: 14vh; }
 .board-new[hidden] { display: none; }
-.board-new .start-chat { width: 100%; max-width: none; }
+.board-new .start-chat { width: 100%; max-width: var(--chat-column, 760px); margin: 0 auto; }
 /* A chat you started, its card while it's set up (tasks.js boardStarting). */
 .board-starting { padding-top: 18px; display: flex; flex-direction: column; gap: 10px; }
 .board-starting[hidden] { display: none; }
@@ -73,7 +80,9 @@
   .board-head-in .board-search { order: 3; flex: 1 1 0; min-width: 0; margin: 0; }
   .board-head-in .board-score { order: 4; }
   .board-scroll .today { padding-top: 10px; padding-bottom: 40px; }
-  .board-new { padding-top: 10px; }
+  .board-new { justify-content: flex-end; padding-top: 10px; padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); }
+  .board-new .start-chat { flex: 1; }
+  .board-new .new-title { margin: auto 0; }
   .board-starting { padding-top: 10px; }
 }
 /* The phone's (no keys to show; the search at 16px: less, and iOS zooms in on it). */
@@ -93,6 +102,8 @@ body:not(.desk) .ui-key, body:not(.desk) .ui-search-key { display: none; }
 .undo-toast span { flex: 1; min-width: 0; }
 .undo-toast .text-btn { flex: none; min-height: 32px; }
 body:not(.desk) .toast { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 84px); }
+/* On New chat, the box and its picks are at the bottom: the toasts at the top, where nothing is. */
+body.new-chat-up:not(.desk) .toast { top: calc(var(--top) + var(--gap)); bottom: auto; }
 
 /* Tasks' search, in the middle of its bar (tasks.js boardSearch). */
 .board-search input { font-size: var(--body); }

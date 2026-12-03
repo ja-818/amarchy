@@ -18,7 +18,6 @@
 // - uiBrief: what something comes to, and a few rows label by label (a
 //   reply's briefing). uiActions: what's yours to do, a line each.
 // - uiTabs: one of a few (the home's Agents | Projects, a board's columns on a phone), each with what's your move.
-// - uiFilter: shows only some of what's there, on or off, with how many.
 // - uiSearch: the search box.
 // - uiTool: a tool's icon button in a bar.
 // - uiScore: your score in a word or two (the streak's flame, today's
@@ -522,13 +521,6 @@ function uiTabs(items, on, pick, el = null, label = "", { scroll = false } = {})
     }
   }
   return box;
-}
-
-// A filter: on, only what it names shows; its count in a badge. With nothing
-// to show it can't be turned on.
-function uiFilter({ label, count = 0, on = false, title = null, act }) {
-  return h("button", { class: `head-btn ui-filter${on ? " on" : ""}`, type: "button", title, "aria-pressed": String(on), disabled: !count && !on ? true : null, onclick: act },
-    label, count ? h("span", { class: "tab-count" }, String(count)) : "");
 }
 
 // The search box: its icon, the field, and the key that gets there (a

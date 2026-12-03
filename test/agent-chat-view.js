@@ -72,7 +72,7 @@ async function run(browser, port, layout) {
     body: sse([["session", SCOUT], ["conversation", { reset: true, start: 0, items: ITEMS }], ["live", { state: "idle", pending: [], queue: [] }]]) }));
   await p.route("**/api/session/proj-fresh/stream", (r) => r.fulfill({ status: 200, contentType: "text/event-stream",
     body: sse([["session", CHATS[5]], ["conversation", { reset: true, start: 0, items: ITEMS.filter((x) => !x.from && !/^</.test(x.text)) }], ["live", { state: "idle", pending: [], queue: [] }]]) }));
-  await p.goto("/");
+  await p.goto("/#/today");      // (the home: the bare address is New chat)
   await ready(p);
   await until(p, () => !!document.querySelector(".board-today .tcard[data-id=scout-scout]"));
 

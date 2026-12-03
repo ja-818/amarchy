@@ -3,7 +3,8 @@
 # has chats, a paired machine, the address kept by hand, one found on the
 # tailnet: paired, or asked which), its own page when there's nothing to
 # open or it didn't load (Try again, an address typed in), a chat's link
-# handed to the running one, closing to the tray and coming back, the page
+# handed to the running one, closing to the tray and coming back (on New
+# chat, as an app opened anew), the page
 # knowing it's the app (and on an Omarchy desktop: solid, the desktop through it
 # only as the compositor fades it, no wallpaper of its own when it wears the
 # desktop's look live, its whole
@@ -905,6 +906,10 @@ def main():
             time.sleep(0.8)
             check(code == 0 and w.do("visible") is True, "started again, its window comes back")
             check(w.do("url").startswith(remote.url), "on the same page as it was")
+            # (Closed on a chat: opened again, New chat, as an app opened anew: its page told, app.js amarchy-closed.)
+            check(bool(w.wait("location.hash === '#/new' && board.composing && !desk.current && !!document.querySelector('.board-new:not([hidden]) .start-chat')")),
+                  "and on New chat, not the chat it was on (as an app opened anew)")
+            w.shot(SHOTS / "reopened-new-chat.png")
 
             # An update (install.sh): started again on the new build, where it was.
             w.js("location.hash = '#/s/desk-long'; 1")

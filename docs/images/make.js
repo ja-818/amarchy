@@ -192,7 +192,7 @@ async function settle(p) {
 // projects: your chats by project).
 async function boardShot(browser, layout, port, tab = "agents") {
   const p = await page(browser, layout, port);
-  await p.goto("/");
+  await p.goto("/#/today");      // (the home: the bare address is New chat)
   if (!(await until(p, () => typeof app !== "undefined" && app.view && document.querySelector(".tcard .today-go"), null, 10000))) throw new Error(`${layout}: no board`);
   await p.evaluate((t) => boardTab(t), tab);
   await until(p, (t) => !!document.querySelector(`.today-home-${t} .tcard .today-go`), tab, 10000);
@@ -206,7 +206,7 @@ async function boardShot(browser, layout, port, tab = "agents") {
 
 async function chatShot(browser, port, layout = "phone") {
   const p = await page(browser, layout, port);
-  await p.goto("/");
+  await p.goto("/#/today");
   await until(p, () => typeof app !== "undefined" && app.view && document.querySelector(".tcard .today-go"), null, 10000);
   await p.evaluate(() => boardTab("projects"));      // (the chat is one of your projects')
   await until(p, (id) => !!document.querySelector(`.tcard[data-id="${id}"] .today-go`), CHAT.id, 10000);

@@ -297,6 +297,11 @@ fn main() {
                     // Closed, it stays in the tray: its notifications go on.
                     api.prevent_close();
                     let _ = app.save_window_state(WINDOW_STATE);
+                    // Its page told (app.js, amarchy-closed): opened again,
+                    // it's on New chat, as an app opened anew is.
+                    if let Some(w) = main_window(app) {
+                        let _ = w.eval("window.dispatchEvent(new CustomEvent('amarchy-closed'))");
+                    }
                     let _ = window.hide();
                 }
             }

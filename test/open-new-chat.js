@@ -1,11 +1,13 @@
-// What the app opens on, in a browser. Checked: on a phone's home-screen
-// app, back after AWAY in the background, the list and its new chat rather
-// than the chat you left; back sooner, the same chat; a notification tapped
-// on the way back, its chat. Launched, on both: the home, on Projects the
-// first time (no agent here yet: your chats); on a computer not the last chat.
-// New chat: "What do you want to do?", and Esc back to the chat you were in;
-// reloaded: the chat it was on; a link to a chat: that chat. With
-// screenshots.
+// What the app opens on, in a browser. Checked: launched, on both, New
+// chat (#/new), as ChatGPT opens on a new one: not the last chat, nor the
+// board; with no project yet, the welcome. On a phone's home-screen app,
+// back after AWAY in the background, New chat again rather than the chat
+// (or the board) you left; back sooner, the same chat; a notification
+// tapped on the way back, its chat. The desktop app's window closed
+// (amarchy-closed), New chat, but not over words unsent in a chat. New
+// chat's button on the board: its screen, and Ctrl+Alt+← back to the
+// board (Esc: nothing, it only stops Claude); a tab on the bar, the board too. Reloaded: where it was; a link to a chat:
+// that chat; the browser's Back: where you were. With screenshots.
 //
 //   node test/open-new-chat.js          both layouts
 //   node test/open-new-chat.js phone    one layout (phone | wide)
@@ -159,15 +161,21 @@ async function away(p, ms, tell = null, arg = null) {
 
 const tapped = (url) => navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { go: url } }));
 
+const onNew = (p) => until(p, () => board.composing && here() === "#/new" && !!document.querySelector(".board-new:not([hidden]) .start-chat")
+                                    && !app.session && !desk.current);
+
 async function phone(browser, port) {
   const where = "phone";
   const p = await page(browser, "phone", port, true);
   await p.goto("/");
   await ready(p);
-  check(where, await until(p, () => !app.session && !!document.querySelector(".home-view .tasks-board .home .today-home-projects") && board.tab === "projects"),
-    "launched: the board, on Projects (no agent yet: your chats)");
+  check(where, await onNew(p), "launched: New chat, its own screen");
+  check(where, await p.evaluate(() => !document.querySelector(".board-switch .control.on") && document.activeElement && !document.activeElement.matches(".start-chat textarea")),
+        "no tab lit, no keyboard opened by itself");
+  await p.screenshot({ path: path.join(SHOTS, "phone-launched.png") });
   await p.click('.board-switch [data-tab="projects"]');
-  check(where, await until(p, () => ["proj-a", "proj-b"].every((id) => !!document.querySelector(`.today-home-projects .tcard[data-id="${id}"]`))), "Projects: the chats");
+  check(where, await until(p, () => !board.composing && board.tab === "projects" && ["proj-a", "proj-b"].every((id) => !!document.querySelector(`.today-home-projects .tcard[data-id="${id}"]`))),
+        "a tap on Projects: the board, your chats");
 
   await p.evaluate(() => go("#/s/proj-a"));
   check(where, await until(p, () => app.session && app.session.id === "proj-a"), "a chat opened");
@@ -175,8 +183,18 @@ async function phone(browser, port) {
   check(where, await p.evaluate(() => !!app.session && app.session.id === "proj-a" && !app.session.closed), "back after 2 minutes: the same chat, open again");
 
   await away(p, 11 * MIN);
-  check(where, await p.evaluate(() => !app.session && !!document.querySelector(".home-view .tasks-board .home")), "back after 11 minutes: the board, its home");
+  check(where, await onNew(p), "back after 11 minutes: New chat, not the chat");
   await p.screenshot({ path: path.join(SHOTS, "phone-back-after-away.png") });
+  // From the board too.
+  await p.click('.board-switch [data-tab="projects"]');
+  await until(p, () => !board.composing);
+  await away(p, 11 * MIN);
+  check(where, await onNew(p), "back after 11 minutes from the board: New chat");
+  // Back sooner, on the board: the board.
+  await p.click('.board-switch [data-tab="agents"]');
+  await until(p, () => !board.composing && board.tab === "agents");
+  await away(p, 3 * MIN);
+  check(where, await p.evaluate(() => !board.composing && board.tab === "agents"), "back after 3 minutes on the board: the board");
 
   // A notification tapped: the service worker says where before the page is back.
   await p.evaluate(() => go("#/s/proj-a"));
@@ -199,24 +217,40 @@ async function wide(browser, port) {
   await p.addInitScript(() => { if (!sessionStorage.getItem("seeded")) { localStorage.setItem("desk-last", "proj-b"); sessionStorage.setItem("seeded", "1"); } });
   await p.goto("/");
   await ready(p);
-  check(where, await until(p, () => !desk.current && !!document.querySelector(".tasks-board .board-today .today-home-projects") && board.tab === "projects"
-                                   && getComputedStyle(document.querySelector(".stage")).display === "none"), "launched: the board, on Projects (no agent yet), not the last chat");
+  check(where, await onNew(p) && await p.evaluate(() => getComputedStyle(document.querySelector(".stage")).display === "none"), "launched: New chat, not the last chat");
   await sleep(300);
+  check(where, await p.evaluate(() => document.activeElement && document.activeElement.matches(".start-chat textarea")), "its box has the keyboard");
   await p.screenshot({ path: path.join(SHOTS, "wide-launched.png") });
   await p.click('.board-switch [data-tab="projects"]');
-  check(where, await until(p, () => ["proj-a", "proj-b"].every((id) => !!document.querySelector(`.today-home-projects .tcard[data-id="${id}"]`))), "Projects: the chats");
+  check(where, await until(p, () => !board.composing && here() === "#/today" && ["proj-a", "proj-b"].every((id) => !!document.querySelector(`.today-home-projects .tcard[data-id="${id}"]`))),
+        "a tap on Projects: the board, your chats");
   await p.evaluate(() => document.querySelector(".board-new-btn").click());
-  check(where, await until(p, () => board.composing && !!document.querySelector(".board-new:not([hidden]) .start-chat.wide")), "New chat: What do you want to do?");
+  check(where, await onNew(p), "New chat: its screen, What do you want to do?");
   await sleep(300);
   check(where, await p.evaluate(() => document.activeElement && document.activeElement.matches(".start-chat textarea")), "its box has the keyboard");
   await p.keyboard.press("Escape");
-  check(where, await until(p, () => !board.composing && document.querySelector(".board-new").hidden && !desk.current), "Escape: the box goes, the board stays");
+  await sleep(200);
+  check(where, await p.evaluate(() => board.composing && here() === "#/new"), "Escape: nothing (Esc only stops Claude)");
+  await p.keyboard.press("Control+Alt+ArrowLeft");
+  check(where, await until(p, () => !board.composing && document.querySelector(".board-new").hidden && here() === "#/today" && !desk.current && board.tab === "projects"),
+        "Ctrl+Alt+←: the board again, where you were");
   await p.evaluate(() => go("#/s/proj-b"));
   check(where, await until(p, () => desk.current === "proj-b"), "a chat opened");
+  // The desktop app's window closed (to its tray): New chat, for when it's opened again.
+  await p.evaluate(() => window.dispatchEvent(new CustomEvent("amarchy-closed")));
+  check(where, await onNew(p), "the desktop app's window closed: New chat");
+  // Not over words you were writing in a chat.
+  await p.evaluate(() => go("#/s/proj-a"));
+  await until(p, () => desk.current === "proj-a" && desk.chat && desk.chat.input);
+  await p.evaluate(() => { desk.chat.input.value = "half a thought"; });
+  await p.evaluate(() => window.dispatchEvent(new CustomEvent("amarchy-closed")));
+  await sleep(300);
+  check(where, await p.evaluate(() => desk.current === "proj-a" && !board.composing), "closed while you write in a chat: that chat stays");
+  await p.evaluate(() => { desk.chat.input.value = ""; });
   check(where, !p.errors.length, `no page errors (${p.errors.join("; ")})`);
   await p.context().close();
 
-  // In a browser tab: a link to a chat opens that chat; the bare address, the board.
+  // In a browser tab: a link to a chat opens that chat; the bare address, New chat.
   p = await page(browser, "wide", port, false);
   await p.goto("/#/s/proj-a");
   await ready(p);
@@ -228,12 +262,56 @@ async function wide(browser, port) {
   await p.goto("about:blank");
   await p.goto("/");
   await ready(p);
-  check(where, await until(p, () => !desk.current && location.hash === "#/today"), "the bare address in a tab: the board, #/today");
+  check(where, await onNew(p) && await p.evaluate(() => location.hash === "#/new"), "the bare address in a tab: New chat, #/new");
   // Opened from the board: the browser's Back is the board again.
+  await p.click('.board-switch [data-tab="projects"]');
+  await until(p, () => !board.composing && location.hash === "#/today");
   await p.evaluate(() => boardOpen("proj-a"));
   check(where, await until(p, () => desk.current === "proj-a" && location.hash === "#/s/proj-a"), "opened: its address");
   await p.goBack();
-  check(where, await until(p, () => !desk.current), "the browser's Back: the board");
+  check(where, await until(p, () => !desk.current && !board.composing), "the browser's Back: the board");
+  // New chat from the board, and Back: the board.
+  await p.evaluate(() => document.querySelector(".board-new-btn").click());
+  check(where, await until(p, () => board.composing && location.hash === "#/new"), "New chat: #/new");
+  await p.goBack();
+  check(where, await until(p, () => !board.composing && location.hash === "#/today"), "the browser's Back from New chat: the board");
+  check(where, !p.errors.length, `no page errors (${p.errors.join("; ")})`);
+  await p.context().close();
+
+  // No project yet: the welcome, to add one (not an empty New chat).
+  p = await page(browser, "wide", port, false);
+  await p.addInitScript(() => {
+    const parse = JSON.parse;
+    JSON.parse = function (text, ...rest) {
+      const v = parse.call(this, text, ...rest);
+      if (v && typeof v === "object" && Array.isArray(v.sessions) && "share" in v) { v.sessions = []; v.projects = []; }
+      return v;
+    };
+  });
+  await p.goto("/");
+  await until(p, () => window.app && app.view && app.view.sessions && "share" in app.view);
+  check(where, await until(p, () => !!document.querySelector(".board-today .welcome") && document.querySelector(".board-new").hidden), "no project yet: the welcome");
+  check(where, !p.errors.length, `no page errors (${p.errors.join("; ")})`);
+  await p.context().close();
+
+  // Chats, but no project to start in: New chat, and under its box the way to add one.
+  p = await page(browser, "wide", port, false);
+  await p.addInitScript(() => {
+    const parse = JSON.parse;
+    JSON.parse = function (text, ...rest) {
+      const v = parse.call(this, text, ...rest);
+      if (v && typeof v === "object" && Array.isArray(v.sessions) && "share" in v) v.projects = [];
+      return v;
+    };
+  });
+  await p.goto("/");
+  await ready(p);
+  check(where, await onNew(p) && await until(p, () => {
+    const shown = [...document.querySelectorAll(".start-chat .new-under .pick")].filter((b) => getComputedStyle(b).display !== "none");
+    return shown.length === 1 && /Add a project/.test(shown[0].textContent) && /Add a project first/.test(document.querySelector(".start-chat textarea").placeholder);
+  }), "no project to start in: Add a project, alone under the box");
+  await p.click(".start-chat .pick.project");
+  check(where, await until(p, () => /New project/.test((document.querySelector(".picker") || {}).innerText || "")), "a tap: New project");
   check(where, !p.errors.length, `no page errors (${p.errors.join("; ")})`);
   await p.context().close();
 }

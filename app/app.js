@@ -1880,19 +1880,20 @@ function swipeToClose(back, card) {
   card.addEventListener("touchcancel", end);
 }
 
-// The bar under the list, as omalauncher's: the project on its left (tap it
-// for another), and what the new session's Claude should do.
-// The new chat: first the project it starts in, your projects in a row
-// over the box (a tap picks one; in the box, Tab is the next one and
-// Shift+Tab the one before): the one you pick, else one that what you wrote
-// names ("…in jaken…"), else the last one you used. Then "What do you want
-// to do?", typed or dictated, and under it the model it starts
-// on, the host's for every new chat (Opus until you pick another here, for
-// this chat and the ones after, on every device). Under the list on the
-// phone; on a computer, the middle of the window (wide: desk.js's
-// newSession, Ctrl+Alt+↵), where Enter starts it. Started, it isn't opened:
-// you stay where you were, as after sending any chat something. started(id):
-// what else to do then.
+// The new chat, a screen of its own (tasks.js boardCompose, #/new), as a
+// chat that hasn't begun: "What do you want to do?", the box (a chat's,
+// uiComposer: a picture, the mic, Send), and under it what it starts with,
+// each a tap to change: the project (the one you pick, else one that what
+// you wrote names, "…in jaken…", else the last one you used; in the box,
+// Tab is the next one and Shift+Tab the one before), where it runs (with
+// two or more machines), the model (the host's for every new chat: Opus
+// until you pick another here, for this chat and the ones after, on every
+// device) and how hard it thinks. With a keyboard Enter starts it
+// (Shift+Enter, a new line; Esc is Claude's alone: Ctrl+Alt+← leaves); on
+// a phone its return is a new line, the arrow starts it. wide: a computer's
+// layout (keys, the middle of the window). Started, it isn't opened: you're
+// on the board's Projects, its card at work there, as after sending any
+// chat something.
 // started(job): it's on its way (the box empties at once); starting(job,
 // on): its card while the server sets it up, off once it's up or it
 // failed; failed(): it didn't start, called while you're still on the
@@ -1901,13 +1902,13 @@ function newChat({ wide = false, started = null, starting = null, failed = null 
   let repo = store.get("last-project");
   let picked = false;       // you picked the project for this one: no guessing
   let guessed = false;      // what you wrote named it
-  // Your projects, in your order: the one it starts in is lit. A tap on one
-  // leaves the keyboard where it was (in the box).
-  const picks = uiTabs([], repo, (p) => choose(p), null, "Project: where Claude works on it", { scroll: true });
-  picks.addEventListener("mousedown", (e) => e.preventDefault());
-  const addProject = uiTool("plus", "New project", () => (app.desk ? newProject() : newProjectSheet(use)),
-    { title: "New project", cls: "new-project" });
-  const row = h("div", { class: "new-projects" }, picks, addProject);
+  // A keyboard's: Enter starts it (the chat's box does the same, chat.js).
+  const keys = () => wide || matchMedia("(hover: hover) and (pointer: fine)").matches;
+  // The project, first under the box: a tap, your projects in your order
+  // (and New project…).
+  const projectLabel = h("b", { class: "name" });
+  const projectPick = h("button", { class: "pick project", type: "button", "aria-label": "Project: where Claude works on it", "aria-haspopup": "menu",
+                                    onclick: () => pickProject() }, glyph("project", "project"), projectLabel, glyph("down"));
   const why = h("span", { class: "why" }, "named in what you wrote");
   const modelLabel = h("b", { class: "name" });
   const modelPick = h("button", { class: "pick model", type: "button", "aria-label": "Model: which Claude answers", "aria-haspopup": "menu",
@@ -1923,21 +1924,20 @@ function newChat({ wide = false, started = null, starting = null, failed = null 
                                     onclick: () => wherePick(repo, where, (m) => { where = m; wherePicked = true; update(); field.focus({ preventScroll: true }); }) },
     glyph("machine", "machine"), whereLabel, glyph("down"));
   const whereNote = h("span", { class: "why where-note", hidden: true });
-  const field = h("textarea", { rows: wide ? 3 : 1, placeholder: "What do you want to do?", enterkeyhint: wide ? "go" : "enter",
+  const field = h("textarea", { rows: 1, placeholder: "Describe the task", enterkeyhint: keys() ? "go" : "enter",
                                 "aria-label": "What do you want to do?",
                                 oninput: () => { store.set("draft:new", field.value); grow(); guess(); buttons(); },
                                 onkeydown: (e) => {
                                   // Dictating: Enter or Escape stops it, the words stay here (dictate.js), unsent.
                                   if (dictate.keyStops(e)) { e.preventDefault(); e.stopPropagation(); return; }
+                                  if (e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
                                   // Tab: the next project (Shift+Tab, the one before), the keys still in the box.
-                                  if (e.key === "Tab" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.isComposing && projects().length > 1) {
+                                  if (e.key === "Tab" && projects().length > 1) {
                                     e.preventDefault(); e.stopPropagation();
                                     return step(e.shiftKey ? -1 : 1);
                                   }
-                                  // A computer's: Enter starts it (Shift+Enter, a new line); Escape, back to the chat you were in.
-                                  if (!wide || e.isComposing) return;
-                                  if (e.key === "Enter" && !e.shiftKey && !e.altKey) { e.preventDefault(); start(); }
-                                  else if (e.key === "Escape" && !field.value.trim() && typeof leaveNewChat === "function") { e.preventDefault(); leaveNewChat(); }
+                                  // A keyboard's: Enter starts it (Shift+Enter, a new line).
+                                  if (e.key === "Enter" && !e.shiftKey && keys()) { e.preventDefault(); start(); }
                                 } });
   field.value = renumberImages(store.get("draft:new") || "", null);      // (its pictures aren't kept: nor their names)
   // Pictures that go with it (a screenshot pasted, dropped, or picked): its
@@ -1993,20 +1993,20 @@ function newChat({ wide = false, started = null, starting = null, failed = null 
     e.preventDefault();
     addFiles(files);
   });
-  const imgBtn = h("button", { class: "mic pic", type: "button", "aria-label": "Add a picture", title: "Add a picture (or paste one, or drop it here)",
-                               onclick: async () => { const f = await pickFiles("image/*", { multiple: true }); if (f.length) addFiles(f); field.focus(); } }, glyph("image"));
-  const send = h("button", { class: wide ? "cta go" : "send", type: "button", "aria-label": "Start the chat", title: wide ? "Start (Enter)" : null,
-                             onclick: () => start() }, wide ? "Start" : glyph("send"));
-  const micBtn = h("button", { class: "mic", type: "button", "aria-label": "Dictate (hold, or tap and tap again)", hidden: true }, glyph("mic"));
-  // What you say, into the box (dictate.js); or, on the phone through
+  const imgBtn = uiComposerButton("pic", "Add a picture", glyph("image"),
+    async () => { const f = await pickFiles("image/*", { multiple: true }); if (f.length) addFiles(f); field.focus(); },
+    { title: "Add a picture (or paste one, or drop it here)" });
+  const send = uiComposerButton("send", "Start the chat", glyph("send"), () => start(), { title: keys() ? "Start (Enter)" : null });
+  const micBtn = uiComposerButton("mic", "Dictate (hold, or tap and tap again)", glyph("mic"), null, { hidden: true });
+  // What you say, into the box (dictate.js).
   let saying = null;
   const dictate = new Dictate({ field, button: micBtn,
                                 changed: () => { store.set("draft:new", field.value); grow(); guess(); buttons(); },
                                 state: (text) => { saying = text; buttons(); } });
-  const box = h("div", { class: "prompt new" }, field, imgBtn, micBtn, wide ? null : send);
-  const under = h("div", { class: "new-under" }, wherePickEl, modelPick, effortPick, why, whereNote, wide ? h("span", { class: "hint" }, "Tab, the next project · Enter starts it · Shift+Enter, a new line") : null, wide ? send : null);
+  const box = uiComposer({ field, top: trayEl, before: [imgBtn], after: [micBtn, send], cls: "new" });
+  const under = h("div", { class: "new-under" }, projectPick, why, wherePickEl, whereNote, modelPick, effortPick);
   const el = h("div", { class: `start-chat${wide ? " wide" : ""}` },
-    wide ? h("h1", { class: "new-title" }, "What do you want to do?") : null, row, trayEl, box, under);
+    h("h1", { class: "new-title" }, "What do you want to do?"), box, under);
   // Dropped on it: the pictures go with it too.
   const files = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");
   el.addEventListener("dragover", (e) => { if (files(e)) { e.preventDefault(); el.classList.add("dropping"); } });
@@ -2038,21 +2038,22 @@ function newChat({ wide = false, started = null, starting = null, failed = null 
     const none = !projects().length;
     send.disabled = none || !field.value.trim() || dictate.on() || tray.some((a) => !a.data);
     imgBtn.hidden = none;
-    under.hidden = none;
-    row.hidden = none;
+    under.hidden = !app.view;
+    // No project yet: under the box only the way to add one.
+    for (const b of [wherePickEl, modelPick, effortPick]) b.classList.toggle("none", none);
     micBtn.hidden = none;
     dictate.draw();
     micBtn.classList.toggle("on", dictate.on() && dictate.run.held);
     box.classList.toggle("listening", saying !== null);
-    field.placeholder = none ? (app.view ? "Add a project first" : "Connecting…")
-      : saying !== null ? saying : wide ? "Say it in your own words: what you want, and anything Claude should know" : "What do you want to do?";
+    field.placeholder = none ? (app.view ? "Add a project first" : "Connecting…") : saying !== null ? saying : "Describe the task";
   };
   const update = () => {
     const ps = projects();
     if (added && ps.some((p) => p.name === added)) added = null;      // the list has it now
     if (ps.length && !added && !ps.some((p) => p.name === repo)) { repo = ps[0].name; guessed = false; }
-    uiTabs(ps.map((p) => ({ key: p.name, label: projectName(p.name), title: p.sessions ? `${p.sessions} chat${p.sessions === 1 ? "" : "s"}` : null })),
-      repo, (p) => choose(p), picks);
+    const on = ps.find((p) => p.name === repo);
+    projectLabel.textContent = ps.length && repo ? projectName(repo) : "Add a project";
+    projectPick.title = `Where Claude works on it${on && on.sessions ? ` (${on.sessions} chat${on.sessions === 1 ? "" : "s"} there now)` : ""}: a tap for another${ps.length > 1 && keys() ? ", or Tab in the box" : ""}`;
     why.hidden = !guessed;
     // Where: shown with two or more machines that answer.
     const ms = whereMachines();
@@ -2142,7 +2143,18 @@ function newChat({ wide = false, started = null, starting = null, failed = null 
         h("span", { class: "label" }, EFFORT_WORDS[e].label, h("small", {}, EFFORT_WORDS[e].about)),
         now === e ? glyph("check", "val") : null))));
   };
-  const choose = (p) => { repo = p; picked = true; guessed = false; store.set("last-project", repo); update(); field.focus(); };
+  const choose = (p) => { repo = p; picked = true; guessed = false; store.set("last-project", repo); update(); field.focus({ preventScroll: true }); };
+  // Your projects, in your order, the one it starts in lit; New project… at the end.
+  const pickProject = () => {
+    const ps = projects();
+    if (!ps.length) return app.desk ? newProject() : newProjectSheet(use);
+    uiMenu("Which project?", [
+      ...ps.map((p) => ({ label: projectName(p.name), icon: "project", on: p.name === repo,
+                          detail: p.sessions ? `${p.sessions} chat${p.sessions === 1 ? "" : "s"}` : "",
+                          act: () => choose(p.name) })),
+      { label: "New project…", icon: "plus", always: true, act: () => (app.desk ? newProject() : newProjectSheet(use)) }],
+    { search: "Project" });
+  };
   // Tab's: the project after this one in the row (before it), round the ends.
   const step = (by) => {
     const ps = projects().map((p) => p.name), at = ps.indexOf(repo);
@@ -3063,17 +3075,19 @@ function routeNow() {
     if (!app.session) app.session = new SessionView(id);
   } else {
     renderHome();
+    boardRoutedNew(here());      // #/new: New chat's screen (tasks.js)
     if (here() === "#/tasks") boardTasks();
     else boardsRouted(here());
   }
 }
 
-// Opening the app is for something new: on the phone, back after a while
-// away (AWAY), the list and its "What do you want to do?" rather than the
-// chat you left; on a computer, launched (not reloaded), the new chat in
-// the middle (start). A tapped notification still goes to its chat, and a
-// chat with something unsent (reloadWait) stays.
-const AWAY = 10 * 60 * 1000;        // ms in the background before the phone comes back to the new chat
+// Opening the app is for something new, as ChatGPT's: launched (not
+// reloaded), the New chat screen (start); on the phone, back after a while
+// away (AWAY), New chat again rather than the chat or the list you left;
+// the desktop app's window closed and opened again, New chat (its
+// amarchy-closed, desktop/src/main.rs). A tapped notification still goes
+// to its chat, and a chat with something unsent (reloadWait) stays.
+const AWAY = 10 * 60 * 1000;        // ms in the background before the phone comes back to New chat
 const away = { since: 0, told: 0 };   // hidden since; a notification's go, last (start's message)
 
 document.addEventListener("visibilitychange", () => {
@@ -3086,13 +3100,25 @@ document.addEventListener("visibilitychange", () => {
     if (app.session) app.session.close();
   } else {
     openList();
-    if (app.session && backFromAway()) go("#/");
+    if (backFromAway()) newChatAgain();
     else if (app.session) app.session.reopen();
   }
 });
 
+// The desktop app's window, closed (to its tray): New chat now, so it's
+// what shows when it's opened again; not over words unsent in a chat.
+window.addEventListener("amarchy-closed", () => {
+  if (!reloadWait() && !unsent()) newChatAgain();
+});
+
+// Back to New chat, by itself (not a tap: no keyboard opened on a phone).
+function newChatAgain() {
+  if (here() === "#/new" && board.composing) return;
+  go("#/new");
+}
+
 function backFromAway() {
-  return away.since && Date.now() - away.since >= AWAY && away.told < away.since && !reloadWait() && !unsent();
+  return !!away.since && Date.now() - away.since >= AWAY && away.told < away.since && !reloadWait() && !unsent();
 }
 
 // Words written in the open chat's box and not sent, a message on its way,
@@ -3187,11 +3213,14 @@ async function start() {
   if (kept && standalone && kept.hash) routed.hash = kept.hash;
   // Ended by iOS in the background a moment ago (not a notification's): back in the chat you were in.
   else if (standalone && !app.desk && !asked && !/^#\/(s\/|tasks$)/.test(routed.hash || "") && placeLeft()) routed.hash = placeLeft();
-  // A computer's, launched with no chat (or new chat) asked for: the board,
-  // not the last chat.
-  if (app.desk && launched() && !asked && !/^#\/(s\/|new$|tasks$)/.test(here())) {
-    routed.hash = "#/today";
-    if (!standalone) history.replaceState(null, "", location.pathname + location.search + "#/today");
+  // Launched on the bare address (the app opened: its icon, the desktop
+  // app, a tab of it), nothing asked for (a chat, a board, a card, the home
+  // itself, #/today): New chat, as ChatGPT opens on a new one; not the last
+  // chat. (With no project yet it shows the welcome, to add one: tasks.js
+  // boardComposeShow.)
+  if (launched() && !asked && /^(#\/?)?$/.test(here() || "")) {
+    routed.hash = "#/new";
+    if (!standalone) history.replaceState(null, "", location.pathname + location.search + "#/new");
   }
   app.build = (document.querySelector('meta[name="app-build"]') || {}).content || null;
   if (app.desk) deskStart();

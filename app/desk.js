@@ -689,7 +689,7 @@ function deskRoute() {
   }
   board.waitFor = null;
   show(null);
-  if (here() === "#/new") boardCompose();
+  boardRoutedNew(here());      // #/new: New chat's screen (tasks.js)
   if (here() === "#/tasks") boardTasks();
   else boardsRouted(here());
 }
@@ -735,11 +735,11 @@ function newChatIn(name) {
   if (desk.newChat) desk.newChat.use(name);
 }
 
-// Escape in an empty new chat: the box goes, the board stays.
+// Off New chat (Ctrl+Alt+←): its screen goes, the board where you were,
+// the keys on its card.
 function leaveNewChat() {
-  board.composing = false;
-  boardComposeShow();
-  board.scroll.focus({ preventScroll: true });
+  boardLeaveNew();
+  boardRefocus();
 }
 
 // The session's chat (chat.js): its conversation, its cards, the box you
@@ -1620,7 +1620,7 @@ function openChat() {
 
 // Ctrl+Alt+← (H): back. A chat: the board, where you were (the phone's
 // terminal: its chat first, as its ‹ does); a board open: where you opened
-// it from; the new chat's box: put away (what you wrote stays).
+// it from; New chat: the board again (what you wrote stays, for the next).
 function keysBack() {
   if (app.desk && desk.current) return boardBack();
   if (!app.desk && app.session) {
@@ -1928,7 +1928,7 @@ function ask(title, value, act, opts) {
 
 // The new chat, in the middle: "What do you want to do?" (drawEmpty).
 function newSession() {
-  boardCompose();       // at the top of the board (tasks.js)
+  boardCompose();       // its own screen, #/new (tasks.js)
 }
 
 // A project: one of your GitHub repos, a git URL, or an empty one.
@@ -2021,7 +2021,6 @@ function deskMenu() {
       : s && uiPreviews(s).length ? { label: "Open the preview", icon: "preview", key: "Ctrl+Alt+O", act: () => uiPreviewGo(s) } : null,
     s && desk.current ? { label: "View", icon: "status", desk: true, group: () => ({ title: "View", items: viewItems() }) } : null,
     s && desk.current ? { label: "This chat", icon: "more", desk: true, group: () => ({ title: s.task || where(s), items: sessionItems(s) }) } : null,
-    !open && !board.query && !boardsUI.open && board.tab === "projects" ? { label: todayUI.needsOnly ? "Show every chat" : "Only what needs you", icon: "waiting", act: () => todayNeedsOnly(!todayUI.needsOnly) } : null,
     s && isAgent(s) && boardsOf(s).length ? { label: boardsOf(s).length > 1 ? `${s.assistant_name || "Its"} boards` : `${s.assistant_name || "Its"} board`, icon: "board",
       detail: boardsOf(s).length > 1 ? "" : boardsOf(s)[0].title, group: boardsOf(s).length > 1 ? () => ({ title: "Boards",
         items: boardsOf(s).map((b) => ({ label: b.title, icon: "board", detail: boardsYoursOf(b) ? `${boardsYoursOf(b)} for you` : "", act: () => boardsGo(b.key, open === s.id ? s.id : null) })) }) : undefined,
@@ -2122,7 +2121,7 @@ function showKeys() {
     ...part("On the board", [["j / k  or  ↓ / ↑", "Next / previous card"], ["g / G  or  Home / End", "First / last card"],
       ["l / h  or  → / ←", "Along a card's buttons / back out"], ["Enter", "Open the chat; on a button, press it"],
       ["1 – 4", "Pick that answer on the card"], ["Tab", "Agents / Projects"], ["/", "Search"],
-      ["Tab / Shift+Tab  in a new chat", "The next / previous project"]]),
+      ["Tab / Shift+Tab  in a new chat", "The next / previous project"], ["Enter  in a new chat", "Start it (Shift+Enter, a new line)"]]),
     ...part("In a chat: it opens in the box", [["Enter / Shift+Enter", "Send / a new line"],
       ["↑  with nothing above it", "Up onto the messages"], ["Page Up / Down", "Scroll the messages, still writing"],
       ["j / k  or  ↓ / ↑", "Next / previous message (↓ on the latest: the box)"], ["l / h  or  → / ←", "Along a message's buttons and links / back out"],

@@ -117,7 +117,7 @@ async function run(browser, port, layout) {
     const p = await page(browser, layout, port);
     await p.addInitScript(DESKTOP);
     await p.addInitScript(TELL, m);
-    await p.goto("/");
+    await p.goto("/#/today");      // (the board: the bare address is New chat)
     await ready(p);
     await until(p, () => getComputedStyle(document.documentElement).getPropertyValue("--surface").trim() === "#f6eacf");
     check(where, await until(p, () => !!document.querySelector(".tcard[data-id]")), "the board, wearing Omarchy (live)");
@@ -185,7 +185,7 @@ async function run(browser, port, layout) {
   // A browser on the same machine: none of it (no desktop app to tell it).
   const p = await page(browser, layout, port);
   await p.addInitScript(TELL, { mode: "glassy", alpha: 0.65 });     // (as if told: a browser isn't on-omarchy)
-  await p.goto("/");
+  await p.goto("/#/today");      // (the board: the bare address is New chat)
   await ready(p);
   await until(p, () => getComputedStyle(document.documentElement).getPropertyValue("--surface").trim() === "#f6eacf");
   const bg = await p.evaluate(() => getComputedStyle(app.desk ? document.querySelector(".tasks-board") || document.querySelector(".desk-root") : document.getElementById("root")).backgroundColor);

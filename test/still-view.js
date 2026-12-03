@@ -46,7 +46,7 @@ async function run(browser, port, where) {
   const p = await page(browser, where, port, { chats: ROWS });
   await p.route("**/api/session/scout-scout/stream", (r) => r.fulfill({ status: 200, contentType: "text/event-stream",
     body: sse([["session", SCOUT], ["conversation", { reset: true, start: 0, items: ITEMS }], ["live", { state: "idle", pending: [], queue: [] }]]) }));
-  await p.goto("/");
+  await p.goto("/#/today");      // (the board: the bare address is New chat)
   await ready(p);
   await until(p, () => !!document.querySelector(".tcard.unseen[data-id=proj-fresh]"));
 
