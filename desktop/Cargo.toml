@@ -39,6 +39,12 @@ libc = "0.2"
 zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
 webkit2gtk = { version = "2", features = ["v2_40"] }
 gtk = "0.18"
+# Frosted boxes (frost.rs): the window asks the desktop to blur behind what
+# floats on its page, on GTK's own Wayland connection.
+gdkwayland-sys = "0.18"
+wayland-client = "0.31"
+wayland-backend = { version = "0.3", features = ["client_system"] }
+wayland-protocols = { version = "0.32.13", features = ["client", "staging"] }
 
 [features]
 # Lets the tests drive the window: JavaScript from stdin, its results on stdout

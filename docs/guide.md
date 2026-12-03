@@ -947,7 +947,9 @@ window closed.
   draws the whole window again for a moment after each big change (a chat
   opened or closed, the other tab, a sheet), so nothing from the screen
   before is left showing; `AMARCHY_DESKTOP_WHOLE_FRAMES=1` draws every frame
-  whole, at three or four times the CPU on a computer with no GPU.
+  whole, at three or four times the CPU on a computer with no GPU. There it
+  also asks Hyprland to blur what's behind its bubbles, the box you write in,
+  its buttons and cards ([On Omarchy](#on-omarchy)).
 - **Sounds**: its window plays them through GStreamer. On a computer without
   GStreamer's plugins (`gst-plugins-good`, `gst-plugins-base`,
   `gst-plugin-pipewire`), where a sound would crash its page, the app plays
@@ -1039,6 +1041,21 @@ terminals' backgrounds, the desktop behind, its text solid. So side by side
 with a terminal it's the same, and Omarchy's transparency key (Super +
 Backspace) does to it what it does to one. A switch of mode shows at once
 (Settings › Look says which).
+
+**What floats on it, frosted**: on a window you can see through (Transparent
+and Glassy), a busy wallpaper behind would make the chat hard to read. So
+what floats on the page (the bubbles, the box you write in, every button, the
+cards, a reply's boxes, the menus) wears a darker ground of the terminal's
+background (lighter on a light theme), nearly solid, and the window asks
+Hyprland to blur what's behind those boxes alone: they read as frosted glass
+over the picture, while the rest of the window stays as see-through as
+before, the wallpaper behind it sharp (in Glassy all of it is frosted, as
+Glassy's terminals are). The frost needs Hyprland's blur on and no `no_blur`
+rule on amarchy's window (`decoration:blur:enabled`; a rule of your own with
+`no_blur = true` for it turns the frost off with the rest); the desktop
+app's log says which, on a line starting `frost:`. Where the desktop can't
+blur part of a window (X11, another compositor), the darker ground is there
+all the same.
 
 **Which chats**: the board the desktop app shows. This machine's own amarchy
 when it has chats (or merges your other machines' in); else the first machine

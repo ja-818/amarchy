@@ -6,6 +6,7 @@
 // microphone answered, and notifications with the window closed.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod frost;
 mod glass;
 mod journal;
 mod links;
@@ -381,6 +382,9 @@ fn window(app: &AppHandle, hidden: bool) -> tauri::Result<WebviewWindow> {
     // every frame, when that's asked (platform.rs, whole_frames).
     if omarchy {
         platform::see_through();
+        // The desktop asked to blur behind what floats on its page (frost.rs),
+        // before the page is told whether it can (glass::script).
+        frost::bind();
     }
     let win = win
         .visible(false)
@@ -1098,6 +1102,15 @@ fn test_hooks(app: AppHandle) {
                         let g = glass::now();
                         let alpha = g.alpha.map(|a| (f64::from(a) * 1000.0).round() / 1000.0);
                         serde_json::json!({ "mode": g.mode.name(), "alpha": alpha, "from": g.from })
+                    }
+                    // What the window asks the desktop to blur, in its surface (frost.rs).
+                    ("frost", _) => {
+                        // (Kept on the window's thread: asked there.)
+                        let (tx, rx) = std::sync::mpsc::channel();
+                        let _ = app.run_on_main_thread(move || {
+                            let _ = tx.send(frost::state());
+                        });
+                        rx.recv_timeout(Duration::from_secs(5)).unwrap_or(serde_json::json!(null))
                     }
                     ("size", Some(w)) => {
                         let s = w.inner_size().unwrap_or_default();

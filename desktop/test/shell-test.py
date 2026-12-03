@@ -567,6 +567,15 @@ def omarchy_desktop(remote):
             d = w.js("window.amarchyDesktop")
             check(isinstance(d, dict) and d.get("omarchy") is True, f"the page knows it's on an Omarchy desktop ({d})")
             check(w.js("document.documentElement.classList.contains('on-omarchy')"), "<html> is marked on-omarchy")
+            # Frosted boxes (frost.rs) need Wayland: an X window says none,
+            # and its page sends nothing, its boxes on their darker ground.
+            frost = w.do("frost")
+            log = Path(home, ".local/state/amarchy/desktop/desktop.log").read_text()
+            check(isinstance(frost, dict) and not frost.get("able") and w.js("window.amarchyDesktopGlass.frost") is False
+                  and "frost: not a Wayland window (X11)" in log,
+                  f"an X window: nothing blurred behind its boxes, the page told so, its log says why ({frost})")
+            ground = w.js("getComputedStyle(document.querySelector('.composer, .tcard[data-id], .searchbox')).backgroundColor")
+            check("0.92" in str(ground), f"and what floats on it on the darker ground, as on any see-through window ({ground})")
             # Old frames through the glass: WebKit draws what changes, and the
             # page draws its whole window again a few frames after a big change.
             damage = w.do("drawing").get("damage") or {}

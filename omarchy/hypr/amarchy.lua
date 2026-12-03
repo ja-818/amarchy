@@ -22,7 +22,10 @@
 -- Glassy, as the terminals. Its page paints what a terminal does: the theme's
 -- terminal background, no wallpaper, solid but in Glassy (where it's as
 -- see-through as theirs), so Omarchy's transparency key (Super + Backspace)
--- does to it what it does to a terminal.
+-- does to it what it does to a terminal. What floats on its page (bubbles,
+-- the box you write in, buttons, cards) the window asks Hyprland to blur
+-- behind (ext-background-effect-v1), the rest of it sharp; a rule giving
+-- amarchy no_blur turns that off too, so none is set here.
 
 if type(o) ~= "table" or type(o.bind) ~= "function" then
   return -- not Omarchy's Lua config: nothing to bind with

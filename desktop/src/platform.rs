@@ -755,6 +755,11 @@ mod linux {
             }
             media_script(&view);
             page_errors(&view);
+            // What floats on its page, frosted behind (frost.rs): its
+            // messages, and the window's comings and goings.
+            if super::omarchy() {
+                crate::frost::linux::watch(&view);
+            }
         });
         load_failures(win);
         process_ends(win);

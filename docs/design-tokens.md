@@ -118,6 +118,19 @@ and says how see-through the terminals' backgrounds are, `--omarchy-glass`:
 `desktop/src/glass.rs`) they take that alpha, the ground transparent: the
 desktop behind, the text solid.
 
+What floats on such a window (Transparent and Glassy: not
+`data-omarchy-windows="opaque"`) wears a ground of its own, so it reads over
+a busy wallpaper and stands off the window: `--float-tone` is
+`--term-background` with black in it (white, on a light theme:
+`light-dark()`), `--float-bg` that at 92%, and `--float-hover`, `--float-on`,
+`--float-pressed` the text over it. app.css sets the components' grounds to
+them there (`--control-*`, `--selected-bg`, `--code-bg`, `--ask-bg`, the
+bubbles' `--bubble-user-bg`, `--chat-them-bg`, `--chat-you-bg`,
+`--chat-day-bg`, and ui.css's `--card-*`, `--button-*`, `--composer-bg`,
+`--brief-bg`, `--fold-*`, `--tab-*`, `--search-bg`, `--tile-bg`, `--pick-bg`,
+`--score-bg`, `--slot-bg`), and the desktop blurs what's behind each of those
+boxes (app/ui.js `uiFrost`, `desktop/src/frost.rs`).
+
 ## The terminals
 
 The real terminals (xterm.js, desk.js) wear their own group, from the

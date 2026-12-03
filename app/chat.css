@@ -25,6 +25,7 @@
   min-height: var(--control-h); padding: 6px 14px;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
+  background: var(--slot-bg);
   color: var(--link);
   font-size: var(--caption); font-weight: 700;
 }

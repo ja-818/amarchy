@@ -218,19 +218,25 @@ fn pct(a: f32) -> String {
 }
 
 /// What the page is told: <html data-omarchy-windows="glassy"
-/// style="--omarchy-glass: 0.65">, and window.amarchyDesktopGlass. Before
-/// the page's own first element, as soon as there is one; on a page already
-/// up, its whole window drawn again (app/ui.js uiWhole: the see-through
-/// window's old frames).
+/// style="--omarchy-glass: 0.65">, and window.amarchyDesktopGlass (its
+/// frost: whether the desktop blurs what the page says floats on it,
+/// frost.rs). Before the page's own first element, as soon as there is one;
+/// on a page already up, its whole window drawn again (app/ui.js uiWhole:
+/// the see-through window's old frames) and what floats on it said again
+/// for the new mode (uiFrostSoon).
 pub fn script(g: &Glass) -> String {
+    script_with(g, crate::frost::able())
+}
+
+fn script_with(g: &Glass, frost: bool) -> String {
     let alpha = g.alpha.map(|a| format!("{}", (a * 1000.0).round() / 1000.0)).unwrap_or_else(|| "null".into());
     format!(
-        "(() => {{ const g = Object.freeze({{ mode: {:?}, alpha: {alpha} }}); window.amarchyDesktopGlass = g; \
+        "(() => {{ const g = Object.freeze({{ mode: {:?}, alpha: {alpha}, frost: {frost} }}); window.amarchyDesktopGlass = g; \
            const on = () => {{ const r = document.documentElement; if (!r) return false; r.dataset.omarchyWindows = g.mode; \
              if (g.alpha === null) r.style.removeProperty('--omarchy-glass'); else r.style.setProperty('--omarchy-glass', String(g.alpha)); \
              return true; }}; \
            if (!on()) new MutationObserver((_, o) => {{ if (on()) o.disconnect(); }}).observe(document, {{ childList: true }}); \
-           else if (typeof uiWhole === 'function' && document.body) uiWhole(); }})();",
+           else {{ if (typeof uiWhole === 'function' && document.body) uiWhole(); if (typeof uiFrostSoon === 'function') uiFrostSoon(true); }} }})();",
         g.mode.name()
     )
 }
@@ -276,13 +282,16 @@ pub fn follow(app: &AppHandle) {
     std::thread::spawn(move || {
         let mut wait = 2;
         loop {
-            if let Some(stream) = socket().and_then(|p| UnixStream::connect(p).ok()) {
+            if let Some(stream) = hypr_socket(".socket2.sock").and_then(|p| UnixStream::connect(p).ok()) {
                 wait = 2;
                 check(&app); // (a change while it wasn't listening)
+                crate::frost::hypr_check();
                 for line in BufReader::new(stream).lines() {
                     let Ok(line) = line else { break };
                     if line.starts_with("configreloaded>>") {
                         check(&app);
+                        // (Its blur, or a rule's no_blur on this window, changed with it.)
+                        crate::frost::hypr_check();
                     }
                 }
             }
@@ -295,17 +304,18 @@ pub fn follow(app: &AppHandle) {
 #[cfg(not(unix))]
 pub fn follow(_app: &AppHandle) {}
 
-/// Hyprland's event socket: its instance's ($HYPRLAND_INSTANCE_SIGNATURE),
-/// else the one that started last (an app started from a service has none).
+/// One of Hyprland's sockets (.socket2.sock: its events; .socket.sock: what
+/// it's asked): its instance's ($HYPRLAND_INSTANCE_SIGNATURE), else the one
+/// that started last (an app started from a service has none).
 #[cfg(unix)]
-fn socket() -> Option<PathBuf> {
+pub fn hypr_socket(name: &str) -> Option<PathBuf> {
     let run = std::env::var_os("XDG_RUNTIME_DIR")
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(format!("/run/user/{}", unsafe { libc::getuid() })));
     let hypr = run.join("hypr");
     if let Some(sig) = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").filter(|s| !s.is_empty()) {
-        let p = hypr.join(sig).join(".socket2.sock");
+        let p = hypr.join(sig).join(name);
         if p.exists() {
             return Some(p);
         }
@@ -313,9 +323,34 @@ fn socket() -> Option<PathBuf> {
     std::fs::read_dir(&hypr)
         .ok()?
         .flatten()
-        .map(|e| e.path().join(".socket2.sock"))
+        .map(|e| e.path().join(name))
         .filter(|p| p.exists())
         .max_by_key(|p| p.metadata().and_then(|m| m.modified()).ok())
+}
+
+/// Hyprland asked something (hyprctl's words: "j/getoption ...", "j/getprop
+/// ..."), its answer; None when it isn't there or doesn't answer in a second.
+#[cfg(unix)]
+pub fn hypr_ask(what: &str) -> Option<String> {
+    use std::io::{Read, Write};
+    let mut s = std::os::unix::net::UnixStream::connect(hypr_socket(".socket.sock")?).ok()?;
+    let second = Some(std::time::Duration::from_secs(1));
+    s.set_read_timeout(second).ok()?;
+    s.set_write_timeout(second).ok()?;
+    s.write_all(what.as_bytes()).ok()?;
+    let mut out = String::new();
+    s.take(1 << 20).read_to_string(&mut out).ok()?;
+    Some(out)
+}
+
+#[cfg(not(unix))]
+pub fn hypr_socket(_name: &str) -> Option<PathBuf> {
+    None
+}
+
+#[cfg(not(unix))]
+pub fn hypr_ask(_what: &str) -> Option<String> {
+    None
 }
 
 #[cfg(test)]
@@ -403,9 +438,10 @@ mod tests {
     #[test]
     fn page() {
         let g = Glass { mode: Mode::Glassy, alpha: Some(0.65), from: String::new() };
-        let js = script(&g);
-        assert!(js.contains("mode: \"glassy\", alpha: 0.65 }"), "{js}");
-        assert!(script(&Glass::transparent()).contains("mode: \"transparent\", alpha: null }"));
+        let js = script_with(&g, true);
+        assert!(js.contains("mode: \"glassy\", alpha: 0.65, frost: true }"), "{js}");
+        assert!(js.contains("uiFrostSoon(true)"), "{js}");
+        assert!(script_with(&Glass::transparent(), false).contains("mode: \"transparent\", alpha: null, frost: false }"));
         assert!(g.said().contains("35% see-through"), "{}", g.said());
         assert_eq!(pct(1.0 - 0.985), "1.5");
     }

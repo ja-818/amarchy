@@ -38,6 +38,10 @@
   --machine-icon-size: 15px;
   --pill-border-width: 1px;
   --pill-border-mix: 45%;     /* how much of its tone its border has */
+  /* A bar's slot (uiTool, a tab, a chat's head buttons, the side panel's
+     tabs) and a button drawn as its words alone: no box till you point at
+     one, but where things float (app.css: a see-through window). */
+  --slot-bg: transparent;
   /* A button (uiButton). */
   --button-bg: var(--control-bg);
   --button-border: var(--control-border);
@@ -50,6 +54,7 @@
   --section-head: var(--text-muted);
   --section-head-yours: var(--accent-text);
   /* Folds (uiFolds, uiFold): a reply's sections. */
+  --fold-bg: transparent;     /* their box's ground: the page's, but where things float (app.css) */
   --fold-border: var(--border);
   --fold-rule: var(--border-faint);
   --fold-radius: var(--radius-item);
@@ -455,7 +460,7 @@ html.keyed .chat.writing .ui-in { outline: none; }
 
 /* ---- a section: a small head and its count, folded (a chevron) or not */
 /* Folds: heads one under the other in one box, each opening what's under it. */
-.ufolds { display: flex; flex-direction: column; border: 1px solid var(--fold-border); border-radius: var(--fold-radius); overflow: hidden; }
+.ufolds { display: flex; flex-direction: column; border: 1px solid var(--fold-border); border-radius: var(--fold-radius); background: var(--fold-bg); overflow: hidden; }
 .ufold { position: relative; isolation: isolate; }
 /* The rule between two: drawn over the row, so its hover (painted from the
    row's very top) never covers it, whatever the browser rounds a pixel to. */
@@ -638,7 +643,7 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
 .ui-tool, .head-btn, .ui-tabs .control {
   flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   height: var(--control-h); min-height: var(--control-h); min-width: var(--control-h); padding: 0 10px; box-sizing: border-box;
-  border: 1px solid transparent; border-radius: var(--radius-control); background: none;
+  border: 1px solid transparent; border-radius: var(--radius-control); background: var(--slot-bg);
   color: var(--text-muted); font-size: var(--caption); font-weight: 700; white-space: nowrap;
 }
 .ui-tool { padding: 0; font-size: 16px; }

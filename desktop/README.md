@@ -15,6 +15,7 @@ opened, what it opens").
 | `src/target.rs` | What it opens (the contract's order), through amarchy's CLI; this machine's amarchy with the local key (its cookie asked for natively, never in an address) |
 | `src/links.rs` | `amarchy://chat/<machine>/<id>`, and the app's route to it |
 | `src/platform.rs` | Linux: the app id `amarchy`, NVIDIA, the PulseAudio guard, WebKitGTK's settings (the microphone), its load failures, its page's process ending and why (drawing the safe way only after crashes with no sign why), its page's errors in its log, what draws its GL (no GPU: its page painted on the CPU, the page told, `--graphics`), whether it's on an Omarchy desktop (the page told, `amarchyDesktop.omarchy`: its page painted as a terminal there, the theme's terminal background, no wallpaper, as see-through as the terminals' in Omarchy's mode (`glass.rs`), Hyprland fading the window as theirs; every frame drawn whole when asked, `AMARCHY_DESKTOP_WHOLE_FRAMES=1`, WebKit's settings set as they're made) |
+| `src/frost.rs` | On a Wayland desktop that can blur behind part of a window (Hyprland, KWin: ext-background-effect-v1, bound on GTK's own connection), what floats on its page frosted: the page says where its boxes are (`app/ui.js` uiFrost, `amarchyFrost`), the window sets that region on its surface (the page's zoom, its place in the window, round corners as steps inside their curve), set again on a new surface (shown again) and cleared as a page loads; in Glassy all of it. Its log says whether Hyprland blurs it (its blur on, no `no_blur` rule on the window); elsewhere (X11) the page is told none (`amarchyDesktopGlass.frost`) |
 | `src/glass.rs` | On an Omarchy desktop, Omarchy's window mode, so the page paints as a terminal there: solid in Transparent and Opaque, and in Glassy as see-through as the terminals' backgrounds (what Glassy wrote into the theme's terminal files, else its fade of every window), the window unfaded; told to the page (`<html data-omarchy-windows>`, `--omarchy-glass`) before its first paint, and again at once when Omarchy switches mode (Hyprland's event socket, `configreloaded`) |
 | `src/sound.rs` | What its page can play: GStreamer asked at start; without its plugins, no media in the page (one would end it), its sounds played by the app (`pw-play`), said once, and a start again once they're installed |
 | `src/notify.rs` | Its notifications: it follows `GET /api/notices` of what it opens (the contract's "Its notifications"), shows each natively with its buttons, does what a button says as the page would, opens the chat on a click, rings the chat's chime |
@@ -128,6 +129,10 @@ python3 test/shell-test.py                          # the real window under Xvfb
                                                     # moment after a big change, every frame when asked), how it draws
                                                     # (no GPU: painted on the CPU, light at work, held keys
                                                     # in as pressed), its stderr (a pipe nobody reads)
+python3 test/frost-hypr.py                          # in a real Hyprland (below): what floats on the page
+                                                    # frosted behind, the rest sharp (screenshots), its
+                                                    # region the page's boxes, a long chat scrolled, Glassy
+                                                    # all of it, shown again on a new surface, its log
 python3 test/sound-test.py                          # GStreamer without its plugins (Julian's M5; its core
                                                     # elements only; none at all): no media in the page,
                                                     # nothing ends it, its sounds played by the app, said
@@ -146,6 +151,20 @@ its own, real keys and clicks (xdotool), JavaScript in its window (the
 `test-hooks` feature: never in a build for people), screenshots and its memory,
 and a notification daemon on that bus (`test/notifyd.py`, PyGObject) that
 records what it shows and presses its buttons.
+`test/frost-hypr.py` runs the app in a Hyprland you give it (its
+`WAYLAND_DISPLAY`, `HYPRLAND_INSTANCE_SIGNATURE`, `XDG_RUNTIME_DIR`; `HYPRCTL=`),
+with its blur on, a busy wallpaper behind (swaybg) and a rule fading the window
+(`hl.window_rule({ match = { class = "amarchy" }, opacity = "0.86 0.86" })`),
+and grim for screenshots. On a computer with no screen (amarchy's server),
+Hyprland runs on the kernel's virtual display, on the CPU as on an M5: its
+packages unpacked into a folder of their own (`pacman -Sp hyprland` gives
+their addresses), `sudo modprobe vkms`, the device opened to you
+(`sudo chmod 666 /dev/dri/card0`), `sudo seatd -g $USER`, then
+`LIBSEAT_BACKEND=seatd LD_LIBRARY_PATH=<it>/usr/lib <it>/usr/bin/Hyprland -c <config>`
+with a short `XDG_RUNTIME_DIR` (its socket's path has a limit) and
+`hl.monitor({ output = "Virtual-1", mode = "2560x1600@59.99", scale = 2 })`
+(a screen smaller than the window's least size squeezes it and the frost
+lands off). `sudo modprobe -r vkms` after.
 `test/server.py` is an amarchy app server with a home and tmux of its own, as a
 server through Tailscale or as this machine's own (`--local`, the real local
 key). Nothing in them reaches a real machine: amarchy's CLI there is a made-up

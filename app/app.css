@@ -246,6 +246,52 @@ html.on-omarchy[data-omarchy-windows="glassy"] {
 html.on-omarchy[data-omarchy-windows="glassy"] .desk-root {
   --pane-bg: color-mix(in srgb, var(--term-background, var(--surface)) calc(var(--omarchy-glass, 1) * 100%), transparent);
 }
+/* What floats on a window you can see through (Transparent and Glassy):
+   the bubbles, the box you write in, the buttons, the cards, the menus.
+   Each wears a darker ground of the terminal's background (lighter on a
+   light theme), nearly solid, so it reads over a busy wallpaper and stands
+   off the window as a pane of smoked glass; and the desktop blurs what's
+   behind each one, when it can (app/ui.js uiFrost, desktop/src/frost.rs),
+   the rest of the window as see-through as before, the wallpaper sharp.
+   Its components take it through their tokens (ui.css), hovered and
+   pressed over the same ground. */
+html.on-omarchy:not([data-omarchy-windows="opaque"]) {
+  --float-tone: light-dark(color-mix(in srgb, var(--term-background, var(--surface)) 55%, white),
+                           color-mix(in srgb, var(--term-background, var(--surface)) 70%, black));
+  --float-bg: color-mix(in srgb, var(--float-tone) 92%, transparent);
+  --float-hover: color-mix(in srgb, var(--text) 8%, var(--float-bg));
+  --float-on: color-mix(in srgb, var(--text) 14%, var(--float-bg));
+  --float-pressed: color-mix(in srgb, var(--text) 20%, var(--float-bg));
+  --control-bg: var(--float-bg);
+  --control-hover: var(--float-hover);
+  --control-selected: var(--float-on);
+  --control-pressed: var(--float-pressed);
+  --selected-bg: color-mix(in srgb, var(--text) 10%, var(--float-bg));
+  --code-bg: var(--float-bg);
+  --ask-bg: var(--float-bg);
+  --bubble-user-bg: color-mix(in srgb, var(--text) 10%, var(--float-bg));
+  --chat-them-bg: var(--float-bg);
+  --chat-day-bg: var(--float-bg);
+  --chat-you-bg: color-mix(in srgb, var(--accent) 24%, var(--float-bg));
+  --card-bg: var(--float-bg);
+  --card-hover-bg: var(--float-hover);
+  --card-press-bg: var(--float-pressed);
+  --button-bg: var(--float-bg);
+  --button-hover-bg: var(--float-hover);
+  --button-press-bg: var(--float-pressed);
+  --composer-bg: var(--float-bg);
+  --brief-bg: var(--float-bg);
+  --fold-hover-bg: var(--float-hover);
+  --fold-press-bg: var(--float-pressed);
+  --tab-bg: var(--float-bg);
+  --tab-on-bg: var(--float-on);
+  --search-bg: var(--float-bg);
+  --tile-bg: var(--float-bg);
+  --pick-bg: var(--float-bg);
+  --score-bg: var(--float-bg);
+  --slot-bg: var(--float-bg);
+  --fold-bg: var(--float-bg);
+}
 
 /* The visible part of the screen (above the keyboard, when it's up), the
    app's glass over all of it: under the status bar and the home bar too. */
@@ -302,6 +348,7 @@ a.control { color: inherit; text-decoration: none; }     /* a page to open, worn
   display: grid; place-items: center;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
+  background: var(--slot-bg);
   color: var(--text);
   font-size: 20px;
 }
