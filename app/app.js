@@ -1883,9 +1883,9 @@ function swipeToClose(back, card) {
 // The new chat, a screen of its own (tasks.js boardCompose, #/new), as a
 // chat that hasn't begun: "What do you want to do?", the box (a chat's,
 // uiComposer: a picture, the mic, Send), and under it what it starts with,
-// each a tap to change: the project (the one you pick, else one that what
-// you wrote names, "…in jaken…", else the last one you used; in the box,
-// Tab is the next one and Shift+Tab the one before), where it runs (with
+// each a tap to change: the project (the one you pick, else the last one
+// you used, never one guessed from what you write; in the box, Tab is the
+// next one and Shift+Tab the one before), where it runs (with
 // two or more machines), the model (the host's for every new chat: Opus
 // until you pick another here, for this chat and the ones after, on every
 // device) and how hard it thinks. With a keyboard Enter starts it
@@ -1900,8 +1900,6 @@ function swipeToClose(back, card) {
 // board (else its words wait in New chat's draft, and a toast says so).
 function newChat({ wide = false, started = null, starting = null, failed = null } = {}) {
   let repo = store.get("last-project");
-  let picked = false;       // you picked the project for this one: no guessing
-  let guessed = false;      // what you wrote named it
   // A keyboard's: Enter starts it (the chat's box does the same, chat.js).
   const keys = () => wide || matchMedia("(hover: hover) and (pointer: fine)").matches;
   // The project, first under the box: a tap, your projects in your order
@@ -1909,7 +1907,6 @@ function newChat({ wide = false, started = null, starting = null, failed = null 
   const projectLabel = h("b", { class: "name" });
   const projectPick = h("button", { class: "pick project", type: "button", "aria-label": "Project: where Claude works on it", "aria-haspopup": "menu",
                                     onclick: () => pickProject() }, glyph("project", "project"), projectLabel, glyph("down"));
-  const why = h("span", { class: "why" }, "named in what you wrote");
   const modelLabel = h("b", { class: "name" });
   const modelPick = h("button", { class: "pick model", type: "button", "aria-label": "Model: which Claude answers", "aria-haspopup": "menu",
                                   onclick: () => pickModel() }, h("span", { class: "in" }, "on"), modelLabel, glyph("down"));
@@ -1926,7 +1923,7 @@ function newChat({ wide = false, started = null, starting = null, failed = null 
   const whereNote = h("span", { class: "why where-note", hidden: true });
   const field = h("textarea", { rows: 1, placeholder: "Describe the task", enterkeyhint: keys() ? "go" : "enter",
                                 "aria-label": "What do you want to do?",
-                                oninput: () => { store.set("draft:new", field.value); grow(); guess(); buttons(); },
+                                oninput: () => { store.set("draft:new", field.value); grow(); buttons(); },
                                 onkeydown: (e) => {
                                   // Dictating: Enter or Escape stops it, the words stay here (dictate.js), unsent.
                                   if (dictate.keyStops(e)) { e.preventDefault(); e.stopPropagation(); return; }
@@ -2001,10 +1998,10 @@ function newChat({ wide = false, started = null, starting = null, failed = null 
   // What you say, into the box (dictate.js).
   let saying = null;
   const dictate = new Dictate({ field, button: micBtn,
-                                changed: () => { store.set("draft:new", field.value); grow(); guess(); buttons(); },
+                                changed: () => { store.set("draft:new", field.value); grow(); buttons(); },
                                 state: (text) => { saying = text; buttons(); } });
   const box = uiComposer({ field, top: trayEl, before: [imgBtn], after: [micBtn, send], cls: "new" });
-  const under = h("div", { class: "new-under" }, projectPick, why, wherePickEl, whereNote, modelPick, effortPick);
+  const under = h("div", { class: "new-under" }, projectPick, wherePickEl, whereNote, modelPick, effortPick);
   const el = h("div", { class: `start-chat${wide ? " wide" : ""}` },
     h("h1", { class: "new-title" }, "What do you want to do?"), box, under);
   // Dropped on it: the pictures go with it too.
@@ -2020,20 +2017,6 @@ function newChat({ wide = false, started = null, starting = null, failed = null 
   });
   const projects = () => whereProjects();       // every machine's (machines.js); this one's alone with one
   const grow = () => uiFitField(field, { max: window.innerHeight * 0.4, extra: 2 });
-  // A project what you wrote names, as a word of its own ("the jaken app",
-  // "houston os"): the longest name that fits, so "houston-os" beats "houston".
-  const guess = () => {
-    if (picked) return;
-    const text = ` ${field.value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ")} `;
-    const hit = projects().map((p) => p.name)
-      .filter((n) => text.includes(` ${n.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `))
-      .sort((x, y) => y.length - x.length)[0];
-    const was = repo;
-    if (hit) { repo = hit; guessed = true; }
-    else if (guessed) { repo = store.get("last-project") || repo; guessed = false; }
-    if (repo !== was) update();
-    else why.hidden = !guessed;
-  };
   const buttons = () => {
     const none = !projects().length;
     send.disabled = none || !field.value.trim() || dictate.on() || tray.some((a) => !a.data);
@@ -2050,11 +2033,10 @@ function newChat({ wide = false, started = null, starting = null, failed = null 
   const update = () => {
     const ps = projects();
     if (added && ps.some((p) => p.name === added)) added = null;      // the list has it now
-    if (ps.length && !added && !ps.some((p) => p.name === repo)) { repo = ps[0].name; guessed = false; }
+    if (ps.length && !added && !ps.some((p) => p.name === repo)) repo = ps[0].name;
     const on = ps.find((p) => p.name === repo);
     projectLabel.textContent = ps.length && repo ? projectName(repo) : "Add a project";
     projectPick.title = `Where Claude works on it${on && on.sessions ? ` (${on.sessions} chat${on.sessions === 1 ? "" : "s"} there now)` : ""}: a tap for another${ps.length > 1 && keys() ? ", or Tab in the box" : ""}`;
-    why.hidden = !guessed;
     // Where: shown with two or more machines that answer.
     const ms = whereMachines();
     if (!wherePicked || !ms.some((m) => where && m.name === where.name)) { where = whereFor(repo); wherePicked = false; }
@@ -2143,7 +2125,7 @@ function newChat({ wide = false, started = null, starting = null, failed = null 
         h("span", { class: "label" }, EFFORT_WORDS[e].label, h("small", {}, EFFORT_WORDS[e].about)),
         now === e ? glyph("check", "val") : null))));
   };
-  const choose = (p) => { repo = p; picked = true; guessed = false; store.set("last-project", repo); update(); field.focus({ preventScroll: true }); };
+  const choose = (p) => { repo = p; store.set("last-project", repo); update(); field.focus({ preventScroll: true }); };
   // Your projects, in your order, the one it starts in lit; New project… at the end.
   const pickProject = () => {
     const ps = projects();
@@ -2164,8 +2146,6 @@ function newChat({ wide = false, started = null, starting = null, failed = null 
   let added = null;
   const use = (project) => {
     repo = added = project;
-    picked = true;
-    guessed = false;
     store.set("last-project", project);
     update();
     field.focus();
@@ -2186,7 +2166,7 @@ function newChat({ wide = false, started = null, starting = null, failed = null 
     store.set("draft:new", "");
     store.set("last-project", repo);
     if (job.where) store.set(WHERE_KEY(repo), job.where.name);      // this project's next chat: there too
-    picked = guessed = wherePicked = false;
+    wherePicked = false;
     grow();
     update();
     field.blur();
@@ -2240,7 +2220,7 @@ function newChat({ wide = false, started = null, starting = null, failed = null 
     for (const a of job.pics) if (a.url) URL.revokeObjectURL(a.url);
     if (starting) starting(job, false);
   };
-  requestAnimationFrame(() => { grow(); guess(); update(); });
+  requestAnimationFrame(() => { grow(); update(); });
   return { el, update, use, dictate, focus: () => field.focus({ preventScroll: true }), field, addFiles, tray: () => tray, repo: () => repo };
 }
 

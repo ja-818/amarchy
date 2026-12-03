@@ -5,8 +5,8 @@
 // project lists your projects in your order, the one it starts in lit,
 // typing narrows them, Enter (a tap) takes one, New project… at the end;
 // Tab in the box is the next one and Shift+Tab the one before, round the
-// ends, the keyboard still in the box; a project what you wrote names is
-// its (and says why) until you pick one yourself; the chat starts in it;
+// ends, the keyboard still in the box; what you write never changes it (a
+// project's name in it is just words); the chat starts in it;
 // with a keyboard Enter starts it (a narrow window too), on a phone its
 // return is a new line. On a phone and on a wide screen, with screenshots.
 //
@@ -217,18 +217,20 @@ async function run(browser, layout, port) {
   check(where, await page.evaluate((was) => board.composing && !!document.activeElement.closest(".start-chat") && board.tab === was, tabWas),
         "the board's own Tab (Agents | Projects) leaves the box alone, New chat up");
 
-  // ---- what you wrote names one: its, and it says why (until you pick)
+  // ---- what you write never picks it: a project's name in it is just words
   await page.reload();
   await until(page, () => window.app && app.view && app.view.sessions && app.view.sessions.length);
   check(where, await until(page, () => board.composing && location.hash === "#/new"), "reloaded: New chat still");
+  check(where, await until(page, () => /Amarchy/.test(document.querySelector(".start-chat .pick.project").textContent)), `the last one you used (${await project()})`);
   await page.fill(".start-chat textarea", "Fix the login page in taxflow");
-  check(where, await until(page, () => /Taxflow/.test(document.querySelector(".start-chat .pick.project").textContent)
-                                       && !document.querySelector(".start-chat .why").hidden), "named in what you wrote: Taxflow, and why");
+  await sleep(300);
+  check(where, await project() === "Amarchy" && !(await page.evaluate(() => /named in/.test(document.querySelector(".start-chat .new-under").textContent))),
+        `a project named in what you write: nothing changes, nothing said (${await project()})`);
   await page.click(".start-chat textarea");
   await page.keyboard.press("Tab");
-  await page.fill(".start-chat textarea", "Fix the login page in taxflow, as in jaken");
-  check(where, await project() === "Felipe Crm" && await page.evaluate(() => document.querySelector(".start-chat .why").hidden),
-        `picked with Tab: yours, whatever you write (${await project()})`);
+  await page.fill(".start-chat textarea", "Fix the login page in taxflow, as in houston");
+  await sleep(300);
+  check(where, await project() === "Jaken", `picked with Tab: yours, whatever you write (${await project()})`);
   await sleep(200);
   await page.screenshot({ path: path.join(SHOTS, `${layout}-projects-written.png`) });
 
@@ -248,9 +250,9 @@ async function run(browser, layout, port) {
                                        && /Starting/.test((document.querySelector(".board-starting:not([hidden])") || {}).textContent || ""), null, 1000),
         "started: the board, on Projects, its card Starting… there");
   await page.screenshot({ path: path.join(SHOTS, `${layout}-started.png`) });
-  check(where, started.length === 1 && started[0].repo === "felipe-crm", `${keys ? "Enter" : "the arrow"}: the chat starts in it (${JSON.stringify(started[0] || {})})`);
+  check(where, started.length === 1 && started[0].repo === "jaken", `${keys ? "Enter" : "the arrow"}: the chat starts in it (${JSON.stringify(started[0] || {})})`);
   // (It didn't start here: New chat again, your words back in the box.)
-  check(where, await until(page, () => board.composing && /as in jaken/.test(document.querySelector(".start-chat textarea").value)), "it didn't start: New chat again, your words back");
+  check(where, await until(page, () => board.composing && /as in houston/.test(document.querySelector(".start-chat textarea").value)), "it didn't start: New chat again, your words back");
 
   // ---- New project…, from the project's list
   await page.click(".start-chat .new-under .pick.project");

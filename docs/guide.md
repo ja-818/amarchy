@@ -140,8 +140,8 @@ runs (with two or more machines), the model and the effort. Say what you want an
 send (`Enter` with a keyboard; `Shift+Enter` is a new line). The chat starts in the
 project under the box (a tap on it: your projects, in your order, and **New
 project…**): the one you pick, or step to with **Tab** in the box (**Shift+Tab**, the one
-before), else one that what you wrote names ("fix the login page in jaken" starts in jaken, and says
-so), else the last one you used. **Agents** or **Projects** on the bar (or
+before), else the last one you used. What you write never changes it: a project's
+name in your words is just words. **Agents** or **Projects** on the bar (or
 `Ctrl+Alt+←`) is the board again, your words kept for the next time. Started, you're
 on Projects, where the chat shows up at once, with a
 spinning row while it sets up: it fetches the latest of the base branch, makes the
