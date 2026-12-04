@@ -73,7 +73,7 @@ in `app/ui.css`: see [components.md](components.md).
 | `--diff-add-bg` / `--diff-del-bg` | green, red at 15% | Their background, as Claude Code's |
 | `--diff-add-text` / `--diff-del-text` | `--text`, `--text-muted` | Their text: a removed line dimmed (and struck through), so it reads as gone even where red is green (Hackerman) |
 | `--bubble-user-border` | `--bubble-user-edge` at 40% | Your bubble's outline in the chat |
-| `--chat-them-bg` / `--chat-them-text` / `--chat-them-border` | `--surface` at 94%, `--text`, `--border` | Your assistant's or an agent's bubbles (its chat, a messaging app's) |
+| `--chat-them-bg` / `--chat-them-text` / `--chat-them-border` | the box (`--box-bg`), `--text`, the box's rule | Your assistant's or an agent's bubbles (its chat, a messaging app's) |
 | `--chat-you-bg` / `--chat-you-text` / `--chat-you-border` | `--accent` at 24% on `--surface`, `--text`, `--accent` at 45% | Yours there |
 | `--chat-bubble-radius` | `--radius-bubble` | Their corners: square as the app's, unless a theme rounds them (and the day's mark, the quiet lines) |
 | `--chat-stamp` / `--chat-read` | `--text-muted`, `--accent-text` | A message's time; your ticks once its Claude has it |
@@ -97,7 +97,7 @@ in `app/ui.css`: see [components.md](components.md).
 Whatever floats on the page is one box (ui.css `--box-*`): a message
 bubble (yours and an agent's, in agents' chats and projects' alike), a card,
 a reply's briefing, sections, blocks and code, the box you write in, every
-button, tab and menu row. `--box-bg` (the surface at 94%) and its states
+button, tab and menu row. `--box-bg` (the surface at 90%, `--box-alpha`) and its states
 (`--box-hover`, `--box-on`, `--box-pressed`: the text over it), `--box-border`,
 and for what you said `--box-you-bg` and `--box-you-border` (the accent in
 it). The role and component tokens take their grounds from these
