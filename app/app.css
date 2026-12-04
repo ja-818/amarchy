@@ -76,14 +76,14 @@
   --info: var(--blue);
   /* the conversation: what you said (Claude Code's "> " on a faint band),
      Claude's "●", code */
-  --bubble-user-bg: var(--selected-bg);
+  --bubble-user-bg: var(--box-you-bg);
   --bubble-user-text: var(--text);
   --bubble-user-edge: var(--accent);
   --bubble-user-mark: var(--text-muted);
   --claude-mark: var(--text);
   --code-text: var(--accent-text);      /* `inline` code */
-  --code-bg: var(--control-bg);         /* a code block */
-  --code-border: var(--border-faint);
+  --code-bg: var(--box-bg);         /* a code block */
+  --code-border: var(--box-border);
   /* changes, as Claude Code shows them */
   --diff-add: var(--green);
   --diff-del: var(--red);
@@ -96,25 +96,25 @@
   /* the chat (chat.css): your bubble's outline, Claude's steps, its cards
      (a question, a permission, a plan), and the button that does what the
      card is for */
-  --bubble-user-border: color-mix(in srgb, var(--bubble-user-edge) 40%, transparent);
+  --bubble-user-border: var(--box-you-border);
   /* your assistant's and your agents' chats, as a messaging app's (chat.css
      .chat.bubbles): its bubbles and yours, their corners, a message's time,
      your ticks once it has it, the day between them */
-  --chat-them-bg: color-mix(in srgb, var(--surface) 94%, transparent);
+  --chat-them-bg: var(--box-bg);
   --chat-them-text: var(--text);
-  --chat-them-border: var(--border);
-  --chat-you-bg: color-mix(in srgb, var(--accent) 24%, var(--surface));
+  --chat-them-border: var(--box-border);
+  --chat-you-bg: var(--box-you-bg);
   --chat-you-text: var(--text);
-  --chat-you-border: color-mix(in srgb, var(--accent) 45%, transparent);
+  --chat-you-border: var(--box-you-border);
   --chat-bubble-radius: var(--radius-bubble);   /* square as the rest of the app, unless a theme rounds them */
   --chat-stamp: var(--text-muted);
   --chat-read: var(--accent-text);
-  --chat-day-bg: color-mix(in srgb, var(--surface) 90%, transparent);
+  --chat-day-bg: var(--box-bg);
   /* how many messages you haven't read (ui.js uiUnread) */
   --unread-bg: var(--accent);
   --unread-text: var(--on-accent);
   --step-icon: var(--text-muted);
-  --ask-bg: var(--surface);
+  --ask-bg: var(--box-bg);
   --ask-border: var(--accent);
   --primary-bg: var(--accent);
   --primary-text: var(--on-accent);
@@ -292,9 +292,9 @@ html.on-omarchy[data-omarchy-windows="transparent"] .desk-root {
   padding: 6px 12px;
   border: 1px solid var(--control-border);
   border-radius: var(--radius-control);
-  background: var(--control-bg);
+  background: var(--box-bg);
 }
-.control:active, .control.on { background: var(--control-selected); }
+.control:active, .control.on { background: var(--box-on); }
 .control.on { color: var(--selected-text); }
 .control.accent { border-color: var(--accent); color: var(--accent-text); }
 .control.accent:active { background: color-mix(in srgb, var(--accent) 18%, transparent); }
@@ -481,7 +481,7 @@ th { font-weight: 700; }
   border: var(--tile-width) solid var(--tile-border);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
-  background: var(--control-bg);
+  background: var(--box-bg);
 }
 .prompt:focus-within { border-color: var(--accent); }
 .prompt:not(.new)::before { content: ">"; align-self: flex-start; color: var(--text-muted); font-weight: 700; padding-top: 13px; font-size: 16px; line-height: 1.35; }
@@ -530,8 +530,8 @@ th { font-weight: 700; }
   color: var(--text-muted);
 }
 .new-under .pick[hidden], .new-under .pick.none { display: none; }
-.new-under .pick:active { background: var(--control-hover); }
-@media (hover: hover) { .new-under .pick:hover { background: var(--control-hover); } }
+.new-under .pick:active { background: var(--box-hover); }
+@media (hover: hover) { .new-under .pick:hover { background: var(--box-hover); } }
 .new-under .pick .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--link); font-weight: 700; }
 .new-under .pick .glyph { font-size: 14px; }
 .new-under .pick.project .name { color: var(--text); }
@@ -554,12 +554,12 @@ th { font-weight: 700; }
   flex: 1; min-width: 0; min-height: 52px; padding: 6px 8px; text-align: left;
   border-radius: var(--radius-control); display: flex; flex-direction: column; justify-content: center; gap: 2px;
 }
-.share-open:active { background: var(--control-hover); }
-@media (hover: hover) { .share-open:hover { background: var(--control-hover); } }
+.share-open:active { background: var(--box-hover); }
+@media (hover: hover) { .share-open:hover { background: var(--box-hover); } }
 .share-open small { font-size: var(--caption); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .share-row .share-send { flex: none; min-height: 40px; padding: 4px 16px; font-weight: 700; }
 .share-steps { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 8px; }
-.share-url { display: block; margin: 6px 0; padding: 8px; border-radius: var(--radius-control); background: var(--control-hover);
+.share-url { display: block; margin: 6px 0; padding: 8px; border-radius: var(--radius-control); background: var(--box-hover);
              font-size: var(--caption); overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 /* Its question over the box (a narrow screen's a little smaller: on one line). */
 .new-title { margin: 0 0 6px; font-size: var(--display); line-height: 1.2; font-weight: 700; color: var(--text); text-align: center; text-wrap: balance; }
@@ -734,7 +734,7 @@ body.desk .sheet .head::before { display: none; }
   padding: 10px 12px;
   border: 1px solid var(--control-border);
   border-radius: var(--radius-control);
-  background: var(--control-bg);
+  background: var(--box-bg);
   font-size: 16px;      /* less, and iOS zooms in on it */
   resize: vertical;
   outline: none;
@@ -760,7 +760,7 @@ body.desk .sheet .head::before { display: none; }
   overflow: hidden;
   border-radius: var(--radius-item);
   touch-action: none; cursor: grab;
-  background: var(--control-bg);
+  background: var(--box-bg);
 }
 .crop-frame:active { cursor: grabbing; }
 .crop-frame:focus-visible { outline: 2px solid var(--focus-ring); }

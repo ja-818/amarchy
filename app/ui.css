@@ -5,16 +5,29 @@
    everywhere at once. docs/components.md has the list. */
 
 :root {
+  /* A box: whatever floats on the page (a message bubble, yours and an
+     agent's, a card, a reply's briefing, sections, blocks and code, the box
+     you write in, a button, a tab, a menu's row), one look everywhere: an
+     agent's chat's bubbles. Every component below takes its ground, rule
+     and states from these: change them and every box changes. */
+  --box-bg: color-mix(in srgb, var(--surface) 94%, transparent);
+  --box-hover: color-mix(in srgb, var(--text) 8%, var(--box-bg));
+  --box-on: color-mix(in srgb, var(--text) 14%, var(--box-bg));
+  --box-pressed: color-mix(in srgb, var(--text) 20%, var(--box-bg));
+  --box-border: var(--border);
+  /* What you said: the accent in it. */
+  --box-you-bg: color-mix(in srgb, var(--accent) 24%, var(--surface));
+  --box-you-border: color-mix(in srgb, var(--accent) 45%, transparent);
   /* A card (uiCard): the chat's reply card's look. */
-  --card-bg: var(--surface);
+  --card-bg: var(--box-bg);
   --card-border-width: 1px;
-  --card-border: var(--border);
+  --card-border: var(--box-border);
   --card-radius: var(--radius-card);
-  --card-hover-bg: var(--control-hover);
+  --card-hover-bg: var(--box-hover);
   --card-hover-border: var(--selected-border);
   --card-focus-bg: var(--selected-bg);
   --card-focus-border: var(--focus-ring);
-  --card-press-bg: var(--control-pressed);   /* under a finger, the moment it lands */
+  --card-press-bg: var(--box-pressed);   /* under a finger, the moment it lands */
   --card-pad-x: 14px;
   --card-gap: 8px;            /* between cards */
   /* Your assistant's or an agent's picture (ui.js avatar), by where it is:
@@ -43,10 +56,10 @@
      one, but where things float (app.css: a see-through window). */
   --slot-bg: transparent;
   /* A button (uiButton). */
-  --button-bg: var(--control-bg);
+  --button-bg: var(--box-bg);
   --button-border: var(--control-border);
-  --button-hover-bg: var(--control-hover);
-  --button-press-bg: var(--control-pressed);
+  --button-hover-bg: var(--box-hover);
+  --button-press-bg: var(--box-pressed);
   --button-radius: var(--radius-control);
   --button-primary-bg: var(--primary-bg);
   --button-primary-text: var(--primary-text);
@@ -54,17 +67,17 @@
   --section-head: var(--text-muted);
   --section-head-yours: var(--accent-text);
   /* Folds (uiFolds, uiFold): a reply's sections. */
-  --fold-bg: transparent;     /* their box's ground: the page's, but where things float (app.css) */
-  --fold-border: var(--border);
+  --fold-bg: var(--box-bg);
+  --fold-border: var(--box-border);
   --fold-rule: var(--border-faint);
   --fold-radius: var(--radius-item);
   --fold-head: var(--text);
   --fold-mark: var(--text-muted);
-  --fold-hover-bg: var(--control-hover);
-  --fold-press-bg: var(--control-pressed);
+  --fold-hover-bg: var(--box-hover);
+  --fold-press-bg: var(--box-pressed);
   /* A briefing (uiBrief). */
-  --brief-bg: var(--control-bg);
-  --brief-border: var(--border);
+  --brief-bg: var(--box-bg);
+  --brief-border: var(--box-border);
   --brief-radius: var(--radius-item);
   --brief-head: var(--section-head);
   --brief-label: var(--text-muted);
@@ -72,15 +85,15 @@
   /* What's yours to do (uiActions). */
   --act-mark: var(--accent);
   /* Tabs (uiTabs). */
-  --tab-bg: var(--control-bg);
+  --tab-bg: var(--box-bg);
   --tab-border: var(--border-faint);
-  --tab-on-bg: var(--control-selected);
+  --tab-on-bg: var(--box-on);
   --tab-count-bg: var(--danger);
   /* The search box (uiSearch). */
-  --search-bg: var(--control-bg);
+  --search-bg: var(--box-bg);
   --search-border: var(--control-border);
   /* The box you write in (uiComposer): a chat's, a terminal's message line. */
-  --composer-bg: var(--control-bg);
+  --composer-bg: var(--box-bg);
   --composer-border: var(--tile-border);
   --composer-border-width: var(--tile-width);
   --composer-radius: var(--radius-card);
@@ -96,7 +109,7 @@
   --steps-next: var(--text-muted);
   --steps-rule: var(--border-faint);
   /* One of a few, a row each (uiPick): a provider, a region, a size. */
-  --pick-bg: var(--control-bg);
+  --pick-bg: var(--box-bg);
   --pick-border: var(--control-border);
   --pick-radius: var(--radius-item);
   --pick-on-bg: var(--selected-bg);
@@ -111,7 +124,7 @@
   --score-ring: var(--accent);
   --score-flash: var(--warn, var(--warning));
   --badge-on: var(--yellow, var(--warn, var(--warning)));
-  --tile-bg: var(--control-bg);
+  --tile-bg: var(--box-bg);
   --tile-border: var(--border-faint);
   --tile-on: var(--success);
   --shot-radius: var(--radius-item);
@@ -120,7 +133,7 @@
   --shot-label-text: #fff;
   --photo-bg: rgba(0, 0, 0, 0.94);
   --photo-text: #fff;
-  --chart-bg: var(--control-selected);
+  --chart-bg: var(--box-on);
   --chart-on: var(--success);
   /* A chart block's series (chat.js chartView), in this order, never cycled:
      eight hues validated together for color-blind readers (the dataviz
@@ -140,7 +153,7 @@
   --dropdown-border-width: var(--popup-border-width);
   --dropdown-radius: var(--radius-card);
   --dropdown-shadow: var(--shadow-popup);
-  --dropdown-row-hover: var(--control-hover);
+  --dropdown-row-hover: var(--box-hover);
   --dropdown-row-on: var(--selected-bg);
   --xpost-bg: #000000;
   --xpost-text: #e7e9ea;
@@ -160,7 +173,7 @@
   --kanban-col-border: var(--border-faint);
   --kanban-col-radius: var(--radius-card);
   /* A thread (uiThread): what was said, yours tinted, on the right. */
-  --thread-bg: var(--control-bg);
+  --thread-bg: var(--box-bg);
   --thread-you-bg: color-mix(in srgb, var(--accent) 16%, var(--surface));
   --thread-radius: var(--radius-item);
   --avatar-tiny: 20px;        /* by a name in a section's head (a board's lead) */
@@ -455,7 +468,7 @@ html.keyed .chat.writing .ui-in { outline: none; }
 .tbtn.primary { color: var(--button-primary-text); background: var(--button-primary-bg); border-color: var(--button-primary-bg); }
 .tbtn.chosen { color: var(--on-hue); background: var(--success); border-color: var(--success); }
 .tbtn.quiet { background: none; border-color: transparent; color: var(--link); }
-@media (hover: hover) { .tbtn.quiet:hover { background: var(--control-hover); } }
+@media (hover: hover) { .tbtn.quiet:hover { background: var(--box-hover); } }
 .today-more { align-self: flex-start; }
 
 /* ---- a section: a small head and its count, folded (a chevron) or not */
@@ -591,10 +604,10 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
   border-radius: var(--radius-control);
 }
 .cbtn .ic { width: 20px; height: 20px; }
-.cbtn:active:not(:disabled) { background: var(--control-pressed); }
+.cbtn:active:not(:disabled) { background: var(--box-pressed); }
 .cbtn.send:not(:disabled) { color: var(--composer-send-text); background: var(--composer-send-bg); }
 .cbtn.send:disabled { opacity: 0.4; }
-.cbtn.stop { color: var(--text); background: var(--control-selected); }
+.cbtn.stop { color: var(--text); background: var(--box-on); }
 /* Hold to dictate: lit while it listens, the box too. */
 .cbtn.mic { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .cbtn.mic.on { color: var(--on-accent); background: var(--accent); }
@@ -647,7 +660,7 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
   color: var(--text-muted); font-size: var(--caption); font-weight: 700; white-space: nowrap;
 }
 .ui-tool { padding: 0; font-size: 16px; }
-@media (hover: hover) { .ui-tool:hover, .head-btn:hover, .ui-tabs .control:hover { color: var(--text); background: var(--control-hover); } }
+@media (hover: hover) { .ui-tool:hover, .head-btn:hover, .ui-tabs .control:hover { color: var(--text); background: var(--box-hover); } }
 .head-btn.on, .ui-tabs .control.on { color: var(--selected-text); background: var(--selected-bg); border-color: var(--selected-border); }
 .ui-tool .glyph svg, .head-btn .glyph svg, .ui-action .glyph svg { width: 18px; height: 18px; }
 .head-btn .ic { width: 18px; height: 18px; }
@@ -698,7 +711,7 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
   border-radius: var(--radius-control);
   text-align: left; white-space: nowrap; overflow: hidden;
 }
-@media (hover: hover) { .head-title:hover { background: var(--control-hover); } }
+@media (hover: hover) { .head-title:hover { background: var(--box-hover); } }
 .head-title .task { flex: 0 1 auto; min-width: 0; font-size: var(--title); overflow: hidden; text-overflow: ellipsis; }
 /* Your assistant's or an agent's: its picture, its name, what it's up to under it (uiPresence). */
 .head-title.who { gap: 10px; }
@@ -918,8 +931,8 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
 .ui-slides-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .ui-slides-bar { display: flex; gap: 4px; }
 .ui-slides-seg { flex: 1 1 0; min-width: 0; height: 28px; padding: 0; display: flex; align-items: center; border: 0; background: none; cursor: pointer; }
-.ui-slides-seg i { display: block; width: 100%; height: 4px; border-radius: 2px; background: var(--control-selected); transition: background .2s; }
-.ui-slides-seg.past i { background: color-mix(in srgb, var(--accent) 50%, var(--control-selected)); }
+.ui-slides-seg i { display: block; width: 100%; height: 4px; border-radius: 2px; background: var(--box-on); transition: background .2s; }
+.ui-slides-seg.past i { background: color-mix(in srgb, var(--accent) 50%, var(--box-on)); }
 .ui-slides-seg.on i { background: var(--accent); }
 .ui-slides-seg:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; border-radius: 2px; }
 .ui-slides-stage { position: relative; flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
@@ -981,7 +994,7 @@ body.desk .ui-slides-stage .ui-scroll { margin-inline: calc(-1 * (var(--control-
 .ui-slide-status .tpill { white-space: normal; }
 .ui-keycaps { display: flex; gap: 10px; align-items: flex-end; }
 .ui-keycap { display: grid; place-items: center; width: 56px; height: 56px; font: inherit; font-size: 24px; font-weight: 800; color: var(--accent-text);
-             background: var(--control-bg); border: 2px solid var(--control-border); border-bottom-width: 6px; border-radius: var(--radius-control); }
+             background: var(--box-bg); border: 2px solid var(--control-border); border-bottom-width: 6px; border-radius: var(--radius-control); }
 @media (prefers-reduced-motion: no-preference) {
   .ui-keycap { animation: ui-keycap 2.4s steps(1) infinite; }
   .ui-keycap:nth-child(2) { animation-delay: .6s; }

@@ -34,7 +34,7 @@
 /* Settings → Today. */
 .today-setting { display: flex; gap: 6px; }
 .today-setting input { flex: 1; min-width: 0; min-height: 38px; padding: 6px 10px; border: 1px solid var(--control-border);
-                       border-radius: var(--radius-control); background: var(--control-bg); }
+                       border-radius: var(--radius-control); background: var(--box-bg); }
 
 
 /* ---- the board (tasks.js): a computer's whole window, your chats and tasks
@@ -115,7 +115,7 @@ body.new-chat-up:not(.desk) .toast { top: calc(var(--top) + var(--gap)); bottom:
 /* Ask your assistant about a task: a box the card's width, its buttons under it. */
 .tcard-askbox { display: flex; flex-direction: column; gap: 8px; padding: 2px 14px 0; }
 .tcard-ask { width: 100%; box-sizing: border-box; min-height: 64px; resize: vertical; padding: 10px 12px; font: inherit; line-height: 1.4; color: var(--text);
-             border: 1px solid var(--control-border); border-radius: var(--radius-control); background: var(--control-bg); }
+             border: 1px solid var(--control-border); border-radius: var(--radius-control); background: var(--box-bg); }
 .tcard-ask:focus-visible, .keyed .tcard-ask.ui-in { outline: none; border-color: var(--focus-ring); box-shadow: 0 0 0 1px var(--focus-ring); }
 .tcard-askbox .tcard-actions { padding: 0 0 12px; }
 
@@ -162,7 +162,7 @@ body.new-chat-up:not(.desk) .toast { top: calc(var(--top) + var(--gap)); bottom:
                   text-shadow: 0 0 18px color-mix(in srgb, var(--success) 45%, transparent); }
 .mission-title { font-size: var(--title); font-weight: 700; color: var(--text); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mission-bar { display: flex; gap: 4px; margin-top: 4px; }
-.mission-bar span { width: 18px; height: 10px; border-radius: 2px; background: var(--control-selected); }
+.mission-bar span { width: 18px; height: 10px; border-radius: 2px; background: var(--box-on); }
 .mission-bar span.on { background: var(--success); }
 .mission-bar span.goal { box-shadow: 0 0 0 2px var(--accent); }
 .mission-bar span.on:last-of-type, .mission-bar span.on:nth-last-child(1 of .on) { animation: mission-block .6s ease-out .35s both; }
@@ -179,7 +179,7 @@ body.new-chat-up:not(.desk) .toast { top: calc(var(--top) + var(--gap)); bottom:
 .mission.clear .mission-kicker, .mission.goal .mission-kicker { font-size: calc(var(--title) * 2); }
 /* Closed without a merge (or a task done): it doesn't count, so quieter: no burst, the tick and words muted. */
 .mission.unmerged .mission-card { border-color: var(--border); }
-.mission.unmerged .mission-tick { background: var(--control-bg); color: var(--text-muted); }
+.mission.unmerged .mission-tick { background: var(--box-bg); color: var(--text-muted); }
 .mission.unmerged .mission-kicker { color: var(--text-muted); text-shadow: none; }
 /* A badge unlocked: its medal in the badge's gold. */
 .mission.badge .mission-card { border-color: var(--badge-on); }

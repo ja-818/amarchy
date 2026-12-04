@@ -92,6 +92,19 @@ in `app/ui.css`: see [components.md](components.md).
 | `--font-ui` | `--font` | The app's text |
 | `--font-code` | `--font` | Code and the terminals |
 
+## One box
+
+Whatever floats on the page is one box (ui.css `--box-*`): a message
+bubble (yours and an agent's, in agents' chats and projects' alike), a card,
+a reply's briefing, sections, blocks and code, the box you write in, every
+button, tab and menu row. `--box-bg` (the surface at 94%) and its states
+(`--box-hover`, `--box-on`, `--box-pressed`: the text over it), `--box-border`,
+and for what you said `--box-you-bg` and `--box-you-border` (the accent in
+it). The role and component tokens take their grounds from these
+(`--chat-them-bg`, `--bubble-user-bg`, `--code-bg`, `--ask-bg`, `--card-bg`,
+`--button-bg`, `--composer-bg`...), and no rule paints a box with the base
+`--control-*` tints any more: a change to the box is one change everywhere.
+
 ## Not colors: the type scale and layout
 
 `--caption` `--body` `--title` `--display` `--icon-large` (font sizes; the

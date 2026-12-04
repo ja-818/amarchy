@@ -18,7 +18,7 @@
 /* A table: a real table wide; a card per row on a phone (tableize). */
 .rtable-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-item); }
 .rtable { width: 100%; border-collapse: collapse; font-size: var(--caption); }
-.rtable th { text-align: left; padding: 8px 10px; color: var(--text-muted); font-weight: 700; font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; background: var(--control-bg); border-bottom: 1px solid var(--border); }
+.rtable th { text-align: left; padding: 8px 10px; color: var(--text-muted); font-weight: 700; font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; background: var(--box-bg); border-bottom: 1px solid var(--border); }
 .rtable td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--border-faint); line-height: 1.45; overflow-wrap: anywhere; }
 .rtable tbody tr:last-child td { border-bottom: 0; }
 .rtable td.lead { font-weight: 700; color: var(--text); }
@@ -28,7 +28,7 @@
   .rtable thead { display: none; }
   .rtable, .rtable tbody, .rtable tr, .rtable td { display: block; width: auto; }
   .rtable tbody { display: flex; flex-direction: column; gap: 8px; }
-  .rtable tr { border: 1px solid var(--border); border-radius: var(--radius-item); padding: 8px 10px; background: var(--control-bg); }
+  .rtable tr { border: 1px solid var(--border); border-radius: var(--radius-item); padding: 8px 10px; background: var(--box-bg); }
   .rtable td { border: 0; padding: 3px 0; display: grid; grid-template-columns: 6.5em minmax(0, 1fr); gap: 8px; }
   .rtable td.lead { display: block; font-size: var(--body); padding-bottom: 6px; }
   .rtable td[data-label]::before { content: attr(data-label); color: var(--text-muted); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; padding-top: 2px; }
@@ -46,7 +46,7 @@
   font: inherit; text-align: left; color: var(--text); background: none; border: 0; cursor: pointer;
 }
 .art-toggle:focus-visible, .keyed .art-toggle.ui-in { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-@media (hover: hover) { .art-head:hover { background: var(--control-hover); } }
+@media (hover: hover) { .art-head:hover { background: var(--box-hover); } }
 .art-ic {
   flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px;
   background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent-text);
@@ -62,9 +62,9 @@
 .art-btn {
   flex: none; display: inline-flex; align-items: center; justify-content: center; min-height: var(--control-h); padding: 4px 12px; box-sizing: border-box;
   font: inherit; font-size: var(--caption); font-weight: 700; color: var(--text); text-decoration: none; white-space: nowrap; cursor: pointer;
-  border: 1px solid var(--control-border); border-radius: 999px; background: var(--control-bg);
+  border: 1px solid var(--control-border); border-radius: 999px; background: var(--box-bg);
 }
-@media (hover: hover) { .art-btn:hover { background: var(--control-hover); } }
+@media (hover: hover) { .art-btn:hover { background: var(--box-hover); } }
 .art-btn.primary { color: var(--primary-text); background: var(--primary-bg); border-color: var(--primary-bg); }
 /* A number alone (one of several of the same: Copy image 1 2 3): round. */
 .art-btn.num { min-width: var(--control-h); padding: 4px 0; }
@@ -72,7 +72,7 @@
 .art-body { display: flex; flex-direction: column; gap: 10px; padding: 0 12px 12px 52px; min-width: 0; }
 .art-pre {
   white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; padding: 10px 12px; border-radius: var(--radius-item);
-  background: var(--control-bg); border: 1px solid var(--border-faint); max-height: 22em; overflow-y: auto;
+  background: var(--box-bg); border: 1px solid var(--border-faint); max-height: 22em; overflow-y: auto;
 }
 .art-code {
   white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono, ui-monospace, monospace); font-size: var(--caption);
@@ -114,13 +114,13 @@
 .bq-opts { display: flex; flex-wrap: wrap; gap: 8px; }
 .bq-opt {
   flex: 1 1 auto; min-width: 6em; min-height: var(--control-h); padding: 8px 12px; cursor: pointer; font: inherit; font-weight: 600; color: var(--text);
-  border: 1px solid var(--control-border); border-radius: var(--radius-control); background: var(--control-bg); overflow-wrap: break-word;
+  border: 1px solid var(--control-border); border-radius: var(--radius-control); background: var(--box-bg); overflow-wrap: break-word;
 }
-@media (hover: hover) { .bq-opt:hover { background: var(--control-hover); } }
+@media (hover: hover) { .bq-opt:hover { background: var(--box-hover); } }
 .bq-opt:focus-visible, .keyed .bq-opt.ui-in { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .bq-opt.primary { color: var(--primary-text); background: var(--primary-bg); border-color: var(--primary-bg); }
 .bq-opt.draft::after { content: "…"; }
-.bq.answered .bq-opt.primary:not(.chosen) { color: var(--text); background: var(--control-bg); border-color: var(--control-border); }
+.bq.answered .bq-opt.primary:not(.chosen) { color: var(--text); background: var(--box-bg); border-color: var(--control-border); }
 .bq.answered .bq-opt:not(.chosen):not(.draft) { opacity: 0.6; }
 .bq-opt.chosen { color: var(--on-hue); background: var(--success); border-color: var(--success); }
 @media (hover: hover) { .bq-opt.chosen:hover { color: var(--on-hue); background: var(--success); border-color: var(--success); } }
@@ -129,7 +129,7 @@
 .bq-foot { display: flex; align-items: center; gap: 12px; }
 .bq-foot:has(.bq-status:empty):has(.bq-send[hidden]) { display: none; }
 .bq-status { font-size: var(--caption); color: var(--text-muted); }
-.choices.past .bq-opt:not(.chosen) { opacity: 0.45; color: var(--text); background: var(--control-bg); border-color: var(--control-border); }
+.choices.past .bq-opt:not(.chosen) { opacity: 0.45; color: var(--text); background: var(--box-bg); border-color: var(--control-border); }
 .choices.past .bq-opt.draft { display: none; }
 
 /* Fields (the fields block): a label and its value a row each. */

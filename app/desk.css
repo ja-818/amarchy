@@ -47,7 +47,7 @@ body.desk .toast { top: 10px; right: 10px; left: auto; max-width: 420px; }
 /* The chat and the side panel, side by side; the panel over the chat when
    the window is too narrow for both. */
 .stage { position: relative; flex: 1; min-height: 0; display: flex; }
-.desk .control:hover { background: var(--control-hover); }
+.desk .control:hover { background: var(--box-hover); }
 .desk .searchbox input { font-size: var(--body); }
 
 /* ---- the chat, in the middle */
@@ -117,7 +117,7 @@ body.desk .toast { top: 10px; right: 10px; left: auto; max-width: 420px; }
   color: var(--text-muted); font-weight: 700; font-size: var(--caption);
   white-space: nowrap;
 }
-.side-tab:hover { color: var(--text); background: var(--control-hover); }
+.side-tab:hover { color: var(--text); background: var(--box-hover); }
 .side-tab.on { color: var(--selected-text); background: var(--selected-bg); border-color: var(--selected-border); }
 .side-btn {
   flex: none; width: var(--control-h); height: var(--control-h);
@@ -126,7 +126,7 @@ body.desk .toast { top: 10px; right: 10px; left: auto; max-width: 420px; }
   color: var(--text-muted); font-size: 14px;
 }
 .side-btn .ic { width: 16px; height: 16px; }
-.side-btn:hover { color: var(--text); background: var(--control-hover); }
+.side-btn:hover { color: var(--text); background: var(--box-hover); }
 .side-body { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .side-body.fill { overflow: hidden; display: flex; flex-direction: column; }
 /* An agent's Board in it (boards.js BoardPane): all of its height, the side panel's padding. */
@@ -167,7 +167,7 @@ body.desk .toast { top: 10px; right: 10px; left: auto; max-width: 420px; }
   width: 100%; min-height: 30px; padding: 3px 8px;
   text-align: left; border-radius: var(--radius-item);
 }
-.file-row:hover, .change-head:hover { background: var(--control-hover); }
+.file-row:hover, .change-head:hover { background: var(--box-hover); }
 .file-row .name, .change-head .name { font-weight: 700; white-space: nowrap; }
 .file-row .dir, .change-head .dir { flex: 1; min-width: 0; color: var(--text-muted); font-size: var(--caption); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .badge { flex: none; min-width: 54px; padding: 0 6px; font-size: 11px; font-weight: 700; text-align: center;
@@ -198,7 +198,7 @@ body.desk .toast { top: 10px; right: 10px; left: auto; max-width: 420px; }
 .split .tx.del .sg { text-decoration: none; }
 .split .add { background: var(--diff-add-bg); color: var(--diff-add-text); }
 .split .add .sg { color: var(--diff-add); }
-.split .none { background: var(--control-bg); }
+.split .none { background: var(--box-bg); }
 .split .ln.none, .split .ln.ctx { border-left: 1px solid var(--border-faint); }
 .split .ln:nth-child(4n+1) { border-left: 0; }
 .split .gap { grid-column: 1 / -1; padding: 0 12px; color: var(--text-muted); }

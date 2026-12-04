@@ -79,6 +79,7 @@ A theme can set any of them in its `vars`, and every screen changes at once:
 
 | Token | What |
 | --- | --- |
+| `--box-bg`, `--box-hover`, `--box-on`, `--box-pressed`, `--box-border`, `--box-you-bg`, `--box-you-border` | A box: whatever floats on the page, one look everywhere (an agent's chat's bubbles): a message bubble, a card, a reply's briefing, sections, blocks and code, the box you write in, a button, a tab, a menu's row. Its ground (the surface at 94%), under the pointer, on, pressed, its rule; what you said, the accent in it. Every component's ground below comes from these: change them and every box changes, on the phone and a computer, in agents' chats and projects' alike |
 | `--card-bg`, `--card-border`, `--card-border-width`, `--card-radius` | A card's surface, its rule, its corners |
 | `--card-hover-bg`, `--card-hover-border`, `--card-focus-bg`, `--card-focus-border`, `--card-press-bg` | A card under the pointer, under the keys, pressed |
 | `--card-pad-x`, `--card-gap` | Inside a card, between cards |
@@ -91,7 +92,7 @@ A theme can set any of them in its `vars`, and every screen changes at once:
 | `--button-bg`, `--button-border`, `--button-hover-bg`, `--button-press-bg`, `--button-radius`, `--button-primary-bg`, `--button-primary-text` | A button at rest, hovered, pressed, the primary one |
 | `--section-head`, `--section-head-yours` | A section's head, and one of yours (a board's column that waits on you) |
 | `--fold-bg`, `--fold-border`, `--fold-rule`, `--fold-radius`, `--fold-head`, `--fold-mark`, `--fold-hover-bg`, `--fold-press-bg` | Folds: the box's ground (the page's, but where things float), the box, the line between two, a head, its mark, under the pointer or a finger |
-| `--slot-bg` | A bar's slot (uiTool, a tab, a chat's head buttons, the side panel's tabs) and a button drawn as its words alone: no box till you point at one, but where things float (a see-through window on Omarchy: `--float-bg`) |
+| `--slot-bg` | A bar's slot (uiTool, a tab, a chat's head buttons, the side panel's tabs) and a button drawn as its words alone: no box till you point at one |
 | `--brief-bg`, `--brief-border`, `--brief-radius`, `--brief-head`, `--brief-label`, `--brief-you` | A briefing: its card, its head, a row's label, your move's |
 | `--act-mark` | What's yours to do: a line's mark |
 | `--tab-bg`, `--tab-border`, `--tab-on-bg`, `--tab-count-bg` | Tabs, the one that's on, a count |
