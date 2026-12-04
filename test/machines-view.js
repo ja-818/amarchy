@@ -286,7 +286,8 @@ async function tab(p, which) {
       await p.evaluate(() => document.querySelector(".start-chat .send, .start-chat .cta.go").click());
       const made = await until(async () => { const v = await beta.state(); return v.sessions.length > before ? v.sessions.find((s) => !s.setup && fs) : null; }, 40000);
       check(where, !!made, "started on beta");
-      const keyed = await until(() => p.evaluate(() => app.view.sessions.filter((s) => s.machine === "beta").map((s) => s.id)), 15000);
+      // (Until both are there: the one just started comes with the next list.)
+      const keyed = await until(() => p.evaluate(() => { const ids = app.view.sessions.filter((s) => s.machine === "beta").map((s) => s.id); return ids.length >= 2 ? ids : null; }), 15000);
       check(where, !!keyed && keyed.length >= 2, `on alpha's board as beta's (${keyed})`);
       check(where, await p.evaluate(() => localStorage.getItem("where:proj")) === "beta", "the next chat in proj starts on beta too");
 
