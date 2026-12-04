@@ -9854,6 +9854,7 @@ def look_stamp(look=None):
     return {"look": look["sig"], "font": look["font"]["key"], "theme": look["theme"], "name": look["name"]}
 
 
+GROUND_LIGHT = 0.7      # how much of the wallpaper a light theme's ground covers at most (app.css --ground-alpha)
 CHART_LIGHT = ("#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948")
 XPOST_LIGHT = {"bg": "#ffffff", "text": "#0f1419", "muted": "#536471", "border": "#cfd9de", "link": "#1d9bf0", "fill": "#cfd9de",
                "over": "rgba(244, 33, 46, 0.16)"}      # X's (ui.css --xpost-*: its dark)
@@ -9871,6 +9872,8 @@ def app_theme_css():
             and re.fullmatch(r"[\w#().,/% -]+", str(v))]
     out.append(f"  color-scheme: {'light' if look.get('mode') == 'light' else 'dark'};")
     if look.get("mode") == "light":     # a chart's series, stepped for a light ground (ui.css --chart-*)
+        if "ground-alpha" not in look["vars"]:      # its ground thinner over the wallpaper, a pale one at 88% a fog (app.css)
+            out.append(f"  --ground-alpha: {GROUND_LIGHT};")
         out.append("  " + " ".join(f"--chart-{i}: {c};" for i, c in enumerate(CHART_LIGHT, 1)))
         out.append("  " + " ".join(f"--xpost-{k}: {c};" for k, c in XPOST_LIGHT.items()))     # a post on X, in X's light look
     term = look["terminal"]

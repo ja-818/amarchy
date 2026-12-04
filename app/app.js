@@ -830,7 +830,9 @@ if (window.visualViewport) {
 
 // ---- updates: amarchy was updated on the host, and this page loads the new one
 // by itself, at a moment that loses nothing. Until then it waits and tries
-// again; it never asks.
+// again; it never asks. In the desktop app on an Omarchy desktop, the window
+// starts again for it instead of loading it in place (desktop/src/main.rs
+// renew: in place, the window on Julian's M5 drew nothing more).
 
 const KEPT = "amarchy-kept";        // the page's own state, across the reload (sessionStorage)
 const KEPT_FOR = 30000;             // ms it's taken back for, at most

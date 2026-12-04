@@ -1,6 +1,7 @@
 // The desktop app's window on Omarchy, Transparent: see-through by itself,
 // as a terminal with a see-through background (app.css): its panes the
-// terminal's background at 80%, nothing painted under them, its text the
+// terminal's background at 80% (a light theme's at 70%: --ground-alpha), its
+// cards at 88% in both, nothing painted under them, its text the
 // terminal's own color, what floats on it in its own colors; the window
 // tells Hyprland to blur nothing behind it (app/ui.js uiFrost,
 // desktop/src/frost.rs: {"boxes": []}), the wallpaper sharp. Glassy: all of
@@ -110,6 +111,7 @@ async function newPage(browser, port, layout, glass, { desktop = true, handler =
 
 async function run(browser, port, layout, look) {
   const where = (m) => `${layout}, ${look}, ${m}`;
+  const pane = look === "light" ? 0.7 : 0.8;      // a light theme's ground thinner (app.css --ground-alpha), its cards not
   const look_ = (p) => p.evaluate(() => {
     const ink = (v) => { const d = document.createElement("div"); d.style.color = `var(${v})`; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; };
     const pane = app.desk ? document.querySelector(".tasks-board") || document.querySelector(".desk-root") : document.getElementById("root");
@@ -124,8 +126,8 @@ async function run(browser, port, layout, look) {
   await until(p, () => !!document.querySelector(".tcard[data-id]"));
   await sleep(400);
   let l = await look_(p);
-  check(where("transparent"), Math.abs(alphaOf(l.pane) - 0.8) < 0.01 && alphaOf(l.under) === 0,
-        `its pane the terminal's background at 80%, nothing under it: the wallpaper through (${l.pane} | ${l.under})`);
+  check(where("transparent"), Math.abs(alphaOf(l.pane) - pane) < 0.01 && alphaOf(l.under) === 0,
+        `its pane the terminal's background at ${pane * 100}%, nothing under it: the wallpaper through (${l.pane} | ${l.under})`);
   check(where("transparent"), l.text === l.term, `its text the terminal's own color, solid (${l.text})`);
   check(where("transparent"), Math.abs(alphaOf(l.card) - 0.88) < 0.01 && !l.layer, `its cards the one box (an agent bubble's ground), no frost of its own (${l.card})`);
   check(where("transparent"), await until(p, () => (window.__frost || []).length > 0), "the page tells the window what to blur");
@@ -161,7 +163,7 @@ async function run(browser, port, layout, look) {
   await sleep(500);
   l = await look_(p);
   const said = await p.evaluate(() => window.__frost.length);
-  check(where("no frost"), said === 0 && Math.abs(alphaOf(l.pane) - 0.8) < 0.01, `nothing told, see-through all the same (${said}, ${l.pane})`);
+  check(where("no frost"), said === 0 && Math.abs(alphaOf(l.pane) - pane) < 0.01, `nothing told, see-through all the same (${said}, ${l.pane})`);
   await p.context().close();
 
   // ---- A browser (no desktop app): none of it.
@@ -170,7 +172,9 @@ async function run(browser, port, layout, look) {
   await sleep(500);
   l = await look_(p);
   const bsaid = await p.evaluate(() => window.__frost.length);
-  check(where("a browser"), bsaid === 0 && l.text !== l.term || bsaid === 0 && Math.abs(alphaOf(l.pane) - 0.8) > 0.01, `a browser: nothing told, its own look (${l.pane})`);
+  const termAlpha = await p.evaluate(() => Number(getComputedStyle(document.documentElement).getPropertyValue("--term-alpha")));
+  const mine = look === "light" ? 0.7 : layout === "wide" ? termAlpha : 0.88;      // its own glass: the phone's, a computer's panes (the terminals' alpha)
+  check(where("a browser"), bsaid === 0 && Math.abs(alphaOf(l.pane) - mine) < 0.01, `a browser: nothing told, its own look, ${mine} (${l.pane})`);
   await p.context().close();
 }
 
