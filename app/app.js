@@ -3176,17 +3176,44 @@ function launched() {
   return !kept && !(nav && nav.type === "reload");
 }
 
+const DESK_FITS = "(min-width: 1000px) and (hover: hover) and (pointer: fine)";      // a computer's window wide enough for the wide layout
+
 // On a computer's wide screen, the wide layout (desk.js): the list, Claude's
 // terminal and the session's beside it; on a phone, the list and the
 // conversation. The settings can say which.
 function wantsDesk() {
   const layout = store.get("layout");
   if (layout) return layout === "wide" || layout === "desktop";      // desktop: what it was called before
-  return window.matchMedia("(min-width: 1000px) and (hover: hover) and (pointer: fine)").matches;
+  return window.matchMedia(DESK_FITS).matches;
+}
+
+// The wide layout once the window is wide enough for it, when the page began
+// narrower and no layout was picked by hand: the desktop app's window, sized
+// by the desktop a moment after its page started (or opened from the tray at
+// the size it last had), a browser's window made wider. In place, where it
+// was: the phone layout's chat let go, the wide one built (desk.js deskStart,
+// the board moved into it as it is) on the same address; nothing loaded
+// again (a reload in place is what left the desktop app's window blank on
+// Julian's M5). Julian's M5, 2026-12-04: after an update its window kept the
+// phone layout at 1728 px, a chat's head the whole width, no side panel.
+// Never back: the wide layout fits a narrow window itself (the side panel
+// over the chat), and a phone (a finger, no pointer) never gets it.
+function layoutFollow() {
+  if (app.desk || store.get("layout") || !wantsDesk()) return;
+  app.desk = true;
+  if (app.session) {
+    letGoOf(app.session.el);
+    app.session.close();
+    app.session = null;
+  }
+  closeSheets();
+  keyedOn(true);
+  deskStart();
 }
 
 async function start() {
   app.desk = wantsDesk();
+  if (!app.desk) matchMedia(DESK_FITS).addEventListener("change", (e) => { if (e.matches) layoutFollow(); });
   keyedOn(app.desk || matchMedia("(pointer: fine)").matches);
   wearPhoneSize();
   fitViewport();
