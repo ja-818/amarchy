@@ -97,7 +97,7 @@ in `app/ui.css`: see [components.md](components.md).
 Whatever floats on the page is one box (ui.css `--box-*`): a message
 bubble (yours and an agent's, in agents' chats and projects' alike), a card,
 a reply's briefing, sections, blocks and code, the box you write in, every
-button, tab and menu row. `--box-bg` (the surface at 85%, `--box-alpha`) and its states
+button, tab and menu row. `--box-bg` (the surface at 88%, `--box-alpha`) and its states
 (`--box-hover`, `--box-on`, `--box-pressed`: the text over it; what's lit, under
 the pointer or the keys, isn't filled with them but ringed: `--lit-border`,
 `--lit-on-border`), `--box-border`,
