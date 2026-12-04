@@ -20,6 +20,12 @@
   --surface-sunken: #13141c;
   --surface-raised: #24283b;
   --scrim: rgb(26 27 38 / 0.5);
+  /* the most of it the page's ground over your wallpaper covers (the
+     phone's glass, a computer's panes, under the cards): 1, as solid as
+     each is made (88%; the terminals' alpha); a light theme's 0.7
+     (theme.css), its pale ground a fog over the picture at more, not glass.
+     The cards keep theirs (ui.css --box-alpha): only the ground thins. */
+  --ground-alpha: 1;
   /* text, and the highlight behind text you select */
   --text: #a9b1d6;
   --text-muted: #9aa1c3;
@@ -66,7 +72,7 @@
 
   /* The app over your wallpaper, edge to edge: your theme's background a
      little see-through, as the terminals are (and omalauncher's glass). */
-  --surface-glass: color-mix(in srgb, var(--surface) 88%, transparent);
+  --surface-glass: color-mix(in srgb, var(--surface) calc(min(0.88, var(--ground-alpha)) * 100%), transparent);
   --on-hue: var(--surface);             /* text on a fill of a hue (a done tick on --success, a count on --danger): each is readable on the surface */
   --link: var(--accent-text);
   --focus-ring: var(--accent);
@@ -236,8 +242,8 @@ html.on-omarchy {
 }
 html.on-omarchy .desk-root { --pane-bg: var(--term-background, var(--surface)); }
 /* Glassy: as see-through as the terminals' backgrounds then (--omarchy-glass,
-   what Glassy gives them), the desktop behind, the window unfaded: its text
-   solid, as theirs. */
+   what Glassy gives them, a light theme's too: Omarchy's own number, picked
+   there), the desktop behind, the window unfaded: its text solid, as theirs. */
 html.on-omarchy[data-omarchy-windows="glassy"] {
   --wallpaper-ground: transparent;
   --term-alpha: var(--omarchy-glass, 1);
@@ -248,7 +254,9 @@ html.on-omarchy[data-omarchy-windows="glassy"] .desk-root {
 }
 /* Transparent (Omarchy's default): amarchy is see-through by itself, as a
    terminal with a see-through background: its panes the terminal's
-   background at --backdrop-alpha, the wallpaper sharp through them (the
+   background at --backdrop-alpha (a light theme's thinner, at its
+   --ground-alpha; its terminals' boxes still at --backdrop-alpha, their
+   text on what they had), the wallpaper sharp through them (the
    window tells Hyprland to blur nothing: app/ui.js uiFrost), its text solid
    in the terminal's own colors, what floats on it in its own. Omarchy's
    transparency key fades the window over that, as it fades any window. */
@@ -256,12 +264,12 @@ html.on-omarchy { --backdrop-alpha: 0.8; }
 html.on-omarchy[data-omarchy-windows="transparent"] {
   --wallpaper-ground: transparent;
   --term-alpha: var(--backdrop-alpha);
-  --surface-glass: color-mix(in srgb, var(--term-background, var(--surface)) calc(var(--backdrop-alpha) * 100%), transparent);
+  --surface-glass: color-mix(in srgb, var(--term-background, var(--surface)) calc(min(var(--backdrop-alpha), var(--ground-alpha)) * 100%), transparent);
   --text: var(--term-foreground, var(--text));
   --text-muted: color-mix(in srgb, var(--term-foreground, var(--text)) 72%, var(--term-background, var(--surface)));
 }
 html.on-omarchy[data-omarchy-windows="transparent"] .desk-root {
-  --pane-bg: color-mix(in srgb, var(--term-background, var(--surface)) calc(var(--backdrop-alpha) * 100%), transparent);
+  --pane-bg: color-mix(in srgb, var(--term-background, var(--surface)) calc(min(var(--backdrop-alpha), var(--ground-alpha)) * 100%), transparent);
 }
 
 /* The visible part of the screen (above the keyboard, when it's up), the

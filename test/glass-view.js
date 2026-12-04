@@ -4,7 +4,9 @@
 // data-omarchy-windows>, and --omarchy-glass in Opaque and Glassy) and the
 // page paints the terminal's background, no wallpaper (app.css). Opaque:
 // solid. Transparent: see-through by itself at 80%, as a terminal with a
-// see-through background (Hyprland's fade over that). Glassy: as see-through as their backgrounds (0.65, as
+// see-through background (Hyprland's fade over that), a light theme's panes
+// thinner, at 70% (app.css --ground-alpha), its terminals' boxes still at
+// 80%. Glassy: as see-through as their backgrounds (0.65, as
 // Glassy writes them in; 0.75, as it fades every window now), the window
 // unfaded, its text solid. The phone layout's glass
 // (#root) and the wide one's panes (the board, a chat, the side panel, a
@@ -94,8 +96,13 @@ async function seen(p, file, boxes) {
 }
 
 // The app's own glass, as a browser has it: the phone's (app.css
-// --surface-glass, 88%), a computer's panes (the look's terminals' alpha).
-const own = (p) => p.evaluate(() => (app.desk ? Number(getComputedStyle(document.documentElement).getPropertyValue("--term-alpha")) : 0.88));
+// --surface-glass, 88%), a computer's panes (the look's terminals' alpha),
+// a light theme's no more than its ground (--ground-alpha, 0.7).
+const own = (p) => p.evaluate(() => {
+  const v = (n) => Number(getComputedStyle(document.documentElement).getPropertyValue(n));
+  return Math.min(app.desk ? v("--term-alpha") : 0.88, v("--ground-alpha"));
+});
+const GROUND = (p) => p.evaluate(() => Number(getComputedStyle(document.documentElement).getPropertyValue("--ground-alpha")));
 
 // Where it's empty pane (nothing drawn on it but the pane), and where a
 // card's words are: boxes in the page, found in it.
@@ -127,8 +134,12 @@ async function run(browser, port, layout) {
     check(where, told[0] === m.mode && told[1] === (m.alpha === null ? "" : String(m.alpha)), `the page told the mode before its first paint (${told})`);
 
     // What covers the window where it's empty: the phone's glass (#root), the board's pane on a computer.
-    // (Transparent: see-through by itself, as a terminal with a see-through background, at 80%.)
-    const want = m.mode === "glassy" ? m.alpha : m.mode === "transparent" ? 0.8 : 1;
+    // (Transparent: see-through by itself, as a terminal with a see-through background, at 80%; a
+    // light theme's, as Kokirish, thinner: its ground at 70%. Glassy: Omarchy's own number, a light one's too.)
+    const ground = await GROUND(p);
+    check(where, ground === 0.7, `a light theme's ground covers 0.7 at most (--ground-alpha ${ground})`);
+    const want = m.mode === "glassy" ? m.alpha : m.mode === "transparent" ? Math.min(0.8, ground) : 1;
+    const term = m.mode === "transparent" ? 0.8 : want;      // a terminal's box: the terminals' own
     const bg = await p.evaluate(() => {
       const el = app.desk ? document.querySelector(".tasks-board") || document.querySelector(".desk-root") : document.getElementById("root");
       return [el ? getComputedStyle(el).backgroundColor : "", getComputedStyle(document.body, "::before").backgroundColor];
@@ -155,7 +166,8 @@ async function run(browser, port, layout) {
         t.remove();
         return got;
       });
-      check(where, panes.every((c) => near(alphaOf(c), want)), `a chat's pane, the side panel and a terminal's box: ${want} each (${panes.join(" | ")})`);
+      check(where, near(alphaOf(panes[0]), want) && near(alphaOf(panes[1]), want) && near(alphaOf(panes[2]), term),
+            `a chat's pane and the side panel ${want}, a terminal's box ${term} (${panes.join(" | ")})`);
       const chat = await seen(p, path.join(SHOTS, `${name}-chat-alone.png`), { pane: [600, 760, 120, 12] });
       check(where, near(chat.pane[0], want), `in its pixels: the chat's pane lets ${Math.round((1 - want) * 100)}% through (${chat.pane.map((a) => a.toFixed(3))})`);
       await p.evaluate(() => { sideToggle(null); boardBack(); });
@@ -191,7 +203,7 @@ async function run(browser, port, layout) {
   await until(p, () => getComputedStyle(document.documentElement).getPropertyValue("--surface").trim() === "#f6eacf");
   const bg = await p.evaluate(() => getComputedStyle(app.desk ? document.querySelector(".tasks-board") || document.querySelector(".desk-root") : document.getElementById("root")).backgroundColor);
   const mine = await own(p);
-  check(`${layout}, a browser`, near(alphaOf(bg), mine) && mine < 1, `a browser: the app's own glass, whatever Omarchy's mode (${bg})`);
+  check(`${layout}, a browser`, near(alphaOf(bg), mine) && near(mine, 0.7), `a browser: the app's own glass, a light theme's ground at 0.7, whatever Omarchy's mode (${bg})`);
   await p.evaluate(() => openLook());
   await until(p, () => !!document.querySelector(".sheet .section"));
   check(`${layout}, a browser`, !(await p.evaluate(() => !!document.querySelector(".sheet .look-glass"))), "and its Look says nothing of Omarchy's windows");
