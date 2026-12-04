@@ -251,12 +251,16 @@ html.on-omarchy[data-omarchy-windows="glassy"] .desk-root {
    Each wears a dark ground, the terminal's background nearly black (nearly
    white on a light theme), almost solid, so it reads over a busy wallpaper
    and stands off the window, the wallpaper sharp around it (nothing blurred:
-   app/ui.js uiFrost). Its components take it through their tokens (ui.css),
-   hovered and pressed over the same ground. */
+   app/ui.js uiFrost). The text is a step brighter (darker on a light
+   theme): Hyprland fades it with the window.
+   Its components take it through their tokens (ui.css), hovered and
+   pressed over the same ground. */
 html.on-omarchy:not([data-omarchy-windows="opaque"]) {
   --float-tone: light-dark(color-mix(in srgb, var(--term-background, var(--surface)) 22%, white),
                            color-mix(in srgb, var(--term-background, var(--surface)) 22%, black));
   --float-bg: color-mix(in srgb, var(--float-tone) 98%, transparent);
+  --text: light-dark(color-mix(in srgb, var(--term-foreground, #000) 80%, black), color-mix(in srgb, var(--term-foreground, #fff) 60%, white));
+  --text-muted: light-dark(color-mix(in srgb, var(--term-foreground, #000) 70%, black), color-mix(in srgb, var(--term-foreground, #fff) 75%, white));
   --float-hover: color-mix(in srgb, var(--text) 8%, var(--float-bg));
   --float-on: color-mix(in srgb, var(--text) 14%, var(--float-bg));
   --float-pressed: color-mix(in srgb, var(--text) 20%, var(--float-bg));

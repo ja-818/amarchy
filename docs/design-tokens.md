@@ -129,7 +129,9 @@ bubbles' `--bubble-user-bg`, `--chat-them-bg`, `--chat-you-bg`,
 `--chat-day-bg`, and ui.css's `--card-*`, `--button-*`, `--composer-bg`,
 `--brief-bg`, `--fold-*`, `--tab-*`, `--search-bg`, `--tile-bg`, `--pick-bg`,
 `--score-bg`, `--slot-bg`). Nothing is blurred behind the window there but
-in Glassy (app/ui.js `uiFrost`, `desktop/src/frost.rs`).
+in Glassy (app/ui.js `uiFrost`, `desktop/src/frost.rs`). `--text` and
+`--text-muted` are the terminal's foreground a step brighter there (darker on
+a light theme): Hyprland fades the text with the window.
 
 ## The terminals
 

@@ -1046,8 +1046,8 @@ Backspace) does to it what it does to one. A switch of mode shows at once
 and Glassy), a busy wallpaper behind would make the chat hard to read. So
 what floats on the page (the bubbles, the box you write in, every button, the
 cards, a reply's boxes, the menus) wears a dark ground, the terminal's
-background nearly black (nearly white on a light theme), almost solid, and
-the wallpaper stays sharp around it: the window tells Hyprland to blur
+background nearly black (nearly white on a light theme), almost solid, the
+text a step brighter, and the wallpaper stays sharp around it: the window tells Hyprland to blur
 nothing behind it (left to itself Hyprland blurs a see-through window
 whole), as a terminal there does; in Glassy all of it is frosted, as
 Glassy's terminals are. The desktop app's log says what Hyprland does, on a

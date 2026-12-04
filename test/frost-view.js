@@ -130,6 +130,10 @@ async function run(browser, port, layout, look) {
   check(where("transparent"), look === "dark" ? lum(tok.float) < 0.05 && lum(tok.float) < lum(tok.term) : lum(tok.float) > lum(tok.term) + 0.03,
         `${look === "dark" ? "nearly black" : "nearly white"}, standing off the window's own ground (${tok.float} on ${tok.term})`);
   check(where("transparent"), alphaOf(tok.hover) > 0.95, `hovered, over the same ground, not the page through it (${tok.hover})`);
+  const ink = await p.evaluate(() => { const probe = document.createElement("div"); document.body.append(probe);
+    const c = (v) => { probe.style.color = `var(${v})`; return getComputedStyle(probe).color; }; const out = [c("--text"), c("--term-foreground")]; probe.remove(); return out; });
+  check(where("transparent"), look === "dark" ? lum(ink[0]) > lum(ink[1]) + 0.05 : lum(ink[0]) < lum(ink[1]) - 0.03,
+        `the text a step ${look === "dark" ? "brighter" : "darker"} than the terminal's (${ink[0]} from ${ink[1]})`);
   check(where("transparent"), await until(p, () => (window.__frost || []).length > 0), "the page tells the window what to blur");
   const t = await told(p);
   check(where("transparent"), t && Array.isArray(t.boxes) && t.boxes.length === 0, `nothing: the wallpaper sharp behind the whole window (${JSON.stringify(t)})`);
