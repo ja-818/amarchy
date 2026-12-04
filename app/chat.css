@@ -333,7 +333,7 @@
   background: var(--box-bg);
 }
 @media (hover: hover) { .opt:hover:not(:disabled) { background: var(--box-hover); } }
-.opt:active:not(:disabled), .opt.chosen, .opt.on { background: var(--selected-bg); border-color: var(--selected-border); color: var(--selected-text); }
+.opt:active:not(:disabled), .opt.chosen, .opt.on { background: var(--box-on); border-color: var(--selected-border); color: var(--selected-text); }
 .opt .n { flex: none; min-width: 22px; height: 22px; display: grid; place-items: center; font-size: var(--caption); font-weight: 700;
           color: var(--text-muted); border: 1px solid var(--border); border-radius: var(--radius-item); }
 .opt .n:empty { display: none; }
@@ -355,7 +355,7 @@
          border: 1px solid var(--border); border-radius: var(--radius-control); background: none; }
 .q-tab .ic { width: 14px; height: 14px; color: var(--success); }
 .q-tab .dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--text-muted); }
-.q-tab.on { color: var(--selected-text); background: var(--selected-bg); border-color: var(--selected-border); }
+.q-tab.on { color: var(--selected-text); background: var(--box-on); border-color: var(--selected-border); }
 .q-tab.on .dot { border-color: currentColor; background: currentColor; }
 .q-tab:disabled { opacity: 0.45; }
 
@@ -457,6 +457,7 @@
   font-size: var(--caption);
   border: 1px solid var(--border-faint);
   border-radius: var(--radius-control);
+  background: var(--button-bg);
 }
 .pills .pill:first-child, .pills .pill.effort { flex-shrink: 0; }
 .pill[hidden] { display: none; }
@@ -527,8 +528,8 @@
                        display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .cm-item .on-mark { color: var(--accent-text); }
 .cm-item.on b { color: var(--selected-text); }
-.cm-item.lit, .cm-item:focus-visible { background: var(--selected-bg); outline: none; box-shadow: inset 0 0 0 1px var(--selected-border); }
-@media (hover: hover) { .cm-item:hover:not(:disabled) { background: var(--selected-bg); outline: none; box-shadow: inset 0 0 0 1px var(--selected-border); } }
+.cm-item.lit, .cm-item:focus-visible { background: var(--box-on); outline: none; box-shadow: inset 0 0 0 1px var(--selected-border); }
+@media (hover: hover) { .cm-item:hover:not(:disabled) { background: var(--box-on); outline: none; box-shadow: inset 0 0 0 1px var(--selected-border); } }
 .cm-item:active:not(:disabled) { background: var(--box-pressed); }
 .cm-item:disabled { opacity: 0.55; }
 .cm-note { padding: 8px 10px; font-size: var(--caption); color: var(--text-muted); }

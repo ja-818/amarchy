@@ -20,7 +20,7 @@
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   padding: 8px 10px;
   border-bottom: 1px solid var(--border-faint);
-  background: var(--selected-bg);
+  background: var(--box-on);
 }
 .term-banner[hidden] { display: none; }
 .term-banner .text { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -72,7 +72,7 @@
 .term-text { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column;
              background: color-mix(in srgb, var(--term-background) calc(var(--term-alpha) * 100%), transparent); }
 .session-term.phone .term-text { background: transparent; }
-.term-text-bar { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--border-faint); background: var(--selected-bg); }
+.term-text-bar { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--border-faint); background: var(--box-on); }
 .term-text-hint { flex: 1; min-width: 0; color: var(--text-muted); font-size: var(--caption); }
 .term-text-bar .control { min-height: var(--control-h); padding: 4px 10px; font-size: var(--caption); font-weight: 700; }
 .term-text-body {

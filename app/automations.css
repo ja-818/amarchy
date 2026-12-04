@@ -42,8 +42,8 @@
   text-align: left; color: var(--text);
 }
 .auto-row .auto-mark { margin-top: 5px; }
-.auto-row:active, .auto-row:focus-visible { background: var(--selected-bg); border-color: var(--selected-border); }
-@media (hover: hover) { .auto-row:hover { background: var(--selected-bg); } }
+.auto-row:active, .auto-row:focus-visible { background: var(--box-on); border-color: var(--selected-border); }
+@media (hover: hover) { .auto-row:hover { background: var(--box-on); } }
 .auto-row .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .auto-row .text b { font-size: var(--body); }
 .auto-row .about {

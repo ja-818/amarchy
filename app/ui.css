@@ -25,7 +25,7 @@
   --card-radius: var(--radius-card);
   --card-hover-bg: var(--box-hover);
   --card-hover-border: var(--selected-border);
-  --card-focus-bg: var(--selected-bg);
+  --card-focus-bg: var(--box-on);
   --card-focus-border: var(--focus-ring);
   --card-press-bg: var(--box-pressed);   /* under a finger, the moment it lands */
   --card-pad-x: 14px;
@@ -112,7 +112,7 @@
   --pick-bg: var(--box-bg);
   --pick-border: var(--control-border);
   --pick-radius: var(--radius-item);
-  --pick-on-bg: var(--selected-bg);
+  --pick-on-bg: var(--box-on);
   --pick-on-border: var(--selected-border);
   --pick-badge: var(--accent-text);
   /* Your score (uiScore), badges (uiBadges), big numbers (uiTiles), a chart (uiChart), progress (uiProgress). */
@@ -154,7 +154,7 @@
   --dropdown-radius: var(--radius-card);
   --dropdown-shadow: var(--shadow-popup);
   --dropdown-row-hover: var(--box-hover);
-  --dropdown-row-on: var(--selected-bg);
+  --dropdown-row-on: var(--box-on);
   --xpost-bg: #000000;
   --xpost-text: #e7e9ea;
   --xpost-muted: #71767b;
@@ -384,6 +384,7 @@ html { touch-action: manipulation; }
   flex: none; display: inline-flex; align-items: center; gap: 5px; font-size: var(--caption); font-weight: 700; padding: 2px 9px;
   border-radius: var(--pill-radius); white-space: nowrap; color: var(--pill);
   border: var(--pill-border-width) solid color-mix(in srgb, var(--pill) var(--pill-border-mix), transparent);
+  background: var(--box-bg);
 }
 .tpill.t-ask { --pill: var(--warn, var(--warning)); }
 .tpill.t-late { --pill: var(--danger); }
@@ -661,7 +662,7 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
 }
 .ui-tool { padding: 0; font-size: 16px; }
 @media (hover: hover) { .ui-tool:hover, .head-btn:hover, .ui-tabs .control:hover { color: var(--text); background: var(--box-hover); } }
-.head-btn.on, .ui-tabs .control.on { color: var(--selected-text); background: var(--selected-bg); border-color: var(--selected-border); }
+.head-btn.on, .ui-tabs .control.on { color: var(--selected-text); background: var(--box-on); border-color: var(--selected-border); }
 .ui-tool .glyph svg, .head-btn .glyph svg, .ui-action .glyph svg { width: 18px; height: 18px; }
 .head-btn .ic { width: 18px; height: 18px; }
 /* The Ⓐ: Amarchy's mark, the menu under it. */
@@ -681,7 +682,7 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
 }
 @media (hover: hover) { .ui-action:hover { background: var(--button-hover-bg); } }
 /* On: what it shows is showing (an agent's Board beside its chat). */
-.ui-action.on { color: var(--selected-text); background: var(--selected-bg); border-color: var(--selected-border); }
+.ui-action.on { color: var(--selected-text); background: var(--box-on); border-color: var(--selected-border); }
 /* An agent's Board on its chat's bar: its count beside it; on a phone, its icon and count. */
 .ui-action.head-board { gap: 6px; }
 @media (max-width: 719px) { .ui-action.head-board { padding: 0 8px; } }
@@ -725,7 +726,7 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
 .head-state {
   flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 6px;
   height: var(--control-h); padding: 0 12px; box-sizing: border-box;
-  border: 1px solid var(--button-border); border-radius: var(--button-radius);
+  border: 1px solid var(--button-border); border-radius: var(--button-radius); background: var(--button-bg);
 }
 .head-state .tpill { border: 0; padding: 0; color: var(--text); font-weight: 700; min-width: 0; max-width: none; }
 .head-state .tpill:not(.t-working):not(.t-running)::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--pill); }
