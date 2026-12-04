@@ -97,7 +97,7 @@ in `app/ui.css`: see [components.md](components.md).
 Whatever floats on the page is one box (ui.css `--box-*`): a message
 bubble (yours and an agent's, in agents' chats and projects' alike), a card,
 a reply's briefing, sections, blocks and code, the box you write in, every
-button, tab and menu row. `--box-bg` (the surface at 90%, `--box-alpha`) and its states
+button, tab and menu row. `--box-bg` (the surface at 85%, `--box-alpha`) and its states
 (`--box-hover`, `--box-on`, `--box-pressed`: the text over it), `--box-border`,
 and for what you said `--box-you-bg` and `--box-you-border` (the accent in
 it). The role and component tokens take their grounds from these

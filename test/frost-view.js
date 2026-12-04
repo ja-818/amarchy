@@ -127,7 +127,7 @@ async function run(browser, port, layout, look) {
   check(where("transparent"), Math.abs(alphaOf(l.pane) - 0.8) < 0.01 && alphaOf(l.under) === 0,
         `its pane the terminal's background at 80%, nothing under it: the wallpaper through (${l.pane} | ${l.under})`);
   check(where("transparent"), l.text === l.term, `its text the terminal's own color, solid (${l.text})`);
-  check(where("transparent"), Math.abs(alphaOf(l.card) - 0.9) < 0.01 && !l.layer, `its cards the one box (an agent bubble's ground), no frost of its own (${l.card})`);
+  check(where("transparent"), Math.abs(alphaOf(l.card) - 0.85) < 0.01 && !l.layer, `its cards the one box (an agent bubble's ground), no frost of its own (${l.card})`);
   check(where("transparent"), await until(p, () => (window.__frost || []).length > 0), "the page tells the window what to blur");
   const t = await told(p);
   check(where("transparent"), t && Array.isArray(t.boxes) && t.boxes.length === 0, `nothing: the wallpaper sharp (${JSON.stringify(t)})`);

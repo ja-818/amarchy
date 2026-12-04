@@ -79,7 +79,7 @@ A theme can set any of them in its `vars`, and every screen changes at once:
 
 | Token | What |
 | --- | --- |
-| `--box-bg`, `--box-hover`, `--box-on`, `--box-pressed`, `--box-border`, `--box-you-bg`, `--box-you-border` | A box: whatever floats on the page, one look everywhere (an agent's chat's bubbles): a message bubble, a card, a reply's briefing, sections, blocks and code, the box you write in, a button, a tab, a menu's row. Its ground (the surface at 90%, `--box-alpha`), under the pointer, on, pressed, its rule; what you said, the accent in it. Every component's ground below comes from these: change them and every box changes, on the phone and a computer, in agents' chats and projects' alike |
+| `--box-bg`, `--box-hover`, `--box-on`, `--box-pressed`, `--box-border`, `--box-you-bg`, `--box-you-border` | A box: whatever floats on the page, one look everywhere (an agent's chat's bubbles): a message bubble, a card, a reply's briefing, sections, blocks and code, the box you write in, a button, a tab, a menu's row. Its ground (the surface at 85%, `--box-alpha`), under the pointer, on, pressed, its rule; what you said, the accent in it. Every component's ground below comes from these: change them and every box changes, on the phone and a computer, in agents' chats and projects' alike |
 | `--card-bg`, `--card-border`, `--card-border-width`, `--card-radius` | A card's surface, its rule, its corners |
 | `--card-hover-bg`, `--card-hover-border`, `--card-focus-bg`, `--card-focus-border`, `--card-press-bg` | A card under the pointer, under the keys, pressed |
 | `--card-pad-x`, `--card-gap` | Inside a card, between cards |
