@@ -1269,13 +1269,23 @@ async function wide(browser, port) {
   await common(p, where);
   await tab(p, "projects");
 
-  // Hovered: the whole card lights, as one.
-  const box = await p.evaluate(() => { const r = document.querySelector(".tcard[data-id=proj-fresh] .tcard-text").getBoundingClientRect(); return { x: r.x + 20, y: r.y + r.height / 2 }; });
-  await p.mouse.move(box.x, box.y);
-  await sleep(250);
-  const hov = await p.evaluate(() => { const c = document.querySelector(".tcard[data-id=proj-fresh]"); return [getComputedStyle(c).backgroundImage, getComputedStyle(c.querySelector(".tcard-head")).backgroundColor]; });
-  check(where, /gradient/.test(hov[0]) && /rgba\(0, 0, 0, 0\)|transparent/.test(hov[1]), `the card lights under the pointer, not its head alone (${hov.join(" | ")})`);
-  await p.mouse.move(5, 790);
+  // Hovered: the whole card lights, as one, by its rule alone: its inside as
+  // it was (an unseen one's wash, a plain one's ground), its head not lit apart.
+  const plain = await p.evaluate(() => { const c = [...document.querySelectorAll(".today-home-projects .tcard[data-id]:not(.unseen)")].find((x) => x.getBoundingClientRect().height > 0 && x.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })); return c ? c.dataset.id : ""; });
+  check(where, !!plain, `a card that isn't unseen on Projects, to point at (${plain})`);
+  for (const sel of [".tcard[data-id=proj-fresh]", `.tcard[data-id="${plain}"]`]) {
+    const look = () => p.evaluate((s) => { const c = document.querySelector(s), cs = getComputedStyle(c);
+      return { bg: `${cs.backgroundImage} ${cs.backgroundColor}`, border: cs.borderTopColor, head: getComputedStyle(c.querySelector(".tcard-head")).backgroundColor, id: c.dataset.id }; }, sel);
+    const rest = await look();
+    await p.hover(sel, { position: { x: 20, y: 12 } });
+    await until(p, ([s, was]) => getComputedStyle(document.querySelector(s)).borderTopColor !== was, [sel, rest.border], 2000);
+    await sleep(200);      // (its rule fades in: .tcard's transition)
+    const hov = await look();
+    check(where, hov.bg === rest.bg && hov.border !== rest.border && /rgba\(0, 0, 0, 0\)|transparent/.test(hov.head),
+          `${rest.id}: under the pointer, its rule lights, not its inside, nor its head alone (${rest.border} → ${hov.border}; ${hov.bg === rest.bg ? "inside as it was" : `${rest.bg} → ${hov.bg}`})`);
+    await p.mouse.move(5, 790);
+    await sleep(100);
+  }
 
   // The whole card opens it, not only its head.
   await p.evaluate(() => document.querySelector(".ticket[data-id=proj-fresh] .tcard-text").click());
@@ -1473,8 +1483,17 @@ async function wide(browser, port) {
   await p.keyboard.press("j");
   const second = await onCard();
   check(where, !!first && !!second && first !== second, `j moves from card to card (${first} → ${second})`);
-  check(where, await p.evaluate(() => { const c = document.activeElement.closest(".tcard"); return getComputedStyle(c).borderTopColor === getComputedStyle(document.documentElement).getPropertyValue("--focus-ring").trim() || /gradient/.test(getComputedStyle(c).backgroundImage); }),
-        "the card under the keys is lit, the whole of it");
+  await sleep(300);      // (its rule fades in: .tcard's transition)
+  const lit = await p.evaluate(() => {
+    const c = document.activeElement.closest(".tcard"), cs = getComputedStyle(c);
+    const probe = document.body.appendChild(Object.assign(document.createElement("i"), { style: "color: var(--lit-on-border)" }));
+    const accent = getComputedStyle(probe).color;
+    probe.remove();
+    // Its inside as at rest: an unseen one's wash alone, a plain one's ground alone (no lit layer over it).
+    const layers = (cs.backgroundImage.match(/gradient\(/g) || []).length;
+    return { ring: cs.borderTopColor === accent && cs.boxShadow.includes(accent), inside: layers === (c.classList.contains("unseen") ? 1 : 0), card: c.className, bg: cs.backgroundImage, border: cs.borderTopColor };
+  });
+  check(where, lit.ring && lit.inside, `the card under the keys is lit, the whole of it, by its rule alone: the accent round it, its inside as it was (${JSON.stringify(lit)})`);
   await p.keyboard.press("k");
   check(where, (await onCard()) !== second, "k goes back");
   await p.keyboard.press("End");

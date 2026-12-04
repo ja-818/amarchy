@@ -158,7 +158,8 @@ More in the guide: [On Omarchy](docs/guide.md#on-omarchy).
 
 On a computer, four rules: **Ctrl+Alt + a key does things**, from anywhere, even
 while you type (as Super does on Omarchy); **Ctrl twice dictates**; **Esc stops
-Claude**, as in Claude Code, and nothing else; every other key only moves, or types.
+Claude**, as in Claude Code (on New chat, with no Claude to stop, it leaves); every
+other key only moves, or types.
 
 | Key | |
 | --- | --- |
@@ -171,7 +172,7 @@ Claude**, as in Claude Code, and nothing else; every other key only moves, or ty
 | `Ctrl+Alt+O` | Open the chat's preview (of several: pick one) |
 | `Ctrl` twice (or `Ctrl+Alt+D`) | Dictate into the chat (hold the second, or tap it and tap `Ctrl` again) |
 | `Ctrl+Alt+/` | Every key |
-| `Esc` | Stop Claude (on its question: no) |
+| `Esc` | Stop Claude (on its question: no); on New chat, back to Agents |
 | `j` / `k`, `Enter` | Card to card, message to message; open it, press it |
 
 A chat opens in its box: `↑` goes up onto its messages, `↓` on the latest back down.

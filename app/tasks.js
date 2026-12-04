@@ -212,10 +212,17 @@ function cardInside(card) {
 // The board's keys (none while you type, or a sheet is up): they only move,
 // as everywhere. What does something is Ctrl+Alt + a key (desk.js), from
 // anywhere; Esc stops a chat, and on the board there's none to stop.
+// On New chat, Esc leaves (there's no Claude there to stop either): the
+// board, on Agents, what you wrote kept in its box for the next time. What's
+// open over it takes its Esc first (a menu, a picker, a dictation).
 function boardKeys(e) {
   if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
-  if (boardNewShown()) return;      // New chat's: no cards there (what you type goes in its box, desk.js typeToChat)
-  if (document.querySelector(".sheet-back, .picker-back, .ui-dropdown, .mission")) return;
+  const over = document.querySelector(".sheet-back, .picker-back, .ui-dropdown, .mission");
+  if (boardNewShown()) {      // New chat's: no cards there (what you type goes in its box, desk.js typeToChat)
+    if (e.key === "Escape" && !over && !e.isComposing) { e.preventDefault(); boardTab("agents"); }
+    return;
+  }
+  if (over) return;
   // A box you type in, if it's still there to type in: Safari keeps the
   // keys in the chat's box after it closed (sent, back on the board).
   const typing = e.target.closest("textarea, input, select, [contenteditable]");
@@ -449,7 +456,8 @@ function boardSentToast() {
 // (app.js newChat), as ChatGPT's: the box, and under it the project it
 // starts in, where, the model and the effort, each a tap to change. The
 // app opens on it (app.js start), and comes back to it after a while away.
-// Agents or Projects on the bar (or Ctrl+Alt+←) is the board again;
+// Agents or Projects on the bar (or Ctrl+Alt+←) is the board again, and Esc
+// the board on Agents (boardKeys), what you wrote kept in the box;
 // started, the board on Projects, its card at work there.
 function boardNew() {
   boardCompose();

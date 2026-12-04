@@ -1930,13 +1930,15 @@ function swipeToClose(back, card) {
 // chat that hasn't begun: "What do you want to do?", the box (a chat's,
 // uiComposer: a picture, the mic, Send), and under it what it starts with,
 // each a tap to change: the project (the one you pick, else the last one
-// you used, never one guessed from what you write; in the box, Tab is the
-// next one and Shift+Tab the one before), where it runs (with
-// two or more machines), the model (the host's for every new chat: Opus
-// until you pick another here, for this chat and the ones after, on every
-// device) and how hard it thinks. With a keyboard Enter starts it
-// (Shift+Enter, a new line; Esc is Claude's alone: Ctrl+Alt+← leaves); on
-// a phone its return is a new line, the arrow starts it. wide: a computer's
+// you used, never one guessed from what you write; in the box, Tab opens
+// your projects, the keys in its search: type a few letters, Enter; Esc
+// closes it), where it runs (with two or more machines), the model (the
+// host's for every new chat: Opus until you pick another here, for this
+// chat and the ones after, on every device) and how hard it thinks. With a
+// keyboard Enter starts it (Shift+Enter, a new line); Esc leaves, to the
+// board on Agents (Ctrl+Alt+←: the board where you were), what you wrote
+// kept for the next time (no Claude here to stop: tasks.js boardKeys); on a
+// phone its return is a new line, the arrow starts it. wide: a computer's
 // layout (keys, the middle of the window). Started, it isn't opened: you're
 // on the board's Projects, its card at work there, as after sending any
 // chat something.
@@ -1974,10 +1976,10 @@ function newChat({ wide = false, started = null, starting = null, failed = null 
                                   // Dictating: Enter or Escape stops it, the words stay here (dictate.js), unsent.
                                   if (dictate.keyStops(e)) { e.preventDefault(); e.stopPropagation(); return; }
                                   if (e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
-                                  // Tab: the next project (Shift+Tab, the one before), the keys still in the box.
-                                  if (e.key === "Tab" && projects().length > 1) {
+                                  // Tab (Shift+Tab too): your projects, the keys in their search, to type one's name.
+                                  if (e.key === "Tab") {
                                     e.preventDefault(); e.stopPropagation();
-                                    return step(e.shiftKey ? -1 : 1);
+                                    return pickProject({ typing: true });
                                   }
                                   // A keyboard's: Enter starts it (Shift+Enter, a new line).
                                   if (e.key === "Enter" && !e.shiftKey && keys()) { e.preventDefault(); start(); }
@@ -2082,7 +2084,7 @@ function newChat({ wide = false, started = null, starting = null, failed = null 
     if (ps.length && !added && !ps.some((p) => p.name === repo)) repo = ps[0].name;
     const on = ps.find((p) => p.name === repo);
     projectLabel.textContent = ps.length && repo ? projectName(repo) : "Add a project";
-    projectPick.title = `Where Claude works on it${on && on.sessions ? ` (${on.sessions} chat${on.sessions === 1 ? "" : "s"} there now)` : ""}: a tap for another${ps.length > 1 && keys() ? ", or Tab in the box" : ""}`;
+    projectPick.title = `Where Claude works on it${on && on.sessions ? ` (${on.sessions} chat${on.sessions === 1 ? "" : "s"} there now)` : ""}: a tap for another${keys() ? ", or Tab in the box" : ""}`;
     // Where: shown with two or more machines that answer.
     const ms = whereMachines();
     if (!wherePicked || !ms.some((m) => where && m.name === where.name)) { where = whereFor(repo); wherePicked = false; }
@@ -2172,8 +2174,10 @@ function newChat({ wide = false, started = null, starting = null, failed = null 
         now === e ? glyph("check", "val") : null))));
   };
   const choose = (p) => { repo = p; store.set("last-project", repo); update(); field.focus({ preventScroll: true }); };
-  // Your projects, in your order, the one it starts in lit; New project… at the end.
-  const pickProject = () => {
+  // Your projects, in your order, the one it starts in lit; New project… at
+  // the end. typing (Tab in the box): the keys in its search, on the phone's
+  // layout too (a computer's picker always has them there).
+  const pickProject = ({ typing = false } = {}) => {
     const ps = projects();
     if (!ps.length) return app.desk ? newProject() : newProjectSheet(use);
     uiMenu("Which project?", [
@@ -2181,12 +2185,7 @@ function newChat({ wide = false, started = null, starting = null, failed = null 
                           detail: p.sessions ? `${p.sessions} chat${p.sessions === 1 ? "" : "s"}` : "",
                           act: () => choose(p.name) })),
       { label: "New project…", icon: "plus", always: true, act: () => (app.desk ? newProject() : newProjectSheet(use)) }],
-    { search: "Project" });
-  };
-  // Tab's: the project after this one in the row (before it), round the ends.
-  const step = (by) => {
-    const ps = projects().map((p) => p.name), at = ps.indexOf(repo);
-    choose(ps[(Math.max(at, 0) + by + ps.length) % ps.length]);
+    { search: "Project", typing });
   };
   // A project just added: the next chat starts there (once the list has it).
   let added = null;

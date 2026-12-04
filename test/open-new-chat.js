@@ -6,7 +6,8 @@
 // tapped on the way back, its chat. The desktop app's window closed
 // (amarchy-closed), New chat, but not over words unsent in a chat. New
 // chat's button on the board: its screen, and Ctrl+Alt+← back to the
-// board (Esc: nothing, it only stops Claude); a tab on the bar, the board too. Reloaded: where it was; a link to a chat:
+// board where you were; Esc (no Claude there to stop) the board on Agents,
+// your words kept for New chat again; a tab on the bar, the board too. Reloaded: where it was; a link to a chat:
 // that chat; the browser's Back: where you were. With screenshots.
 //
 //   node test/open-new-chat.js          both layouts
@@ -228,12 +229,21 @@ async function wide(browser, port) {
   check(where, await onNew(p), "New chat: its screen, What do you want to do?");
   await sleep(300);
   check(where, await p.evaluate(() => document.activeElement && document.activeElement.matches(".start-chat textarea")), "its box has the keyboard");
-  await p.keyboard.press("Escape");
-  await sleep(200);
-  check(where, await p.evaluate(() => board.composing && here() === "#/new"), "Escape: nothing (Esc only stops Claude)");
   await p.keyboard.press("Control+Alt+ArrowLeft");
   check(where, await until(p, () => !board.composing && document.querySelector(".board-new").hidden && here() === "#/today" && !desk.current && board.tab === "projects"),
         "Ctrl+Alt+←: the board again, where you were");
+  await p.evaluate(() => document.querySelector(".board-new-btn").click());
+  await until(p, () => board.composing && here() === "#/new");
+  await sleep(200);
+  await p.keyboard.type("A thought for later");
+  await p.keyboard.press("Escape");
+  check(where, await until(p, () => !board.composing && document.querySelector(".board-new").hidden && here() === "#/today" && !desk.current && board.tab === "agents"),
+        "Esc: the board, on Agents (no Claude there to stop)");
+  await p.evaluate(() => document.querySelector(".board-new-btn").click());
+  check(where, await until(p, () => board.composing && document.querySelector(".start-chat textarea").value === "A thought for later"), "New chat again: your words still there");
+  await p.fill(".start-chat textarea", "");
+  await p.click('.board-switch [data-tab="projects"]');
+  await until(p, () => !board.composing && board.tab === "projects");
   await p.evaluate(() => go("#/s/proj-b"));
   check(where, await until(p, () => desk.current === "proj-b"), "a chat opened");
   // The desktop app's window closed (to its tray): New chat, for when it's opened again.

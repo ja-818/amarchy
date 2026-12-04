@@ -2108,7 +2108,8 @@ function sessionMenu(s) {
 
 // The keys, three rules: Ctrl+Alt + a key does things from anywhere (as
 // Super does on Omarchy; and Ctrl twice dictates, what's done most), Esc
-// stops Claude (as in Claude Code), and the rest only move, or type.
+// stops Claude (as in Claude Code; on New chat, with no Claude to stop, it
+// leaves), and the rest only move, or type.
 function showKeys() {
   const part = (title, keys) => [h("div", { class: "section" }, title),
     h("div", { class: "keys-table" }, ...keys.map(([k, what]) => h("div", { class: "keys-row" }, h("kbd", {}, k), h("span", {}, what))))];
@@ -2117,11 +2118,11 @@ function showKeys() {
       ["Ctrl+Alt+↑ / ↓", "The home's Agents / Projects"], ["Ctrl+Alt+H / L", "← / →, as vim's"], ["Ctrl+Alt+J / K", "↑ / ↓, as vim's"], ["Ctrl+Alt+↵", "New chat"], ["Ctrl+Alt+M", "The menu: everything else, any chat by name"],
       ["Ctrl+Alt+W", "Complete the chat's mission, with Undo"], ["Ctrl+Alt+T", "Its terminal; again, back to the chat"],
       ["Ctrl+Alt+O", "Open its preview"], ["Ctrl twice  or  Ctrl+Alt+D", "Dictate: hold the second, or tap it and Ctrl again"], ["Ctrl+Alt+/", "These keys"]]),
-    ...part("Stop", [["Esc", "Stop Claude, as in Claude Code (on its question: no). Nothing else."]]),
+    ...part("Stop", [["Esc", "Stop Claude, as in Claude Code (on its question: no). In a new chat, nothing to stop: back to Agents, your words kept."]]),
     ...part("On the board", [["j / k  or  ↓ / ↑", "Next / previous card"], ["g / G  or  Home / End", "First / last card"],
       ["l / h  or  → / ←", "Along a card's buttons / back out"], ["Enter", "Open the chat; on a button, press it"],
       ["1 – 4", "Pick that answer on the card"], ["Tab", "Agents / Projects"], ["/", "Search"],
-      ["Tab / Shift+Tab  in a new chat", "The next / previous project"], ["Enter  in a new chat", "Start it (Shift+Enter, a new line)"]]),
+      ["Tab  in a new chat", "Your projects: type one's name, Enter"], ["Enter  in a new chat", "Start it (Shift+Enter, a new line)"]]),
     ...part("In a chat: it opens in the box", [["Enter / Shift+Enter", "Send / a new line"],
       ["↑  with nothing above it", "Up onto the messages"], ["Page Up / Down", "Scroll the messages, still writing"],
       ["j / k  or  ↓ / ↑", "Next / previous message (↓ on the latest: the box)"], ["l / h  or  → / ←", "Along a message's buttons and links / back out"],

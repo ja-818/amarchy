@@ -139,10 +139,12 @@ under it what the chat starts with, each a tap to change: the project, where it
 runs (with two or more machines), the model and the effort. Say what you want and
 send (`Enter` with a keyboard; `Shift+Enter` is a new line). The chat starts in the
 project under the box (a tap on it: your projects, in your order, and **New
-project…**): the one you pick, or step to with **Tab** in the box (**Shift+Tab**, the one
-before), else the last one you used. What you write never changes it: a project's
+project…**): the one you pick, else the last one you used. With a keyboard, **Tab**
+in the box opens that list, ready to type in: a few letters of the project's name,
+`Enter`, and you're back in the box. What you write never changes it: a project's
 name in your words is just words. **Agents** or **Projects** on the bar (or
-`Ctrl+Alt+←`) is the board again, your words kept for the next time. Started, you're
+`Ctrl+Alt+←`) is the board again, and `Esc` the board on Agents, your words kept in
+the box for the next time. Started, you're
 on Projects, where the chat shows up at once, with a
 spinning row while it sets up: it fetches the latest of the base branch, makes the
 worktree, and starts Claude. If that fails (say, a bad base branch), it says why
@@ -493,8 +495,10 @@ host's chats without anything else installed.
   (`Shift+Enter`, a new line), even in a window too narrow for this layout, and
   you're on the board's Projects, on with the rest (as after sending any chat
   something): it works under **At work**, and is lit as yours once it's done.
-  **Agents** or **Projects** on the bar (or `Ctrl+Alt+←`) is the board again; `Esc`
-  does nothing there (it only stops Claude).
+  `Tab` in its box opens your projects with the keys in their search (type, `Enter`).
+  **Agents** or **Projects** on the bar (or `Ctrl+Alt+←`) is the board again, and
+  `Esc` the board on Agents (there's no Claude there to stop), what you wrote kept
+  in the box.
 - **A chat opened**, with a click or the keys (`Enter` on its card), takes the
   whole window, the keys in its box: write (or, when it asks you something, on
   its card: answer, approve). `↑` with nothing above it in the box goes up onto
@@ -616,7 +620,8 @@ Four rules, the same in every layout:
   nothing else has it: not Omarchy, a browser or a terminal; your input method
   lets it through.
 - **`Esc` stops Claude**, as in Claude Code, and nothing else (see
-  [the chat](#in-a-browser-on-your-computer)).
+  [the chat](#in-a-browser-on-your-computer)). The one place without a Claude to
+  stop, New chat, it leaves: the board on Agents, your words kept in the box.
 - **Every other key only moves**, or types.
 
 | Key | |
@@ -630,7 +635,7 @@ Four rules, the same in every layout:
 | `Ctrl+Alt+O` | Open the chat's preview (of several: its dropdown, to pick one). |
 | `Ctrl` twice, or `Ctrl+Alt+D` | Dictate into the chat's box (or the new chat's): hold the second `Ctrl` (or `Ctrl+Alt+D`) while you speak, or tap it, and tap `Ctrl` again when you're done. Omarchy's own dictation (`Alt+Space`) types into it too. |
 | `Ctrl+Alt+/` | All the keys (`Ctrl+Alt+?` too). |
-| `Esc` | Stop Claude (on its question: no). |
+| `Esc` | Stop Claude (on its question: no). On New chat: back to Agents, your words kept. |
 
 With **Settings → Suggestions** on, once Claude has replied, what you'd likely
 answer shows in gray in the chat's empty box ("Yes, ship it"): `Tab` takes it,

@@ -16,6 +16,15 @@
   --box-on: color-mix(in srgb, var(--text) 14%, var(--box-bg));
   --box-pressed: color-mix(in srgb, var(--text) 20%, var(--box-bg));
   --box-border: var(--border);
+  /* Lit: under the pointer, under the keys, the one that's on (a menu's
+     row, a tab, the card the keys are on). Only its rule says so, never its
+     inside: the box keeps its ground and its words their color, as the tab
+     that's on. Where it has no rule of its own, a ring inside its edge
+     (box-shadow: inset), so nothing moves. Pressed still fills a moment (a
+     tap is felt before what it opens is drawn), and a value keeps its fill
+     (an answer chosen, a switch's side, the mic listening). */
+  --lit-border: color-mix(in srgb, var(--text) 55%, transparent);     /* under the pointer: 1px */
+  --lit-on-border: var(--composer-focus);                               /* under the keys, the one on: 2px, the accent */
   /* What you said: the accent in it. */
   --box-you-bg: color-mix(in srgb, color-mix(in srgb, var(--accent) 24%, var(--surface)) var(--box-alpha), transparent);
   --box-you-border: color-mix(in srgb, var(--accent) 45%, transparent);
@@ -24,10 +33,8 @@
   --card-border-width: 1px;
   --card-border: var(--box-border);
   --card-radius: var(--radius-card);
-  --card-hover-bg: var(--box-hover);
-  --card-hover-border: var(--selected-border);
-  --card-focus-bg: var(--box-on);
-  --card-focus-border: var(--focus-ring);
+  --card-hover-border: var(--lit-border);
+  --card-focus-border: var(--lit-on-border);
   --card-press-bg: var(--box-pressed);   /* under a finger, the moment it lands */
   --card-pad-x: 14px;
   --card-gap: 8px;            /* between cards */
@@ -59,7 +66,7 @@
   /* A button (uiButton). */
   --button-bg: var(--box-bg);
   --button-border: var(--control-border);
-  --button-hover-bg: var(--box-hover);
+  --button-hover-border: var(--lit-border);
   --button-press-bg: var(--box-pressed);
   --button-radius: var(--radius-control);
   --button-primary-bg: var(--primary-bg);
@@ -74,7 +81,7 @@
   --fold-radius: var(--radius-item);
   --fold-head: var(--text);
   --fold-mark: var(--text-muted);
-  --fold-hover-bg: var(--box-hover);
+  --fold-hover-border: var(--lit-border);
   --fold-press-bg: var(--box-pressed);
   /* A briefing (uiBrief). */
   --brief-bg: var(--box-bg);
@@ -118,8 +125,7 @@
   --pick-bg: var(--box-bg);
   --pick-border: var(--control-border);
   --pick-radius: var(--radius-item);
-  --pick-on-bg: var(--box-on);
-  --pick-on-border: var(--selected-border);
+  --pick-on-border: var(--lit-on-border);
   --pick-badge: var(--accent-text);
   /* Your score (uiScore), badges (uiBadges), big numbers (uiTiles), a chart (uiChart), progress (uiProgress). */
   --score-flame: var(--orange, var(--warn, var(--warning)));
@@ -159,8 +165,8 @@
   --dropdown-border-width: var(--popup-border-width);
   --dropdown-radius: var(--radius-card);
   --dropdown-shadow: var(--shadow-popup);
-  --dropdown-row-hover: var(--box-hover);
-  --dropdown-row-on: var(--box-on);
+  --dropdown-row-hover: var(--lit-border);
+  --dropdown-row-on: var(--lit-on-border);
   --xpost-bg: #000000;
   --xpost-text: #e7e9ea;
   --xpost-muted: #71767b;
@@ -256,9 +262,10 @@ html { touch-action: manipulation; }
   color: var(--unread-text); background: var(--unread-bg); font-variant-numeric: tabular-nums;
 }
 .tcard.k-assistant .tcard-sub:has(+ *) { -webkit-line-clamp: 1; }
-/* Under the pointer, and under the keys: the card, the whole of it. */
+/* Under the pointer, and under the keys: the card, the whole of it, by its
+   rule alone (its ground as it was: Lit, above). */
 @media (hover: hover) { .tcard[data-id]:hover, .tcard.k-due:hover, .tcard.k-chase:hover, .tcard.k-someday:hover, .tcard.k-task:hover {
-  background: linear-gradient(var(--card-hover-bg), var(--card-hover-bg)), var(--card-bg); border-color: var(--card-hover-border);
+  border-color: var(--card-hover-border);
 } }
 .tcard-head:focus-visible { outline: none; }
 /* Pressed: lit the moment the finger lands (no fade in), so a tap is felt
@@ -271,7 +278,6 @@ html { touch-action: manipulation; }
    at hand (.keyed), whatever a click did with the browser's focus; and one
    the browser's keys are on, anywhere else. */
 .tcard:has(> .tcard-head:focus-visible), .keyed .tcard.ui-sel {
-  background: linear-gradient(var(--card-focus-bg), var(--card-focus-bg)), var(--card-bg);
   border-color: var(--card-focus-border); box-shadow: 0 0 0 1px var(--card-focus-border);
 }
 /* Answered and not opened yet: lit, so it catches the eye among the rest. Not
@@ -286,13 +292,9 @@ html { touch-action: manipulation; }
   border-color: color-mix(in srgb, var(--unseen) 60%, var(--card-border));
   box-shadow: inset 4px 0 0 var(--unseen), 0 0 18px -6px var(--unseen);
 }
-@media (hover: hover) { .tcard.unseen[data-id]:hover {
-  background: linear-gradient(var(--card-hover-bg), var(--card-hover-bg)), var(--unseen-ground), var(--card-bg);
-  border-color: var(--unseen);
-} }
+@media (hover: hover) { .tcard.unseen[data-id]:hover { border-color: var(--unseen); } }
 .tcard.unseen:has(> .tcard-head:active) { background: linear-gradient(var(--card-press-bg), var(--card-press-bg)), var(--unseen-ground), var(--card-bg); }
 .tcard.unseen:has(> .tcard-head:focus-visible), .keyed .tcard.unseen.ui-sel {
-  background: linear-gradient(var(--card-focus-bg), var(--card-focus-bg)), var(--unseen-ground), var(--card-bg);
   box-shadow: inset 4px 0 0 var(--unseen), 0 0 0 1px var(--card-focus-border);
 }
 .tcard.unseen .tcard-title { font-weight: 700; }
@@ -463,7 +465,7 @@ html { touch-action: manipulation; }
   .tcard.k-task > .tcard-head > .tpill { margin-left: auto; }
   .tcard.k-task > .tcard-head > .avatar, .tcard.k-task > .tcard-head > .tcard-chip, .tcard.k-task > .tcard-head > .tpill { margin-top: 0; }
 }
-@media (hover: hover) { .tbtn:hover { background: var(--button-hover-bg); } }
+@media (hover: hover) { .tbtn:hover { border-color: var(--button-hover-border); } }
 .tbtn:active { background: var(--button-press-bg); }
 .tbtn.primary:active { background: color-mix(in srgb, var(--button-primary-bg) 82%, var(--text)); }
 .tbtn:focus-visible, .keyed .tbtn.ui-in { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
@@ -475,7 +477,7 @@ html.keyed .chat.writing .ui-in { outline: none; }
 .tbtn.primary { color: var(--button-primary-text); background: var(--button-primary-bg); border-color: var(--button-primary-bg); }
 .tbtn.chosen { color: var(--on-hue); background: var(--success); border-color: var(--success); }
 .tbtn.quiet { background: none; border-color: transparent; color: var(--link); }
-@media (hover: hover) { .tbtn.quiet:hover { background: var(--box-hover); } }
+@media (hover: hover) { .tbtn.quiet:hover { border-color: var(--button-hover-border); } }
 .today-more { align-self: flex-start; }
 
 /* ---- a section: a small head and its count, folded (a chevron) or not */
@@ -494,7 +496,7 @@ html.keyed .chat.writing .ui-in { outline: none; }
 .ufold-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .ufold-head:active { background: var(--fold-press-bg); }
 .ufold-head:focus-visible, .keyed .ufold-head.ui-in { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-@media (hover: hover) { .ufold-head:hover { background: var(--fold-hover-bg); } }
+@media (hover: hover) { .ufold-head:hover { box-shadow: inset 0 0 0 1px var(--fold-hover-border); } }
 .ufold-body { padding: 0 12px 14px 34px; min-width: 0; }
 .ufold-body[hidden] { display: none; }
 .ufold-body > * + * { margin-top: 12px; }
@@ -667,10 +669,10 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
   color: var(--text-muted); font-size: var(--caption); font-weight: 700; white-space: nowrap;
 }
 .ui-tool { padding: 0; font-size: 16px; }
-@media (hover: hover) { .ui-tool:hover, .head-btn:hover, .ui-tabs .control:hover { color: var(--text); background: var(--box-hover); } }
-.head-btn.on { color: var(--selected-text); background: var(--box-on); border-color: var(--selected-border); }
+@media (hover: hover) { .ui-tool:hover, .head-btn:hover, .ui-tabs .control:hover { color: var(--text); border-color: var(--lit-border); } }
+.head-btn.on { color: var(--text); border-color: var(--lit-on-border); box-shadow: inset 0 0 0 1px var(--lit-on-border); }
 .ui-tabs .control.on { color: var(--tab-on-text); background: var(--tab-on-bg); border: var(--tab-on-border-width) solid var(--tab-on-border);
-                       padding-inline: calc(10px - var(--tab-on-border-width) + 1px); }      /* (its rule thicker: as wide as the rest) */
+                       box-shadow: none; padding-inline: calc(10px - var(--tab-on-border-width) + 1px); }      /* (its rule thicker: as wide as the rest) */
 .ui-tool .glyph svg, .head-btn .glyph svg, .ui-action .glyph svg { width: 18px; height: 18px; }
 .head-btn .ic { width: 18px; height: 18px; }
 /* The Ⓐ: Amarchy's mark, the menu under it. */
@@ -688,9 +690,9 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
   border: 1px solid var(--button-border); border-radius: var(--button-radius); background: var(--button-bg);
   color: var(--text); font-weight: 700; white-space: nowrap;
 }
-@media (hover: hover) { .ui-action:hover { background: var(--button-hover-bg); } }
+@media (hover: hover) { .ui-action:hover { border-color: var(--button-hover-border); } }
 /* On: what it shows is showing (an agent's Board beside its chat). */
-.ui-action.on { color: var(--selected-text); background: var(--box-on); border-color: var(--selected-border); }
+.ui-action.on { border-color: var(--lit-on-border); box-shadow: inset 0 0 0 1px var(--lit-on-border); }
 /* An agent's Board on its chat's bar: its count beside it; on a phone, its icon and count. */
 .ui-action.head-board { gap: 6px; }
 @media (max-width: 719px) { .ui-action.head-board { padding: 0 8px; } }
@@ -720,7 +722,7 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
   border-radius: var(--radius-control);
   text-align: left; white-space: nowrap; overflow: hidden;
 }
-@media (hover: hover) { .head-title:hover { background: var(--box-hover); } }
+@media (hover: hover) { .head-title:hover { box-shadow: inset 0 0 0 1px var(--lit-border); } }
 .head-title .task { flex: 0 1 auto; min-width: 0; font-size: var(--title); overflow: hidden; text-overflow: ellipsis; }
 /* Your assistant's or an agent's: its picture, its name, what it's up to under it (uiPresence). */
 .head-title.who { gap: 10px; }
@@ -759,7 +761,7 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
 .ui-score { display: inline-flex; align-items: center; gap: 10px; height: var(--control-h); padding: 0 12px; flex: none;
             border-radius: var(--score-radius); background: var(--score-bg); border: 1px solid var(--score-border);
             color: var(--text); font: inherit; font-size: var(--caption); font-weight: 700; cursor: pointer; }
-@media (hover: hover) { .ui-score:hover { background: var(--button-hover-bg); } }
+@media (hover: hover) { .ui-score:hover { border-color: var(--button-hover-border); } }
 .ui-score-streak { display: inline-flex; align-items: center; gap: 4px; color: var(--score-flame); }
 .ui-score-streak .glyph svg { width: 15px; height: 15px; display: block; }
 /* At risk, it fades and comes back, a step on each beat (app.js). */
@@ -989,7 +991,7 @@ body.desk .ui-slides-stage { padding: 8px 40px 28px; }
                 color: var(--text); cursor: pointer; border: 1px solid var(--button-border); border-radius: var(--button-radius); background: var(--button-bg); }
 .ui-scroll-go .glyph svg { width: 20px; height: 20px; display: block; }
 .ui-scroll-go.off { visibility: hidden; }
-@media (hover: hover) { .ui-scroll-go:hover { background: var(--button-hover-bg); border-color: var(--selected-border); } }
+@media (hover: hover) { .ui-scroll-go:hover { border-color: var(--button-hover-border); } }
 .ui-scroll-go:active { background: var(--button-press-bg); }
 .ui-scroll-go:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
@@ -1027,8 +1029,8 @@ body.desk .ui-slides-stage .ui-scroll { margin-inline: calc(-1 * (var(--control-
   display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--control-h); padding: 6px 10px; box-sizing: border-box;
   border: 1px solid transparent; border-radius: var(--radius-control); background: none; color: var(--text); text-align: left; font: inherit;
 }
-@media (hover: hover) { .ui-drop-row:hover { background: var(--dropdown-row-hover); } }
-.ui-drop-row:focus-visible { outline: none; background: var(--dropdown-row-on); border-color: var(--selected-border); }
+@media (hover: hover) { .ui-drop-row:hover { border-color: var(--dropdown-row-hover); } }
+.ui-drop-row:focus-visible { outline: none; border-color: var(--dropdown-row-on); box-shadow: inset 0 0 0 1px var(--dropdown-row-on); }
 .ui-drop-row:active { background: var(--button-press-bg); }
 .ui-drop-row:disabled { opacity: .6; }
 .ui-drop-icon, .ui-drop-row > .spinner { flex: none; width: 18px; display: inline-grid; place-items: center; color: var(--text-muted); }
@@ -1069,9 +1071,9 @@ body.desk .ui-slides-stage .ui-scroll { margin-inline: calc(-1 * (var(--control-
 .ui-pick-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--control-h); padding: 8px 12px;
                text-align: left; color: var(--text); background: var(--pick-bg); border: 1px solid var(--pick-border);
                border-radius: var(--pick-radius); font: inherit; cursor: pointer; }
-.ui-pick-row:hover { background: var(--button-hover-bg); }
+@media (hover: hover) { .ui-pick-row:hover { border-color: var(--button-hover-border); } }
 .ui-pick-row:active { background: var(--button-press-bg); }
-.ui-pick-row.on { background: var(--pick-on-bg); border-color: var(--pick-on-border); }
+.ui-pick-row.on { border-color: var(--pick-on-border); box-shadow: inset 0 0 0 1px var(--pick-on-border); }
 .ui-pick-row.dim:not(.on) .ui-pick-label { color: var(--text-muted); }
 .ui-pick-row:disabled { opacity: .5; cursor: default; }
 .ui-pick-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -1154,7 +1156,7 @@ body.desk .ui-slides-stage .ui-scroll { margin-inline: calc(-1 * (var(--control-
                              color: var(--text-muted); background: none; border: 0; border-radius: var(--button-radius); }
 .tcard.k-bcard .bcard-tools { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 2px; }
 .tcard.k-bcard .bcard-tool .glyph svg { width: 18px; height: 18px; }
-@media (hover: hover) { .tcard.k-bcard .bcard-tool:hover { color: var(--text); background: var(--button-hover-bg); } }
+@media (hover: hover) { .tcard.k-bcard .bcard-tool:hover { color: var(--text); box-shadow: inset 0 0 0 1px var(--button-hover-border); } }
 .tcard.k-bcard .bcard-tool.on { color: var(--accent-text); }
 .tcard.k-bcard .tcard-actions { justify-content: flex-start; }
 .art-toggle.static { cursor: default; }
@@ -1186,7 +1188,7 @@ body.desk .ui-slides-stage .ui-scroll { margin-inline: calc(-1 * (var(--control-
 .bsec-none { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; width: 100%; box-sizing: border-box;
              padding: 12px var(--card-pad-x); text-align: left; color: var(--text-muted); font: inherit; font-size: var(--caption);
              background: none; border: 1px dashed var(--card-border); border-radius: var(--card-radius); cursor: pointer; }
-@media (hover: hover) { .bsec-none:hover { background: var(--card-hover-bg); } }
+@media (hover: hover) { .bsec-none:hover { border-color: var(--card-hover-border); } }
 .bsec-counts { font-variant-numeric: tabular-nums; }
 .tbtn.bsec-more { align-self: flex-start; }
 .bwrite-wrap { display: flex; flex-direction: column; gap: 4px; margin: 12px 0 2px; }

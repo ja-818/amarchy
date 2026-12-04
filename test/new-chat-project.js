@@ -4,11 +4,15 @@
 // (the last one you used), then the model and the effort; a tap on the
 // project lists your projects in your order, the one it starts in lit,
 // typing narrows them, Enter (a tap) takes one, New project… at the end;
-// Tab in the box is the next one and Shift+Tab the one before, round the
-// ends, the keyboard still in the box; what you write never changes it (a
-// project's name in it is just words); the chat starts in it;
-// with a keyboard Enter starts it (a narrow window too), on a phone its
-// return is a new line. On a phone and on a wide screen, with screenshots.
+// Tab in the box opens that list with the keys in its search (Shift+Tab
+// too): a few letters, Enter, and the keys are back in the box, its words
+// as they were; Esc closes the list, back in the box. Esc on New chat: the
+// board on Agents, the words kept: New chat again has them. What you write
+// never changes the project (a project's name in it is just words); the
+// chat starts in it; with a keyboard Enter starts it (a narrow window too),
+// on a phone its return is a new line. A row lit in the list (the one it
+// starts in, the one under the keys) by its rule alone, not filled. On a
+// phone and on a wide screen, with screenshots.
 //
 //   node test/new-chat-project.js          both layouts (and a narrow window)
 //   node test/new-chat-project.js phone    one layout (phone | wide | narrow)
@@ -192,6 +196,14 @@ async function run(browser, layout, port) {
   check(where, names.length === 13 && names[0] === "Amarchy" && names[12] === "New project…", `every project, in your order, then New project… (${names.join("|")})`);
   const pickerLit = await page.evaluate(({ sel, f }) => [...document.querySelectorAll(`${sel}.on`)].filter((r) => !r.hidden).map(new Function(`return (${f})`)()).join("|"), { sel: rowSel, f: rowName.toString() });
   check(where, pickerLit === "Jaken", `the one it starts in is lit (${pickerLit})`);
+  // Lit by its rule alone: its ground and its words as the others'.
+  const litLook = await page.evaluate((sel) => {
+    const on = document.querySelector(`${sel}.on`), off = [...document.querySelectorAll(sel)].find((r) => r !== on && !r.hidden);
+    const look = (r) => { const cs = getComputedStyle(r); return { bg: `${cs.backgroundImage} ${cs.backgroundColor}`, color: cs.color, border: cs.borderTopColor }; };
+    return { on: look(on), off: look(off) };
+  }, rowSel);
+  check(where, litLook.on.bg === litLook.off.bg && litLook.on.color === litLook.off.color && litLook.on.border !== litLook.off.border,
+        `the lit row: its rule, not its inside (${JSON.stringify(litLook)})`);
   await sleep(300);
   await page.screenshot({ path: path.join(SHOTS, `${layout}-projects.png`) });
   await page.fill(layout === "wide" ? ".picker input" : ".sheet .ui-menu-search input", "tax");
@@ -201,33 +213,64 @@ async function run(browser, layout, port) {
   check(where, await until(page, () => !document.querySelector(".picker, .sheet-back")) && await project() === "Taxflow", `Enter: it starts in Taxflow (${await project()})`);
   check(where, await typing(), "the keyboard back in the box");
 
-  // ---- Tab: the next one; Shift+Tab: the one before; round the ends
+  // ---- Tab: your projects, the keys in their search; type, Enter
+  const search = layout === "wide" ? ".picker input" : ".sheet .ui-menu-search input";
+  const inSearch = () => page.evaluate((s) => !!document.activeElement && document.activeElement.matches(s), search);
   await page.evaluate(() => desk.newChat.use("houston"));
   await page.click(".start-chat textarea");
+  await page.keyboard.type("Half a thought");
   const tabWas = await page.evaluate(() => board.tab);
   await page.keyboard.press("Tab");
-  check(where, await project() === "Taxflow" && await typing(), `Tab: the next project, still in the box (${await project()})`);
+  check(where, await until(page, (m) => !!document.querySelector(m), menu) && await inSearch(), "Tab: your projects, the keys in their search");
+  await sleep(300);
+  await page.screenshot({ path: path.join(SHOTS, `${layout}-tab-projects.png`) });
+  await page.keyboard.type("felip");
+  await page.keyboard.press("Enter");
+  check(where, await until(page, () => !document.querySelector(".picker, .sheet-back")) && await project() === "Felipe Crm" && await typing(),
+        `typed "felip", Enter: it starts in Felipe Crm, the keys back in the box (${await project()})`);
+  check(where, await page.evaluate(() => document.querySelector(".start-chat textarea").value === "Half a thought"), "its words as they were");
   await page.keyboard.press("Shift+Tab");
-  await page.keyboard.press("Shift+Tab");
-  check(where, await project() === "Houston Os", `Shift+Tab: the one before (${await project()})`);
-  for (let i = 0; i < 3; i++) await page.keyboard.press("Shift+Tab");
-  check(where, await project() === "Remote Omarchy", `before the first: the last (${await project()})`);
+  check(where, await until(page, (m) => !!document.querySelector(m), menu) && await inSearch(), "Shift+Tab: the same list");
+  await page.keyboard.type("tax");
+  await page.keyboard.press("Enter");
+  check(where, await until(page, () => !document.querySelector(".picker, .sheet-back")) && await project() === "Taxflow", `Shift+Tab, "tax", Enter: Taxflow (${await project()})`);
   await page.keyboard.press("Tab");
-  check(where, await project() === "Amarchy", `after the last: the first (${await project()})`);
+  await until(page, (m) => !!document.querySelector(m), menu);
+  await page.keyboard.press("Escape");
+  check(where, await until(page, () => !document.querySelector(".picker, .sheet-back")) && await project() === "Taxflow" && await typing() && await page.evaluate(() => board.composing),
+        "Esc in the list: closed, nothing changed, the keys back in the box, New chat up");
   check(where, await page.evaluate((was) => board.composing && !!document.activeElement.closest(".start-chat") && board.tab === was, tabWas),
         "the board's own Tab (Agents | Projects) leaves the box alone, New chat up");
+
+  // ---- Esc on New chat: the board, on Agents; the words kept for New chat again
+  await page.keyboard.press("Escape");
+  check(where, await until(page, () => !board.composing && location.hash === "#/today" && board.tab === "agents" && document.querySelector(".board-new").hidden),
+        "Esc: the board, on Agents");
+  await page.screenshot({ path: path.join(SHOTS, `${layout}-esc-agents.png`) });
+  await page.click(".board-new-btn");
+  check(where, await until(page, () => board.composing && location.hash === "#/new") && await page.evaluate(() => document.querySelector(".start-chat textarea").value === "Half a thought") && await project() === "Taxflow",
+        `New chat again: your words still in the box, the project as you left it (${await project()})`);
+  await page.click(".start-chat .new-under .pick.project");
+  await until(page, (m) => !!document.querySelector(m), menu);
+  await page.keyboard.press("Escape");
+  check(where, await until(page, () => !document.querySelector(".picker, .sheet-back")) && await page.evaluate(() => board.composing), "Esc in the list opened with a tap: the list goes, New chat stays");
+  await page.fill(".start-chat textarea", "");
 
   // ---- what you write never picks it: a project's name in it is just words
   await page.reload();
   await until(page, () => window.app && app.view && app.view.sessions && app.view.sessions.length);
   check(where, await until(page, () => board.composing && location.hash === "#/new"), "reloaded: New chat still");
-  check(where, await until(page, () => /Amarchy/.test(document.querySelector(".start-chat .pick.project").textContent)), `the last one you used (${await project()})`);
-  await page.fill(".start-chat textarea", "Fix the login page in taxflow");
+  check(where, await until(page, () => /Taxflow/.test(document.querySelector(".start-chat .pick.project").textContent)), `the last one you used (${await project()})`);
+  await page.fill(".start-chat textarea", "Fix the login page in amarchy");
   await sleep(300);
-  check(where, await project() === "Amarchy" && !(await page.evaluate(() => /named in/.test(document.querySelector(".start-chat .new-under").textContent))),
+  check(where, await project() === "Taxflow" && !(await page.evaluate(() => /named in/.test(document.querySelector(".start-chat .new-under").textContent))),
         `a project named in what you write: nothing changes, nothing said (${await project()})`);
   await page.click(".start-chat textarea");
   await page.keyboard.press("Tab");
+  await until(page, (m) => !!document.querySelector(m), menu);
+  await page.keyboard.type("jak");
+  await page.keyboard.press("Enter");
+  await until(page, () => !document.querySelector(".picker, .sheet-back"));
   await page.fill(".start-chat textarea", "Fix the login page in taxflow, as in houston");
   await sleep(300);
   check(where, await project() === "Jaken", `picked with Tab: yours, whatever you write (${await project()})`);

@@ -42,8 +42,9 @@
   text-align: left; color: var(--text);
 }
 .auto-row .auto-mark { margin-top: 5px; }
-.auto-row:active, .auto-row:focus-visible { background: var(--box-on); border-color: var(--selected-border); }
-@media (hover: hover) { .auto-row:hover { background: var(--box-on); } }
+.auto-row:active { background: var(--box-on); border-color: var(--selected-border); }
+.auto-row:focus-visible { outline: none; border-color: var(--lit-on-border); box-shadow: inset 0 0 0 1px var(--lit-on-border); }
+@media (hover: hover) { .auto-row:hover { border-color: var(--lit-border); } }
 .auto-row .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .auto-row .text b { font-size: var(--body); }
 .auto-row .about {

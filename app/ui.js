@@ -1265,8 +1265,9 @@ function uiBrand(act, title = "Amarchy menu (Ctrl+Alt+M)") {
 // it), always: shown whatever you look for, typed: only once you look for
 // it}]. On a computer the keyboard's
 // card (desk.js picker); on the phone a sheet, a group opening one of its
-// own. search: a box over it that narrows it (its placeholder), on both.
-function uiMenu(title, items, { search = "" } = {}) {
+// own. search: a box over it that narrows it (its placeholder), on both;
+// typing: the keys in it at once (a computer's card always has them there).
+function uiMenu(title, items, { search = "", typing = false } = {}) {
   items = items.filter((it) => it && (app.desk || !it.desk));
   if (app.desk && typeof picker === "function") return picker({ title, items, placeholder: search || undefined });
   const row = (it) => h("button", { class: `menu-item${it.danger ? " danger" : ""}${it.on ? " on" : ""}`, type: "button", onclick: async () => {
@@ -1288,13 +1289,17 @@ function uiMenu(title, items, { search = "" } = {}) {
     const fits = (it) => `${it.label} ${it.detail || ""}`.toLowerCase().includes(q);
     for (const r of rows) r.hidden = r.item.typed ? !q || !fits(r.item) : !!q && !r.item.always && !fits(r.item);
   });
+  // Esc there closes it, as a computer's card does (not just out of the box).
   box.field.addEventListener("keydown", (e) => {
-    if (e.key !== "Enter" || e.isComposing) return;
+    if (e.isComposing) return;
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); return closeSheet(); }
+    if (e.key !== "Enter") return;
     e.preventDefault();
     const first = shown()[0];
     if (first) first.click();
   });
   const back = sheet(sheetHead(title), box, menu);
+  if (typing) box.field.focus({ preventScroll: true });
   const on = rows.find((r) => r.item.on);
   if (on) requestAnimationFrame(() => uiReveal(on, { scroller: back.querySelector(".sheet"), block: "center" }));
   return back;

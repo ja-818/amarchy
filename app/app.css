@@ -294,8 +294,8 @@ html.on-omarchy[data-omarchy-windows="transparent"] .desk-root {
   border-radius: var(--radius-control);
   background: var(--box-bg);
 }
-.control:active, .control.on { background: var(--box-on); }
-.control.on { color: var(--selected-text); }
+.control:active { background: var(--box-on); }
+.control.on { border-color: var(--lit-on-border); box-shadow: inset 0 0 0 1px var(--lit-on-border); }
 .control.accent { border-color: var(--accent); color: var(--accent-text); }
 .control.accent:active { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .control.wide { width: 100%; margin-top: 10px; min-height: var(--control-h); font-weight: 700; }
@@ -531,7 +531,7 @@ th { font-weight: 700; }
 }
 .new-under .pick[hidden], .new-under .pick.none { display: none; }
 .new-under .pick:active { background: var(--box-hover); }
-@media (hover: hover) { .new-under .pick:hover { background: var(--box-hover); } }
+@media (hover: hover) { .new-under .pick:hover { box-shadow: inset 0 0 0 1px var(--lit-border); } }
 .new-under .pick .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--link); font-weight: 700; }
 .new-under .pick .glyph { font-size: 14px; }
 .new-under .pick.project .name { color: var(--text); }
@@ -555,7 +555,7 @@ th { font-weight: 700; }
   border-radius: var(--radius-control); display: flex; flex-direction: column; justify-content: center; gap: 2px;
 }
 .share-open:active { background: var(--box-hover); }
-@media (hover: hover) { .share-open:hover { background: var(--box-hover); } }
+@media (hover: hover) { .share-open:hover { box-shadow: inset 0 0 0 1px var(--lit-border); } }
 .share-open small { font-size: var(--caption); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .share-row .share-send { flex: none; min-height: 40px; padding: 4px 16px; font-weight: 700; }
 .share-steps { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 8px; }
@@ -639,7 +639,7 @@ body.desk .sheet .head::before { display: none; }
   color: var(--text-muted); font-size: 18px;
 }
 .sheet-close:active { color: var(--text); background: var(--box-on); }
-@media (hover: hover) { .sheet-close:hover { color: var(--text); background: var(--box-on); } }
+@media (hover: hover) { .sheet-close:hover { color: var(--text); box-shadow: inset 0 0 0 1px var(--lit-border); } }
 .sheet h2 { font-size: var(--title); font-weight: 700; margin: 0; overflow-wrap: anywhere; }
 .sheet p { margin: 6px 0; color: var(--text-muted); }
 .sheet p.close-stops { color: var(--warn, var(--warning)); margin: 0 0 12px; overflow-wrap: anywhere; }
@@ -700,7 +700,8 @@ body.desk .sheet .head::before { display: none; }
   border: 1px solid transparent;
   border-radius: var(--radius-item);
 }
-.menu-item:active, .menu-item.on { background: var(--box-on); border-color: var(--selected-border); color: var(--selected-text); }
+.menu-item:active { background: var(--box-on); border-color: var(--selected-border); }
+.menu-item.on { border-color: var(--lit-on-border); box-shadow: inset 0 0 0 1px var(--lit-on-border); }
 .menu-item .val { color: inherit; }
 
 /* A notification in the app (a toast). */
