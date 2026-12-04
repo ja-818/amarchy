@@ -155,9 +155,13 @@ async function run(browser, port, layout, look, src) {
     if (!icon) return null; const r = icon.getBoundingClientRect(); return l.boxes.some(([x, y, w, h]) => r.left + r.width / 2 > x && r.left + r.width / 2 < x + w && r.top + r.height / 2 > y && r.top + r.height / 2 < y + h); }, { LAYER_SRC: `(${LAYER})` });
   check(where("the board"), bare !== true, `not behind a bare icon of the bar (${bare})`);
   const grounds = await p.evaluate(() => [getComputedStyle(document.querySelector(".tcard[data-id]")).backgroundColor,
-    getComputedStyle(document.querySelector(".tasks-board") || document.querySelector("#root")).backgroundColor]);
+    getComputedStyle(document.querySelector(".tasks-board") || document.querySelector("#root")).backgroundColor,
+    getComputedStyle(document.body, "::before").backgroundColor, getComputedStyle(document.body).color,
+    (() => { const d = document.createElement("div"); d.style.color = "var(--term-foreground)"; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; })()]);
   check(where("the board"), alphaOf(grounds[0]) > 0.2 && alphaOf(grounds[0]) < 0.6 && alphaOf(grounds[1]) === 0,
-        `a card in its own color, a little see-through; the pane paints nothing (${grounds.join(" | ")})`);
+        `a card in its own color, a little see-through; the pane paints nothing (${grounds.slice(0, 2).join(" | ")})`);
+  check(where("the board"), Math.abs(alphaOf(grounds[2]) - 0.8) < 0.01 && grounds[3] === grounds[4],
+        `see-through by itself, as a terminal: its ground at 0.8, the text the terminal's own color, solid (${grounds.slice(2).join(" | ")})`);
   await p.screenshot({ path: path.join(SHOTS, `${layout}-${look}-board.png`) });
 
   // An agent's chat: its bubbles, yours, the box you write in.

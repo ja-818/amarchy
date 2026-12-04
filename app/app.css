@@ -246,18 +246,27 @@ html.on-omarchy[data-omarchy-windows="glassy"] {
 html.on-omarchy[data-omarchy-windows="glassy"] .desk-root {
   --pane-bg: color-mix(in srgb, var(--term-background, var(--surface)) calc(var(--omarchy-glass, 1) * 100%), transparent);
 }
-/* The frost behind what floats on a window you can see through
-   (Transparent): the bubbles, the box you write in, the buttons, the cards
-   keep their own colors, a little see-through, and behind them the page
-   shows a blurred copy of the wallpaper where the wallpaper is, half veiled
-   in the window's ground (app/ui.js uiBackdrop, desktop/src/backdrop.rs): a
-   layer under it all, shown only inside the boxes. The panes paint nothing
-   then (the ground under it all is the same color), so that layer is seen;
-   what must hide what scrolls under it keeps its ground. */
-html.on-omarchy { --backdrop-veil: color-mix(in srgb, var(--term-background, var(--surface)) 55%, transparent); }
+/* Transparent (Omarchy's default), amarchy is see-through by itself, as a
+   terminal with a see-through background: the window's ground the
+   terminal's background at --backdrop-alpha, the wallpaper sharp through
+   it, the text solid in the terminal's own colors. What floats on it (the
+   bubbles, the box you write in, the buttons, the cards) is frosted glass:
+   behind each box the page shows a blurred copy of the wallpaper, where the
+   wallpaper is, veiled dark in the terminal's background (app/ui.js
+   uiBackdrop, desktop/src/backdrop.rs: a layer under it all, shown only
+   inside the boxes), the boxes' own colors over it. The panes paint nothing
+   then; what must hide what scrolls under it keeps its ground. Omarchy's
+   transparency key fades the window over that, as it fades any window. */
+html.on-omarchy {
+  --backdrop-alpha: 0.8;
+  --backdrop-veil: color-mix(in srgb, var(--term-background, var(--surface)) 72%, transparent);
+}
 .ui-backdrop { position: fixed; inset: 0; z-index: -1; pointer-events: none; background-repeat: no-repeat; }
 html.on-omarchy.frost-backdrop {
+  --wallpaper-ground: color-mix(in srgb, var(--term-background, var(--surface)) calc(var(--backdrop-alpha) * 100%), transparent);
   --surface-glass: transparent;
+  --text: var(--term-foreground, var(--text));
+  --text-muted: color-mix(in srgb, var(--term-foreground, var(--text)) 72%, var(--term-background, var(--surface)));
   --card-bg: color-mix(in srgb, var(--surface) 40%, transparent);
   --ask-bg: color-mix(in srgb, var(--surface) 40%, transparent);
   --chat-them-bg: color-mix(in srgb, var(--surface) 40%, transparent);

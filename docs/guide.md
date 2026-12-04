@@ -1042,9 +1042,12 @@ with a terminal it's the same, and Omarchy's transparency key (Super +
 Backspace) does to it what it does to one. A switch of mode shows at once
 (Settings › Look says which).
 
-**What floats on it, frosted**: on a window you can see through
-(Transparent), a busy wallpaper behind would make the chat hard to read. So
-behind what floats on the page (the bubbles, the box you write in, the
+**What floats on it, frosted**: in Transparent amarchy is see-through by
+itself, as a terminal with a see-through background: its ground the
+terminal's background at 80%, the wallpaper sharp through it, its text solid
+in the terminal's colors (Omarchy's transparency key fades it over that, as
+any window). A busy wallpaper would make the chat hard to read, so behind
+what floats on the page (the bubbles, the box you write in, the
 buttons, the cards, a reply's boxes) amarchy draws a blurred copy of your
 wallpaper, lined up with the real one behind the window, and the boxes keep
 their own colors, a little see-through: frosted glass over the picture,
