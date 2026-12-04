@@ -635,8 +635,9 @@ function todayChat(s, kind, { chip = true, lead = null } = {}) {
   const stalled = kind === "ready" && !todayBusy(s) && t.at && Date.now() / 1000 - t.at > TODAY_STALE;
   const pill = running ? todayRunningPill(s)
     : s.interrupted ? todayInterruptedPill(s)
-    : kind === "fresh" ? uiPill(merged ? `${uiMergedWords(merged)} · new` : finished ? "Done · new" : "New", "new")
+    // (Not seen yet: its bar says so, ui.css .tcard.unseen; its pill is a seen one's.)
     : merged ? uiPill(uiMergedWords(merged), "done")
+    : kind === "fresh" && finished ? uiPill("Done · not merged", "done")
     : kind === "done" ? uiPill("Done · not merged", "done") : kind === "stale" || stalled ? uiPill(`Stalled ${quiet}d`, "warn")
     : kind === "working" || s.status === "working" ? uiPill("Working", "working")
     : main ? uiPill(statusWords(s), "quiet") : t.at ? uiPill(autoPast(t.at), "quiet") : null;

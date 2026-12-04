@@ -3,11 +3,11 @@
 // frame the screen shows (120 a second at 120 Hz): without a GPU (a desktop
 // whose driver isn't there yet) that was a core, and the keys you held came
 // out after you let go. So what moves for as long as it's on screen (the
-// spinners, three dots while an agent types, the dot beating in New, what
+// spinners, three dots while an agent types, the dot beating in a board card's Answered, what
 // runs in the background, a streak at risk) moves with the spinners' tick, a
-// step at a time (app.js, the beat); a card lit unseen breathes a few times
-// as it turns so, then holds its glow; Claude's words as they come are drawn
-// thirty times a second at most. With screenshots.
+// step at a time (app.js, the beat); a card not seen yet doesn't move at all
+// (its bar alone); Claude's words as they come are drawn thirty times a
+// second at most. With screenshots.
 //
 //   node test/still-view.js          both layouts
 //   node test/still-view.js phone    one layout (phone | wide)
@@ -48,24 +48,18 @@ async function run(browser, port, where) {
     body: sse([["session", SCOUT], ["conversation", { reset: true, start: 0, items: ITEMS }], ["live", { state: "idle", pending: [], queue: [] }]]) }));
   await p.goto("/#/today");      // (the board: the bare address is New chat)
   await ready(p);
-  await until(p, () => !!document.querySelector(".tcard.unseen[data-id=proj-fresh]"));
+  await p.evaluate(() => boardTab("projects"));      // (the chats' cards: the home opens on Agents)
+  check(where, await until(p, () => !!document.querySelector(".tcard.unseen[data-id=proj-fresh]")), "Projects: its cards, one not seen yet");
 
-  // ---- the board: lit unseen cards breathe a few times, then hold their glow.
-  const lit = await p.evaluate(() => [...document.querySelectorAll(".tcard.unseen")].map((c) => ({ id: c.dataset.id, breathe: c.classList.contains("breathe") })));
-  check(where, lit.length >= 2 && lit.every((c) => c.breathe), `lit unseen as the page opens: they breathe (${JSON.stringify(lit)})`);
-  check(where, (await forever(p)).some((a) => a.startsWith("tcard-unseen")), "(the breath, a CSS animation while it lasts)");
-  // Redrawn meanwhile (the server's list again): not started over, nor made to breathe longer.
-  await p.evaluate(() => refresh());
-  await p.screenshot({ path: path.join(SHOTS, `${where}-board-breathing.png`) });
-  check(where, await until(p, () => !document.querySelector(".tcard.breathe"), null, 12000), "three breaths on, they hold still");
+  // ---- the board: a card not seen yet holds still (its bar, no breath, no glow).
+  await sleep(500);      // (what the tab's redraw set fading settled: .tcard's transitions)
+  const lit = await p.evaluate(() => [...document.querySelectorAll(".tcard.unseen")].map((c) => ({ id: c.dataset.id, moving: c.getAnimations().filter((a) => a instanceof CSSAnimation).length,
+                                                                                                     shadow: getComputedStyle(c).boxShadow.replace(/, rgba\(0, 0, 0, 0\) 0px 0px 0px 0px$/, "") })));
+  check(where, lit.length >= 2 && lit.every((c) => !c.moving && /^rgba?\([^)]*\) 4px 0px 0px 0px inset(, rgba?\([^)]*\) 0px 0px 0px 1px)?$/.test(c.shadow)), `not seen yet: its bar, still, no glow (the one under the keys: its ring too) (${JSON.stringify(lit)})`);
+  await p.screenshot({ path: path.join(SHOTS, `${where}-board-unseen.png`) });
   await sleep(300);
   const still = await forever(p);
   check(where, still.length === 0, `the board: nothing animating every frame for good (${still.join(", ") || "none"})`);
-  const glow = await p.evaluate(() => { const c = document.querySelector(".tcard.unseen[data-id=proj-fresh]"); return c ? getComputedStyle(c).boxShadow : ""; });
-  check(where, /rgb/.test(glow), `and still lit: its glow, held (${glow.slice(0, 60)})`);
-  await p.evaluate(() => refresh());
-  await sleep(300);
-  check(where, !(await p.evaluate(() => !!document.querySelector(".tcard.breathe"))), "a redraw later doesn't make them breathe again");
   // What moves for good moves with the spinners' tick, a step at a time.
   const steps = async (sel, attr) => {
     const seen = new Set();
@@ -77,7 +71,6 @@ async function run(browser, port, where) {
     return seen.size;
   };
   check(where, (await steps(".spin", "data-f")) >= 5, "the spinners turn (a frame a tick)");
-  check(where, (await steps(".tpill-beat", "data-b")) >= 3, "New's dot beats with them, a step at a time");
   await p.screenshot({ path: path.join(SHOTS, `${where}-board-still.png`) });
 
   // Hidden (another tab, the window in the tray): nothing ticks.

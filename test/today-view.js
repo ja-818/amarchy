@@ -343,8 +343,9 @@ async function running(p, where) {
   const working = await ids(p, ".today-working");
   check(where, JSON.stringify(working) === JSON.stringify(was), `in the same place in At work (${working.join(", ")})`);
   await set({ status: "idle", unseen: true });
-  check(where, await until(p, () => /Done · new/.test((document.querySelector(".today:not([hidden]) .today-now .tcard[data-id=proj-run] .tpill") || {}).textContent || "")),
-        "then Done · new: back in Now");
+  check(where, await until(p, () => { const c = document.querySelector(".today:not([hidden]) .today-now .tcard[data-id=proj-run]");
+    return !!c && c.classList.contains("unseen") && /^Done · not merged$/.test(((c.querySelector(".tpill") || {}).textContent || "").trim()); }),
+        "then done and not seen yet: back in Now, its bar, Done · not merged");
   const now = await ids(p, ".today-now"), sorted = await p.evaluate((now) => todaySort(app.view, app.view.sessions.filter((s) => now.includes(s.id))).map((s) => s.id), now);
   check(where, JSON.stringify(now.filter((id) => id !== "proj-run")) === JSON.stringify(nowWas) && JSON.stringify(now) === JSON.stringify(sorted)
         && JSON.stringify(await ids(p, ".today-working")) === JSON.stringify(was.filter((id) => id !== "proj-run")),
@@ -518,7 +519,7 @@ async function sortChecks(p, where) {
   check(where, await until(p, () => !!document.querySelector(".today-now .tcard[data-id=proj-done2]")), "Now again: back in Now");
   await change("proj-done2", { priority: "normal", unseen: true });
   check(where, await until(p, () => !!document.querySelector(".today-now .tcard[data-id=proj-done2]") && todayParts(app.view).fresh.some((s) => s.id === "proj-done2")
-                                   && /Done · new/.test(document.querySelector(".tcard[data-id=proj-done2] .tpill").textContent)), "new (Done · new): in Now");
+                                   && document.querySelector(".tcard[data-id=proj-done2]").classList.contains("unseen")), "done, not seen yet (its bar): in Now");
   await prio("proj-done2", "low");
   check(where, await until(p, () => !!document.querySelector(".today-forlater .tcard[data-id=proj-done2]")), "For later on a new one: seen, so in For later");
   await change("proj-done2", { priority: "normal", unseen: false });
@@ -746,10 +747,17 @@ async function common(p, where) {
   check(where, /Study: T3 vs amarchy/.test(await text(p, ".today-now")) && /Stalled/.test(await text(p, ".today-now .tcard[data-id=proj-quiet]")), "done chats in Now; a stalled one says so");
   check(where, /^Complete all 2$/.test((await text(p, ".today-now .tsec-head .today-all")).trim()) && !(await p.$(".today-summary .today-all")), "Complete all, with two done, in Now's head");
   check(where, /stale cookie/.test(await text(p, ".today-now .tcard.k-fresh[data-id=proj-fresh]")), "finished but not seen: it needs you, with what it said");
-  check(where, await p.evaluate(() => { const c = document.querySelector(".tcard.k-fresh[data-id=proj-fresh]"); const pill = c && c.querySelector(".tpill.t-new");
-    return !!c && c.classList.contains("unseen") && /gradient/.test(getComputedStyle(c).backgroundImage) && /inset/.test(getComputedStyle(c).boxShadow)
-      && !!pill && pill.innerText.trim() === "New" && !!pill.querySelector(".tpill-beat") && getComputedStyle(pill).backgroundColor !== "rgba(0, 0, 0, 0)"; }),
-    "not seen yet: lit (washed, a bar down its edge, a filled New beating)");
+  const notSeen = await p.evaluate(() => {
+    const c = document.querySelector(".tcard.k-fresh[data-id=proj-fresh]"), seen = document.querySelector(".today-now .tcard[data-id]:not(.unseen)");
+    if (!c || !seen) return null;
+    const cs = getComputedStyle(c), ss = getComputedStyle(seen);
+    return { unseen: c.classList.contains("unseen"), bar: /^rgba?\([^)]*\) 4px 0px 0px 0px inset$/.test(cs.boxShadow.trim()),      // (one shadow: the bar, no glow)
+             ground: cs.backgroundImage === ss.backgroundImage && cs.backgroundColor === ss.backgroundColor, rule: cs.borderTopColor === ss.borderTopColor,
+             name: getComputedStyle(c.querySelector(".tcard-title")).fontWeight === getComputedStyle(seen.querySelector(".tcard-title")).fontWeight,
+             animated: c.getAnimations().length, pill: !c.querySelector(".tpill.t-new, .tpill-beat"), shadow: cs.boxShadow };
+  });
+  check(where, !!notSeen && notSeen.unseen && notSeen.bar && notSeen.ground && notSeen.rule && notSeen.name && !notSeen.animated && notSeen.pill,
+    `not seen yet: a fat bar down its left edge, nothing else (its ground, rule, name as a seen card's; no glow, no breath, no New pill) (${JSON.stringify(notSeen)})`);
   check(where, await p.evaluate(() => !!document.querySelector(".tcard.k-ask.unseen[data-id=proj-ask]")), "a question you haven't seen: lit too");
   check(where, await p.evaluate(() => [...document.querySelectorAll(".tcard.unseen")].every((c) => ["proj-fresh", "proj-ask"].includes(c.dataset.id))),
         "only what you haven't seen is lit");
@@ -1050,7 +1058,7 @@ const SHAPE = () => {
   const bar = [...document.querySelector(".board-head-in").children].map((c) => c.className.split(" ").pop());
   const score = (document.querySelector(".board-head .board-score") || {}).textContent || "";
   const card = (c) => [c.dataset.id || (c.querySelector(".tcard-title") || {}).textContent, (c.querySelector(".tcard-sub") || {}).textContent || "",
-    ((c.querySelector(".tpill") || {}).textContent || "").replace(/^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/, ""), [...c.querySelectorAll(".tcard-actions .tbtn")].map((x) => x.textContent.trim()).join("|"),
+    ((c.querySelector(".tpill") || {}).textContent || "").replace(/^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/, "").replace(/^\d+ min ago$/, "n min ago"), [...c.querySelectorAll(".tcard-actions .tbtn")].map((x) => x.textContent.trim()).join("|"),
     (c.querySelector(".tcard-chip") || {}).textContent || "", !!c.querySelector(".tcard-head .avatar")];
   const part = (p) => ({ part: p.className,
     rows: [...p.querySelectorAll(".home-agents .tcard")].map(card),
@@ -1270,7 +1278,7 @@ async function wide(browser, port) {
   await tab(p, "projects");
 
   // Hovered: the whole card lights, as one, by its rule alone: its inside as
-  // it was (an unseen one's wash, a plain one's ground), its head not lit apart.
+  // it was (its ground, an unseen one's bar kept), its head not lit apart.
   const plain = await p.evaluate(() => { const c = [...document.querySelectorAll(".today-home-projects .tcard[data-id]:not(.unseen)")].find((x) => x.getBoundingClientRect().height > 0 && x.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })); return c ? c.dataset.id : ""; });
   check(where, !!plain, `a card that isn't unseen on Projects, to point at (${plain})`);
   for (const sel of [".tcard[data-id=proj-fresh]", `.tcard[data-id="${plain}"]`]) {
@@ -1489,9 +1497,9 @@ async function wide(browser, port) {
     const probe = document.body.appendChild(Object.assign(document.createElement("i"), { style: "color: var(--lit-on-border)" }));
     const accent = getComputedStyle(probe).color;
     probe.remove();
-    // Its inside as at rest: an unseen one's wash alone, a plain one's ground alone (no lit layer over it).
+    // Its inside as at rest: its ground alone (no lit layer over it).
     const layers = (cs.backgroundImage.match(/gradient\(/g) || []).length;
-    return { ring: cs.borderTopColor === accent && cs.boxShadow.includes(accent), inside: layers === (c.classList.contains("unseen") ? 1 : 0), card: c.className, bg: cs.backgroundImage, border: cs.borderTopColor };
+    return { ring: cs.borderTopColor === accent && cs.boxShadow.includes(accent), inside: layers === 0, card: c.className, bg: cs.backgroundImage, border: cs.borderTopColor };
   });
   check(where, lit.ring && lit.inside, `the card under the keys is lit, the whole of it, by its rule alone: the accent round it, its inside as it was (${JSON.stringify(lit)})`);
   await p.keyboard.press("k");

@@ -123,7 +123,7 @@ function stateIcon(s) {
 // them (a live list, not a search of the page every tick), and each turns in
 // a box of its own size, so a tick lays out nothing around it.
 // Whatever else moves for as long as it's on screen (class beat: three dots
-// while it types, the dot beating in New, what runs in the background, a
+// while it types, the dot beating in a board card's Answered, what runs in the background, a
 // streak at risk) moves with them, a step every other tick (its data-b, one
 // of BEAT_FRAMES, drawn in CSS): the page draws at most eleven frames a
 // second for all of them at once. A CSS animation that never ends draws

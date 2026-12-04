@@ -250,8 +250,8 @@ function uiPatchPart(old, next) {
 // it is (k-<kind>, for its look); hue: its project's color (ph-<hue>); lead:
 // before the chip (an avatar); id: the chat it is, if one (its priority mark,
 // data-id for the keys); unseen: a chat that answered and you haven't opened
-// it since (lit, so it catches the eye), whatever it asks: by default its
-// chat's own (today.js todayUnseen).
+// it since (a fat bar down its left edge, nothing else), whatever it asks:
+// by default its chat's own (today.js todayUnseen).
 // sub: a line under its name (a conversation's: its last message, or what
 // it's doing), its pill and count (uiUnread) stacked at its end, as a
 // messaging app's list has them.
@@ -290,45 +290,14 @@ function uiCard({ kind, hue, lead = null, chip = "", title, sub = null, pill = n
     two ? h("span", { class: "tcard-main" }, name, sub !== null ? h("span", { class: "tcard-sub" }, sub) : null) : name,
     two ? h("span", { class: "tcard-side" }, where || pill ? h("span", { class: "tcard-side-top" }, where, pill) : null, uiUnread(count))
         : where ? h("span", { class: "tcard-side-one" }, where, pill) : pill);
-  // Lit unseen, it breathes a few times as it turns so (or the page opens
-  // on it), then holds its glow (uiBreathing).
-  const breath = uiBreathing(id, unseen && !off);
   // The whole card opens it (its buttons, links and boxes do their own thing).
-  const card = h("article", { class: `tcard k-${kind} ph-${hue}${unseen && !off ? " unseen" : ""}${breath ? " breathe" : ""}${off ? " machine-off" : ""}`, "data-id": id || null,
+  const card = h("article", { class: `tcard k-${kind} ph-${hue}${unseen && !off ? " unseen" : ""}${off ? " machine-off" : ""}`, "data-id": id || null,
                               onclick: (e) => { if (!e.target.closest("button, a, input, textarea, select, summary")) open(e); } }, head,
     ...body.filter(Boolean), actions.filter(Boolean).length ? h("div", { class: "tcard-actions" }, ...actions.filter(Boolean)) : null);
   // A chat's: held down on a phone, a right click on a computer (the menu key
   // with the keys): its menu, priority, name, commands, Complete (app.js rowMenu).
   if (s && typeof holdable === "function") holdable(head, () => rowMenu(s));
-  // Done breathing at the end of a breath, its glow where it rests.
-  if (breath) {
-    card.addEventListener("animationiteration", (e) => {
-      if (e.target !== card || e.animationName !== "tcard-unseen" || Date.now() < breath.until - 200) return;
-      breath.done = true;
-      card.classList.remove("breathe");
-    });
-  }
   return card;
-}
-
-// A card lit unseen breathes (ui.css, tcard-unseen) a few times as it turns
-// so, or as the page opens on it, then holds its glow: a glow drawn again
-// every frame for as long as it waits (hours, a card each) is a core of a
-// computer with no GPU, and a phone's battery. Kept by chat, so a redraw
-// that makes its card again doesn't make it breathe longer, nor again once
-// done ({until, done}; null: it doesn't breathe).
-const UI_BREATHS_MS = 3 * 2600;
-const uiUnseen = new Map();
-function uiBreathing(id, lit) {
-  if (!id) return null;
-  if (!lit) {
-    uiUnseen.delete(id);
-    return null;
-  }
-  let b = uiUnseen.get(id);
-  if (!b) uiUnseen.set(id, (b = { until: Date.now() + UI_BREATHS_MS, done: false }));
-  // (Past its time, one breath more at most, to the end of the one it's on.)
-  return b.done || Date.now() > b.until + 2600 ? null : b;
 }
 
 // The machine a chat is on (docs/plan-omarchy-and-machines.md): its icon
