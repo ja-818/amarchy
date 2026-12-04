@@ -10,7 +10,7 @@
      you write in, a button, a tab, a menu's row), one look everywhere: an
      agent's chat's bubbles. Every component below takes its ground, rule
      and states from these: change them and every box changes. */
-  --box-alpha: 90%;           /* how solid every box is, yours too */
+  --box-alpha: 85%;           /* how solid every box is, yours too */
   --box-bg: color-mix(in srgb, var(--surface) var(--box-alpha), transparent);
   --box-hover: color-mix(in srgb, var(--text) 8%, var(--box-bg));
   --box-on: color-mix(in srgb, var(--text) 14%, var(--box-bg));
