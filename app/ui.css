@@ -58,10 +58,24 @@
   --machine-icon-size: 15px;
   --pill-border-width: 1px;
   --pill-border-mix: 45%;     /* how much of its tone its border has */
+  /* Words with nothing behind them (a list's heading, a tab not on, a
+     chat's name over it, Claude's words outside a card, a note, the side
+     panel's Details and Changes): bare on a solid ground; on a thin one (a
+     light theme's, app.css --ground-alpha) each in a box, as the cards are,
+     so they read over any wallpaper. --float-box: 1 where a theme asks it
+     (theme.css: a light theme's), 0 else; --float-on, whether they're boxed
+     here (not on Omarchy's solid window: app.css --ground-thin). */
+  --float-box: 0;
+  --float-on: calc(var(--float-box) * var(--ground-thin, 1));
+  --float-bg: color-mix(in srgb, var(--box-bg) calc(var(--float-on) * 100%), transparent);
+  --float-border: color-mix(in srgb, var(--box-border) calc(var(--float-on) * 100%), transparent);
+  --float-border-width: calc(var(--float-on) * var(--card-border-width));
   /* A bar's slot (uiTool, a tab, a chat's head buttons, the side panel's
      tabs) and a button drawn as its words alone: no box till you point at
-     one, but where things float (app.css: a see-through window). */
-  --slot-bg: transparent;
+     one, but where things float (app.css: a see-through window), and on a
+     thin ground in one (--float-on). */
+  --slot-bg: var(--float-bg);
+  --slot-border: var(--float-border);
   /* A button (uiButton). */
   --button-bg: var(--box-bg);
   --button-border: var(--control-border);
@@ -504,8 +518,10 @@ html.keyed .chat.writing .ui-in { outline: none; }
 .act-due { color: var(--text-muted); font-size: var(--caption); font-weight: 400; white-space: nowrap; }
 
 .tsec { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
-.tsec-head { margin: 0; display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 2px;
-             font-size: var(--caption); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--section-head); }
+.tsec-head { margin: 0; display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 calc(2px + var(--float-on) * 10px);
+             font-size: var(--caption); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--section-head);
+             /* on a thin ground, a strip as wide as its cards (--float-on) */
+             background: var(--float-bg); border: var(--float-border-width) solid var(--float-border); border-radius: var(--card-radius); }
 .tsec-count { font-weight: 700; letter-spacing: 0; color: var(--text-muted); opacity: 0.8; }
 .tsec-gap { flex: 1; }
 .tsec-head .tbtn { letter-spacing: 0; text-transform: none; font-size: var(--caption); min-height: var(--control-h-small); padding: 4px 10px; }
@@ -646,7 +662,7 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
 .ui-tool, .head-btn, .ui-tabs .control {
   flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   height: var(--control-h); min-height: var(--control-h); min-width: var(--control-h); padding: 0 10px; box-sizing: border-box;
-  border: 1px solid transparent; border-radius: var(--radius-control); background: var(--slot-bg);
+  border: 1px solid var(--slot-border); border-radius: var(--radius-control); background: var(--slot-bg);
   color: var(--text-muted); font-size: var(--caption); font-weight: 700; white-space: nowrap;
 }
 .ui-tool { padding: 0; font-size: 16px; }
@@ -701,6 +717,7 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
   display: flex; align-items: center; gap: 10px;
   min-height: var(--control-h); padding: 0 10px;
   border-radius: var(--radius-control);
+  background: var(--float-bg); border: var(--float-border-width) solid var(--float-border);      /* on a thin ground, in a box */
   text-align: left; white-space: nowrap; overflow: hidden;
 }
 @media (hover: hover) { .head-title:hover { box-shadow: inset 0 0 0 1px var(--lit-border); } }

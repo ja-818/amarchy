@@ -33,6 +33,8 @@ from it.
 | `--surface-raised` | A lighter shade of it | `lighter_background` |
 | `--scrim` | The shade behind a sheet or menu card | `background` at 50% |
 | `--ground-alpha` | The most of the wallpaper the page's ground covers (`--surface-glass`, `--pane-bg`): 1, as solid as each is made; a light theme's thinner, as a pale ground over a picture at 88% reads as fog, not glass. The cards keep their own (`--box-alpha`) | 1; a light theme's 0.46 (theme.css, `GROUND_LIGHT` in bin/amarchy), unless the theme sets it |
+| `--float-box` | Whether words with nothing behind them get a box of their own on that thin ground (ui.css `--float-*`: a list's heading, the tab not on, Claude's words outside a card…) | 0; a light theme's 1 (theme.css), unless the theme sets it |
+| `--ground-thin` | Whether the ground lets the wallpaper (or the desktop) through here: `--float-box` applies only then | 1; 0 in the desktop app's solid window on Omarchy (app.css), 1 again in its Transparent and Glassy modes |
 | `--text` | Text | `foreground` (`menu.text`) |
 | `--text-muted` | Secondary text: meta lines, hints, placeholders | `foreground` dimmed as Qt's `darker(140)`, eased off until it has 5:1 on the surface (WCAG AA, with a margin) |
 | `--text-selection` | Behind text you select | `selection` |

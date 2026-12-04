@@ -27,6 +27,10 @@
      over the picture at more, not glass.
      The cards keep theirs (ui.css --box-alpha): only the ground thins. */
   --ground-alpha: 1;
+  /* whether that ground lets the wallpaper through here: 1, but in the
+     desktop app's solid window on Omarchy (below), where what has nothing
+     behind it needn't be boxed (ui.css --float-on) */
+  --ground-thin: 1;
   /* text, and the highlight behind text you select */
   --text: #a9b1d6;
   --text-muted: #9aa1c3;
@@ -242,6 +246,8 @@ html.on-omarchy {
   --term-alpha: 1;
 }
 html.on-omarchy .desk-root { --pane-bg: var(--term-background, var(--surface)); }
+html.on-omarchy { --ground-thin: 0; }
+html.on-omarchy:is([data-omarchy-windows="glassy"], [data-omarchy-windows="transparent"]) { --ground-thin: 1; }
 /* Glassy: as see-through as the terminals' backgrounds then (--omarchy-glass,
    what Glassy gives them, a light theme's too: Omarchy's own number, picked
    there), the desktop behind, the window unfaded: its text solid, as theirs. */
@@ -326,7 +332,7 @@ a.control { color: inherit; text-decoration: none; }     /* a page to open, worn
 .icon-btn {
   width: 44px; height: 44px; flex: none;     /* a finger's target */
   display: grid; place-items: center;
-  border: 1px solid transparent;
+  border: 1px solid var(--slot-border);
   border-radius: var(--radius-control);
   background: var(--slot-bg);
   color: var(--text);
@@ -536,6 +542,7 @@ th { font-weight: 700; }
   display: inline-flex; align-items: center; gap: 5px;
   min-height: 44px; max-width: 70%; padding: 0 8px;
   border-radius: var(--radius-control);
+  background: var(--float-bg); border: var(--float-border-width) solid var(--float-border);      /* on a thin ground, in a box */
   color: var(--text-muted);
 }
 .new-under .pick[hidden], .new-under .pick.none { display: none; }
@@ -571,7 +578,10 @@ th { font-weight: 700; }
 .share-url { display: block; margin: 6px 0; padding: 8px; border-radius: var(--radius-control); background: var(--box-hover);
              font-size: var(--caption); overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 /* Its question over the box (a narrow screen's a little smaller: on one line). */
-.new-title { margin: 0 0 6px; font-size: var(--display); line-height: 1.2; font-weight: 700; color: var(--text); text-align: center; text-wrap: balance; }
+.new-title { margin: 0 auto 6px; font-size: var(--display); line-height: 1.2; font-weight: 700; color: var(--text); text-align: center; text-wrap: balance;
+             width: fit-content; max-width: 100%; box-sizing: border-box;      /* on a thin ground, in a box as wide as its words */
+             padding: calc(var(--float-on) * 8px) calc(var(--float-on) * 16px);
+             background: var(--float-bg); border: var(--float-border-width) solid var(--float-border); border-radius: var(--card-radius); }
 @media (max-width: 719px) { .new-title { font-size: calc(var(--display) * 0.85); } }
 /* Its pictures (a screenshot pasted, dropped or picked), in the box over the line you write on; a drop on it, the box dashed. */
 .start-chat.dropping .composer { border-color: var(--accent); border-style: dashed; }

@@ -113,7 +113,7 @@ body.desk .toast { top: 10px; right: 10px; left: auto; max-width: 420px; }
 .side-tabs { flex: 1; min-width: 0; display: flex; gap: 2px; overflow: hidden; }
 .side-tab {
   height: var(--control-h); padding: 0 12px; box-sizing: border-box;
-  border: 1px solid transparent; background: var(--slot-bg);
+  border: 1px solid var(--slot-border); background: var(--slot-bg);
   border-radius: var(--radius-control);
   color: var(--text-muted); font-weight: 700; font-size: var(--caption);
   white-space: nowrap;
@@ -124,6 +124,7 @@ body.desk .toast { top: 10px; right: 10px; left: auto; max-width: 420px; }
 .side-btn {
   flex: none; width: var(--control-h); height: var(--control-h);
   display: grid; place-items: center;
+  border: 1px solid var(--slot-border); background: var(--slot-bg);
   border-radius: var(--radius-control);
   color: var(--text-muted); font-size: 14px;
 }
@@ -151,6 +152,12 @@ body.desk .toast { top: 10px; right: 10px; left: auto; max-width: 420px; }
 /* The Changes tab: what the session changed, file by file. */
 .changes { padding: 12px 12px 24px; display: flex; flex-direction: column; gap: 10px; }
 .changes-head { display: flex; flex-direction: column; gap: 6px; }
+/* On a thin ground (--float-on), what's written on the panel itself in a
+   box, as its files are: the summary, the commits, the index, a note. */
+.changes-head, .changes-commits, .changes > .side-note {
+  background: var(--float-bg); border: var(--float-border-width) solid var(--float-border); border-radius: var(--card-radius);
+  padding: calc(var(--float-on) * 10px) calc(var(--float-on) * 12px);
+}
 .changes-sum { display: flex; align-items: center; gap: 8px; font-size: var(--title); }
 .changes-since { color: var(--text-muted); font-size: var(--caption); }
 .changes .diff-layout { align-self: flex-start; margin-top: 2px; }
@@ -163,7 +170,7 @@ body.desk .toast { top: 10px; right: 10px; left: auto; max-width: 420px; }
 .changes-commits .commit { display: flex; gap: 8px; align-items: baseline; padding: 3px 0 3px 14px; font-size: var(--caption); }
 .changes-commits .commit span:not(.age) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .changes-commits .age { color: var(--text-muted); flex: none; }
-.changes-index { display: flex; flex-direction: column; border: 1px solid var(--border-faint); border-radius: var(--radius-item); padding: 4px; }
+.changes-index { display: flex; flex-direction: column; border: 1px solid var(--border-faint); border-radius: var(--radius-item); padding: 4px; background: var(--float-bg); }
 .file-row, .change-head {
   display: flex; align-items: center; gap: 8px;
   width: 100%; min-height: 30px; padding: 3px 8px;
@@ -208,6 +215,9 @@ body.desk .toast { top: 10px; right: 10px; left: auto; max-width: 420px; }
 
 /* The Details tab: label and value, a row each. */
 .details { padding: 4px 16px 24px; }
+/* On a thin ground (--float-on), the whole list in one box. */
+.details { margin: calc(var(--float-on) * 10px) calc(var(--float-on) * 12px); background: var(--float-bg);
+           border: var(--float-border-width) solid var(--float-border); border-radius: var(--card-radius); }
 .details .section { margin: 16px 0 6px; font-size: var(--caption); font-weight: 700; color: var(--accent-text); text-transform: uppercase; letter-spacing: 0.06em; }
 .details .kv { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 12px; padding: 5px 0; align-items: baseline; border-bottom: 1px solid var(--border-faint); }
 .details .k { color: var(--text-muted); font-size: var(--caption); }

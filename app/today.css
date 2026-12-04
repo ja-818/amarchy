@@ -82,7 +82,7 @@
   .board-scroll .today { padding-top: 10px; padding-bottom: 40px; }
   .board-new { justify-content: flex-end; padding-top: 10px; padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); }
   .board-new .start-chat { flex: 1; }
-  .board-new .new-title { margin: auto 0; }
+  .board-new .new-title { margin: auto; }      /* (centred across too: as wide as its words, app.css) */
   .board-starting { padding-top: 10px; }
 }
 /* The phone's (no keys to show; the search at 16px: less, and iOS zooms in on it). */
