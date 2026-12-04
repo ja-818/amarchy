@@ -5,9 +5,9 @@
 // (foot) tells it what to blur instead (Wayland's ext-background-effect-v1,
 // which Hyprland has since 0.53, KWin too). So does this window: in Glassy
 // all of it, frosted as Glassy's terminals are; else nothing, the wallpaper
-// sharp behind the whole window, what floats on the page reading on its dark
-// ground (app.css). (Julian tried its boxes frosted alone, 2026-12-03, and
-// wanted them dark and the wallpaper sharp instead.)
+// sharp behind the whole window, amarchy see-through by itself there
+// (app.css). (Julian tried its boxes frosted alone, 2026-12-03, then a frost
+// the page drew itself, and kept neither.)
 //
 // The page says it (app/ui.js uiFrost: {"whole": true} or {"boxes": []}, to
 // window.webkit.messageHandlers.amarchyFrost); it could name boxes too, each

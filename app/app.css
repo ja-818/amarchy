@@ -222,11 +222,11 @@ body::before {
    window itself) is what a terminal is there, in each of Omarchy's window
    modes (the window says which: data-omarchy-windows, desktop/src/glass.rs):
    one background, the terminal's (the theme's --term-background), with no
-   wallpaper, whatever the look or the wallpaper picked; solid, as the
-   terminals' backgrounds are in Transparent and Opaque, Hyprland fading the
-   window as it fades them (omarchy/hypr/amarchy.lua, or a rule of yours), so
-   side by side with a terminal it looks the same and Omarchy's transparency
-   key (Super + Backspace) does to it what it does to one. */
+   wallpaper, whatever the look or the wallpaper picked; solid in Opaque;
+   see-through by itself in Transparent and Glassy (below), Hyprland fading
+   the window over that as it fades any window (omarchy/hypr/amarchy.lua, or
+   a rule of yours), so Omarchy's transparency key (Super + Backspace) does to
+   it what it does to one. */
 html.on-omarchy {
   --wallpaper: none;
   --wallpaper-wide: none;
@@ -246,35 +246,23 @@ html.on-omarchy[data-omarchy-windows="glassy"] {
 html.on-omarchy[data-omarchy-windows="glassy"] .desk-root {
   --pane-bg: color-mix(in srgb, var(--term-background, var(--surface)) calc(var(--omarchy-glass, 1) * 100%), transparent);
 }
-/* Transparent (Omarchy's default), amarchy is see-through by itself, as a
-   terminal with a see-through background: the window's ground the
-   terminal's background at --backdrop-alpha, the wallpaper sharp through
-   it, the text solid in the terminal's own colors. What floats on it (the
-   bubbles, the box you write in, the buttons, the cards) is frosted glass:
-   behind each box the page shows a blurred copy of the wallpaper, where the
-   wallpaper is, veiled dark in the terminal's background (app/ui.js
-   uiBackdrop, desktop/src/backdrop.rs: a layer under it all, shown only
-   inside the boxes), the boxes' own colors over it. The panes paint nothing
-   then; what must hide what scrolls under it keeps its ground. Omarchy's
+/* Transparent (Omarchy's default): amarchy is see-through by itself, as a
+   terminal with a see-through background: its panes the terminal's
+   background at --backdrop-alpha, the wallpaper sharp through them (the
+   window tells Hyprland to blur nothing: app/ui.js uiFrost), its text solid
+   in the terminal's own colors, what floats on it in its own. Omarchy's
    transparency key fades the window over that, as it fades any window. */
-html.on-omarchy {
-  --backdrop-alpha: 0.8;
-  --backdrop-veil: color-mix(in srgb, var(--term-background, var(--surface)) 72%, transparent);
-}
-.ui-backdrop { position: fixed; inset: 0; z-index: -1; pointer-events: none; background-repeat: no-repeat; }
-html.on-omarchy.frost-backdrop {
-  --wallpaper-ground: color-mix(in srgb, var(--term-background, var(--surface)) calc(var(--backdrop-alpha) * 100%), transparent);
-  --surface-glass: transparent;
+html.on-omarchy { --backdrop-alpha: 0.8; }
+html.on-omarchy[data-omarchy-windows="transparent"] {
+  --wallpaper-ground: transparent;
+  --term-alpha: var(--backdrop-alpha);
+  --surface-glass: color-mix(in srgb, var(--term-background, var(--surface)) calc(var(--backdrop-alpha) * 100%), transparent);
   --text: var(--term-foreground, var(--text));
   --text-muted: color-mix(in srgb, var(--term-foreground, var(--text)) 72%, var(--term-background, var(--surface)));
-  --card-bg: color-mix(in srgb, var(--surface) 40%, transparent);
-  --ask-bg: color-mix(in srgb, var(--surface) 40%, transparent);
-  --chat-them-bg: color-mix(in srgb, var(--surface) 40%, transparent);
-  --chat-day-bg: color-mix(in srgb, var(--surface) 40%, transparent);
-  --chat-you-bg: color-mix(in srgb, var(--accent) 24%, transparent);
 }
-html.on-omarchy.frost-backdrop .desk-root { --pane-bg: transparent; }
-html.on-omarchy.frost-backdrop .ui-kanban-tabs { background: var(--term-background, var(--surface)); }
+html.on-omarchy[data-omarchy-windows="transparent"] .desk-root {
+  --pane-bg: color-mix(in srgb, var(--term-background, var(--surface)) calc(var(--backdrop-alpha) * 100%), transparent);
+}
 
 /* The visible part of the screen (above the keyboard, when it's up), the
    app's glass over all of it: under the status bar and the home bar too. */

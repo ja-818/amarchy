@@ -1,21 +1,17 @@
-// The frost behind what floats on the desktop app's see-through window on
-// Omarchy (Transparent), drawn by the page itself (app/ui.js uiBackdrop):
-// the window gives it the wallpaper, blurred, and where it is on the screen
-// (desktop/src/backdrop.rs: amarchyDeskWall, amarchyDeskAt); a layer under
-// everything shows that copy where the wallpaper is, only inside the boxes
-// (the bubbles, the box you write in, buttons with a box, cards, a reply's
-// boxes), each once, round corners and all, not behind a bare icon, Claude's
-// words or what a sheet covers; again as the chat scrolls and the window
-// moves. The boxes keep their own colors, a little see-through; the panes
-// paint nothing. Glassy (Hyprland frosts it all: the page tells the window,
-// uiFrost) and Opaque: no layer. A browser: none of it. Phone and wide, a
-// dark theme and a light one; screenshots (the page as drawn, its layer in).
+// The desktop app's window on Omarchy, Transparent: see-through by itself,
+// as a terminal with a see-through background (app.css): its panes the
+// terminal's background at 80%, nothing painted under them, its text the
+// terminal's own color, what floats on it in its own colors; the window
+// tells Hyprland to blur nothing behind it (app/ui.js uiFrost,
+// desktop/src/frost.rs: {"boxes": []}), the wallpaper sharp. Glassy: all of
+// it frosted ({"whole": true}). Opaque: solid, nothing blurred. A desktop
+// that can't be told: nothing sent, see-through all the same. A browser: none
+// of it. Phone and wide, a dark theme and a light one, with screenshots.
 //
 //   node test/frost-view.js          both layouts
 //   node test/frost-view.js phone    one layout (phone | wide)
 //
-// Needs what test/today-view.js needs, and ImageMagick (the wallpaper).
-// Exits 0 when every check passed.
+// Needs what test/today-view.js needs. Exits 0 when every check passed.
 
 "use strict";
 
@@ -112,106 +108,69 @@ async function newPage(browser, port, layout, glass, { desktop = true, handler =
   return p;
 }
 
-// The window telling where it is and the wallpaper (backdrop.rs tell).
-const WALL = ({ src, x, y }) => {
-  window.amarchyDeskWall = Object.freeze({ src, w: screen.width, h: screen.height });
-  window.amarchyDeskAt = Object.freeze({ x, y, w: innerWidth + x, h: innerHeight + y });
-};
-
-// What the layer shows: its clip's boxes [x, y, w, h], and whether a point is inside one.
-const LAYER = () => {
-  const l = document.querySelector(".ui-backdrop");
-  if (!l) return null;
-  const clip = l.style.clipPath || "";
-  const n = "\\s*([\\d.-]+)", sep = "[\\s,]*";
-  const boxes = [...clip.matchAll(new RegExp(`M${n}${sep}${n}\\s*h${n}\\s*v${n}`, "g"))].map((m) => m.slice(1, 5).map(Number));
-  const round = [...clip.matchAll(new RegExp(`M${n}${sep}${n}\\s*h${n}\\s*a${n}${sep}[\\d.-]+${sep}0${sep}0${sep}1${sep}[\\d.-]+${sep}[\\d.-]+\\s*v${n}`, "g"))]
-    .map((m) => { const [x, y, w, r, v] = m.slice(1, 6).map(Number); return [x - r, y, w + 2 * r, v + 2 * r]; });
-  return { boxes: boxes.concat(round), bg: l.style.backgroundImage.includes("url(\"data:image") ? "url(\"data:image" : l.style.backgroundImage.slice(0, 80), pos: l.style.backgroundPosition, on: document.documentElement.classList.contains("frost-backdrop") };
-};
-const inside = (boxes, el) => { if (!el) return false; const r = el.getBoundingClientRect(); const x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
-  return boxes.some(([bx, by, bw, bh]) => x >= bx - 1 && x <= bx + bw + 1 && y >= by - 1 && y <= by + bh + 1); };
-
-async function run(browser, port, layout, look, src) {
+async function run(browser, port, layout, look) {
   const where = (m) => `${layout}, ${look}, ${m}`;
-  const layer = (p) => p.evaluate(LAYER);
-  const told = async (p, sel) => p.evaluate(({ sel, LAYER_SRC }) => {
-    const l = eval(LAYER_SRC)(); const el = [...document.querySelectorAll(sel)].find((e) => e.offsetParent && e.getBoundingClientRect().top >= 0 && e.getBoundingClientRect().bottom <= innerHeight);
-    if (!l || !el) return null; const r = el.getBoundingClientRect(); const x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
-    return l.boxes.some(([bx, by, bw, bh]) => x >= bx - 1 && x <= bx + bw + 1 && y >= by - 1 && y <= by + bh + 1);
-  }, { sel, LAYER_SRC: `(${LAYER})` });
+  const look_ = (p) => p.evaluate(() => {
+    const ink = (v) => { const d = document.createElement("div"); d.style.color = `var(${v})`; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; };
+    const pane = app.desk ? document.querySelector(".tasks-board") || document.querySelector(".desk-root") : document.getElementById("root");
+    const card = document.querySelector(".tcard[data-id]");
+    return { pane: getComputedStyle(pane).backgroundColor, under: getComputedStyle(document.body, "::before").backgroundColor,
+             text: getComputedStyle(document.body).color, term: ink("--term-foreground"), card: card ? getComputedStyle(card).backgroundColor : "",
+             layer: !!document.querySelector(".ui-backdrop") };
+  });
 
-  // ---- Transparent: the layer, behind the boxes only.
+  // ---- Transparent: see-through by itself, as a terminal.
   let p = await newPage(browser, port, layout, { mode: "transparent", alpha: null, frost: true });
-  await p.evaluate(WALL, { src, x: 40, y: 30 });
-  await p.evaluate(() => uiBackdropSoon(true));
-  await until(p, () => !!document.querySelector(".tcard[data-id]") && !!document.querySelector(".ui-backdrop"));
-  await sleep(500);
-  let l = await layer(p);
-  check(where("the board"), l && l.on && l.boxes.length > 2 && /url\("data:image/.test(l.bg) && l.pos.includes("-40px -30px"),
-        `a layer of the wallpaper's copy, placed where the wallpaper is behind the window, shown in ${l && l.boxes.length} boxes (${l && l.pos})`);
-  check(where("the board"), await told(p, ".tcard[data-id]") && await told(p, ".searchbox"), "behind the cards and the search box");
-  const bare = await p.evaluate(({ LAYER_SRC }) => { const l = eval(LAYER_SRC)(); const icon = [...document.querySelectorAll(".ui-tool")].find((e) => e.offsetParent);
-    if (!icon) return null; const r = icon.getBoundingClientRect(); return l.boxes.some(([x, y, w, h]) => r.left + r.width / 2 > x && r.left + r.width / 2 < x + w && r.top + r.height / 2 > y && r.top + r.height / 2 < y + h); }, { LAYER_SRC: `(${LAYER})` });
-  check(where("the board"), bare !== true, `not behind a bare icon of the bar (${bare})`);
-  const grounds = await p.evaluate(() => [getComputedStyle(document.querySelector(".tcard[data-id]")).backgroundColor,
-    getComputedStyle(document.querySelector(".tasks-board") || document.querySelector("#root")).backgroundColor,
-    getComputedStyle(document.body, "::before").backgroundColor, getComputedStyle(document.body).color,
-    (() => { const d = document.createElement("div"); d.style.color = "var(--term-foreground)"; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; })()]);
-  check(where("the board"), alphaOf(grounds[0]) > 0.2 && alphaOf(grounds[0]) < 0.6 && alphaOf(grounds[1]) === 0,
-        `a card in its own color, a little see-through; the pane paints nothing (${grounds.slice(0, 2).join(" | ")})`);
-  check(where("the board"), Math.abs(alphaOf(grounds[2]) - 0.8) < 0.01 && grounds[3] === grounds[4],
-        `see-through by itself, as a terminal: its ground at 0.8, the text the terminal's own color, solid (${grounds.slice(2).join(" | ")})`);
-  await p.screenshot({ path: path.join(SHOTS, `${layout}-${look}-board.png`) });
-
-  // An agent's chat: its bubbles, yours, the box you write in.
+  await until(p, () => !!document.querySelector(".tcard[data-id]"));
+  await sleep(400);
+  let l = await look_(p);
+  check(where("transparent"), Math.abs(alphaOf(l.pane) - 0.8) < 0.01 && alphaOf(l.under) === 0,
+        `its pane the terminal's background at 80%, nothing under it: the wallpaper through (${l.pane} | ${l.under})`);
+  check(where("transparent"), l.text === l.term, `its text the terminal's own color, solid (${l.text})`);
+  check(where("transparent"), alphaOf(l.card) === 1 && !l.layer, `its cards in their own color, no frost of its own (${l.card})`);
+  check(where("transparent"), await until(p, () => (window.__frost || []).length > 0), "the page tells the window what to blur");
+  const t = await told(p);
+  check(where("transparent"), t && Array.isArray(t.boxes) && t.boxes.length === 0, `nothing: the wallpaper sharp (${JSON.stringify(t)})`);
+  await p.screenshot({ path: path.join(SHOTS, `${layout}-${look}-board.png`), omitBackground: true });
   check(where("an agent's chat"), await open(p, "scout-scout"), "its chat open");
-  await sleep(600);
-  check(where("an agent's chat"), await told(p, ".chat.bubbles .chat-conv > .msg.claude") && await told(p, ".chat.bubbles .msg.user .bubble") && await told(p, ".composer"),
-        "behind its bubbles, yours and the box you write in");
-  await p.screenshot({ path: path.join(SHOTS, `${layout}-${look}-agent.png`) });
-  // Scrolled: where they are now.
-  const before = (await layer(p)).boxes.map((b) => b.join()).join(";");
-  await p.evaluate(async () => { const s = [...document.querySelectorAll(".chat-scroll")].find((x) => x.offsetParent); s.scrollTop = Math.max(0, s.scrollTop - 200);
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); });
-  await sleep(300);
-  const after = (await layer(p)).boxes.map((b) => b.join()).join(";");
-  check(where("scrolled"), before !== after && await told(p, ".chat.bubbles .chat-conv > .msg.claude"), "scrolled: the frost where the bubbles are now");
-  // The window moved on its screen: the copy moves with it.
-  await p.evaluate(WALL, { src, x: 300, y: 10 });
-  await p.evaluate(() => uiBackdropSoon());
-  await sleep(200);
-  check(where("moved"), (await layer(p)).pos.includes("-300px -10px"), `the window moved: the copy placed again (${(await layer(p)).pos})`);
+  await sleep(500);
+  await p.screenshot({ path: path.join(SHOTS, `${layout}-${look}-agent.png`), omitBackground: true });
   await p.evaluate(() => boardBack());
   await sleep(400);
   check(where("a coding chat"), await open(p, "proj-fresh"), "its chat open");
-  await sleep(600);
-  check(where("a coding chat"), await told(p, ".brief") && await told(p, ".composer"), "behind a reply's briefing and the box you write in");
-  const words = await p.evaluate(({ LAYER_SRC }) => { const l = eval(LAYER_SRC)(); const s = [...document.querySelectorAll(".chat-scroll")].find((x) => x.offsetParent);
-    const para = [...document.querySelectorAll(".chat .msg.claude p")].find((x) => !x.closest(".brief, .ufolds, .artifacts") && x.getBoundingClientRect().top > 60 && x.getBoundingClientRect().bottom < innerHeight - 100);
-    if (!para) return null; const r = para.getBoundingClientRect(); const x = r.left + 20, y = (r.top + r.bottom) / 2;
-    return l.boxes.some(([bx, by, bw, bh]) => x >= bx && x <= bx + bw && y >= by && y <= by + bh); }, { LAYER_SRC: `(${LAYER})` });
-  check(where("a coding chat"), words !== true, `not behind Claude's words on the page (${words})`);
-  await p.screenshot({ path: path.join(SHOTS, `${layout}-${look}-work.png`) });
+  await sleep(500);
+  await p.screenshot({ path: path.join(SHOTS, `${layout}-${look}-work.png`), omitBackground: true });
 
-  // ---- Glassy (Hyprland frosts all of it) and Opaque: no layer; Transparent again: back.
+  // ---- The mode changed live: Glassy, all of it frosted; Opaque, solid, nothing blurred.
   await p.evaluate(TELL, { mode: "glassy", alpha: 0.75, frost: true });
   await sleep(200);
-  check(where("glassy"), !(await layer(p)) && !(await p.evaluate(() => document.documentElement.classList.contains("frost-backdrop"))), "Glassy: no layer (Hyprland frosts it all)");
+  const glassy = await told(p);
+  check(where("glassy"), glassy && glassy.whole === true, `switched to Glassy: all of the window frosted, as Glassy's terminals (${JSON.stringify(glassy)})`);
   await p.evaluate(TELL, { mode: "opaque", alpha: 1, frost: true });
   await sleep(200);
-  check(where("opaque"), !(await layer(p)), "Opaque: no layer");
-  await p.evaluate(TELL, { mode: "transparent", alpha: null, frost: true });
-  await sleep(300);
-  check(where("transparent again"), !!(await layer(p)), "back to Transparent: the layer again");
+  const opaque = await told(p);
+  l = await look_(p);
+  check(where("opaque"), opaque && Array.isArray(opaque.boxes) && opaque.boxes.length === 0 && alphaOf(l.pane) === 1,
+        `switched to Opaque: solid, nothing blurred (${JSON.stringify(opaque)}, ${l.pane})`);
   check(where("transparent"), p.errors.length === 0, `no page errors (${p.errors.join(" | ").slice(0, 300)})`);
+  await p.context().close();
+
+  // ---- A desktop that can't be told (X11, another compositor): nothing sent, see-through all the same.
+  p = await newPage(browser, port, layout, { mode: "transparent", alpha: null, frost: false });
+  await until(p, () => !!document.querySelector(".tcard[data-id]"));
+  await sleep(500);
+  l = await look_(p);
+  const said = await p.evaluate(() => window.__frost.length);
+  check(where("no frost"), said === 0 && Math.abs(alphaOf(l.pane) - 0.8) < 0.01, `nothing told, see-through all the same (${said}, ${l.pane})`);
   await p.context().close();
 
   // ---- A browser (no desktop app): none of it.
   p = await newPage(browser, port, layout, null, { desktop: false });
   await until(p, () => !!document.querySelector(".tcard[data-id]"));
   await sleep(500);
-  check(where("a browser"), !(await layer(p)), "a browser: no layer");
+  l = await look_(p);
+  const bsaid = await p.evaluate(() => window.__frost.length);
+  check(where("a browser"), bsaid === 0 && l.text !== l.term || bsaid === 0 && Math.abs(alphaOf(l.pane) - 0.8) > 0.01, `a browser: nothing told, its own look (${l.pane})`);
   await p.context().close();
 }
 
@@ -220,14 +179,6 @@ if (require.main === module) (async () => {
   const home = homes.home("frost-view");
   const live = path.join(home, "state/amarchy/app/custom/omarchy-live");
   fs.mkdirSync(live, { recursive: true });
-  // A busy wallpaper, blurred, as backdrop.rs makes it (dark line art, as Mechanoonna's).
-  const lines = [];
-  let seed = 7;
-  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  for (let i = 0; i < 300; i++) lines.push("-draw", `line ${Math.round(rnd() * 1440)},${Math.round(rnd() * 900)} ${Math.round(rnd() * 1440)},${Math.round(rnd() * 900)}`);
-  const jpeg = require("child_process").execFileSync("magick", ["-size", "1440x900", "gradient:#3b3f4a-#1d1f26", "-stroke", "#e8e1cf", "-strokewidth", "2", ...lines,
-    "-stroke", "#c8553d", "-strokewidth", "6", "-fill", "none", "-draw", "circle 400,300 400,120", "-resize", "10%", "-resize", "1000%", "-modulate", "75", "jpeg:-"]);
-  const src = `data:image/jpeg;base64,${jpeg.toString("base64")}`;
   const port = await freePort();
   const server = await startServer(port, home);
   const browser = await pw.chromium.launch({ executablePath: findChrome() });
@@ -241,7 +192,7 @@ if (require.main === module) (async () => {
       for (const layout of ["phone", "wide"]) {
         if (ONLY && ONLY !== layout) continue;
         console.log(`${layout}, ${look}`);
-        await run(browser, port, layout, look, src).catch((e) => check(`${layout}, ${look}`, false, `crashed: ${e.stack}`));
+        await run(browser, port, layout, look).catch((e) => check(`${layout}, ${look}`, false, `crashed: ${e.stack}`));
       }
     }
   } finally {

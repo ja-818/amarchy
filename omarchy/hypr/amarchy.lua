@@ -20,8 +20,9 @@
 -- are, in each of Omarchy's window modes (Appearance > Windows > Window
 -- Opacity): Transparent, Omarchy's standard transparency; Opaque, solid;
 -- Glassy, as the terminals. Its page paints what a terminal does: the theme's
--- terminal background, no wallpaper, solid but in Glassy (where it's as
--- see-through as theirs), so Omarchy's transparency key (Super + Backspace)
+-- terminal background, no wallpaper, see-through by itself but in Opaque (in
+-- Transparent as a terminal's see-through background, its text solid; in
+-- Glassy as see-through as theirs), so Omarchy's transparency key (Super + Backspace)
 -- does to it what it does to a terminal. The window tells Hyprland what to
 -- blur behind it (ext-background-effect-v1), as a terminal does: nothing,
 -- all of it in Glassy.
@@ -62,7 +63,8 @@ end
 -- window hears the reload: desktop/src/glass.rs). This line comes after
 -- Omarchy's toggles (the end of hyprland.lua), so a rule of its own wins over
 -- theirs: in Transparent, Omarchy's default, it opts in as the terminals do
--- (its page solid, as their backgrounds); in Opaque it takes none (the window
+-- (its page see-through by itself, as a terminal's see-through background,
+-- its text solid); in Opaque it takes none (the window
 -- stays solid); in Glassy the window is unfaded, its page as see-through as
 -- the terminals' backgrounds then and its text solid (over Glassy's fade of
 -- every window, on an Omarchy since November 2026).

@@ -6,8 +6,9 @@
 // as it fades them (omarchy/hypr/amarchy.lua). This says the mode.
 //
 // - Opaque: solid (1); the window solid too.
-// - Transparent, Omarchy's default: solid, as the terminals' backgrounds
-//   (nothing said: app.css's); the window faded as theirs, a little.
+// - Transparent, Omarchy's default: see-through by itself, as a terminal with
+//   a see-through background (nothing said: app.css's 80%); the window faded
+//   over that as any window, a little.
 // - Glassy: as see-through as Omarchy's terminals are then, the window
 //   unfaded (its text solid). What Glassy
 //   writes into the current theme's terminal files (Omarchy before November
@@ -288,10 +289,6 @@ pub fn follow(app: &AppHandle) {
                 crate::frost::hypr_check();
                 for line in BufReader::new(stream).lines() {
                     let Ok(line) = line else { break };
-                    // (What can move the window on its screen: the page's frost follows, backdrop.rs.)
-                    if crate::backdrop::moves(&line) {
-                        crate::backdrop::soon(&app);
-                    }
                     if line.starts_with("configreloaded>>") {
                         check(&app);
                         // (Its blur, or a rule's no_blur on this window, changed with it.)

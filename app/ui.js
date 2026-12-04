@@ -58,8 +58,7 @@
 //   big change (a chat opened or closed, the other tab, a sheet): nothing
 //   old left on screen.
 // - uiFrost: what the desktop blurs behind that window: all of it in
-//   Glassy, else nothing. uiBackdrop: the page's own frost behind its boxes
-//   there (a blurred copy of the wallpaper, where it is behind the window).
+//   Glassy, else nothing (the wallpaper sharp behind it).
 //
 // The two bars (the board's, an open chat's) are one bar (.ui-bar), as
 // Omarchy's: where you are on the left (the Ⓐ and Agents | Projects; Back),
@@ -1851,8 +1850,8 @@ function uiWhole() {
 // (desktop/src/frost.rs: Wayland's ext-background-effect-v1): in Glassy all
 // of it, as Glassy's terminals are; else nothing, the wallpaper sharp behind
 // the whole window, as behind a terminal there (left to itself Hyprland
-// blurs a see-through window whole). What floats on it reads on its dark
-// ground (app.css). Said again when Omarchy's mode changes (glass.rs). The
+// blurs a see-through window whole), amarchy see-through by itself there
+// (app.css). Said again when Omarchy's mode changes (glass.rs). The
 // window says first whether the desktop can (amarchyDesktopGlass.frost);
 // anywhere else this does nothing.
 const uiFrostState = { sent: "" };
@@ -1863,7 +1862,6 @@ function uiFrostHere() {
 }
 
 function uiFrostSoon() {
-  uiBackdropSoon(true);      // (the page's own frost follows the mode too)
   if (!uiFrostHere()) return;
   const s = JSON.stringify(window.amarchyDesktopGlass.mode === "glassy" ? { whole: true } : { boxes: [] });
   if (s === uiFrostState.sent) return;
@@ -1871,239 +1869,7 @@ function uiFrostSoon() {
   try { window.webkit.messageHandlers.amarchyFrost.postMessage(s); } catch (e) { /* the window's gone */ }
 }
 
-
-// ---- uiBackdrop: the frost behind what floats on the desktop app's window
-//
-// On an Omarchy desktop the window can be see-through, and a busy wallpaper
-// behind it makes the boxes on it (bubbles, the box you write in, buttons,
-// cards) hard to read. Omarchy's Hyprland blurs nothing (its blur is off but
-// in Glassy) and amarchy changes none of its settings, so the page frosts
-// them itself: the window gives it the wallpaper, blurred, and where the
-// window is on the screen (desktop/src/backdrop.rs: amarchyDeskWall,
-// amarchyDeskAt), and a layer under everything shows that copy where the
-// wallpaper is, half veiled in the window's own ground, only inside the
-// boxes (its clip: their rectangles, round corners and all, in sight,
-// clipped by what scrolls them, under nothing that covers them). The boxes
-// keep their own colors, a little see-through there (app.css,
-// html.frost-backdrop). Hyprland's fade lets some of the sharp wallpaper
-// through over it: about half a blur. Measured again on the frame after
-// anything moves, only what's in sight. In Transparent only: Glassy is
-// frosted by Hyprland (uiFrost), Opaque shows nothing behind.
-const UI_BACKDROP = [
-  // What's said: bubbles (yours; an agent's), the day between them, quiet lines.
-  ".chat .msg.user .bubble", ".queued",
-  ".chat.bubbles :is(.chat-conv, .chat-tail, .stream-msgs) > .msg.claude", ".chat.bubbles .msg.day span",
-  ".chat.bubbles .msg.note.auto summary", ".chat.bubbles .msg.note.auto .auto-body",
-  ".chat.bubbles .work > .work-head", ".chat.bubbles .work.open > .work-body",
-  // A reply's boxes: its briefing, its sections, its blocks, code, tables, steps, the checklist, a card asking.
-  ".brief", ".ufolds", ".artifacts", ".choices .bq-opt", ".code", ".rtable", ".todo", ".bg-strip",
-  ".fold-head", ".step-head", ".review-row", ".card", ".done-strip", ".chat .earlier",
-  // Cards, the box you write in, the search box, and every button with a box.
-  ".tcard", ".composer", ".searchbox", ".pill", ".control", ".cta", ".opt", ".tbtn", ".text-btn", ".art-btn",
-  ".head-btn", ".side-tab", ".ui-score", ".tile", ".ui-pick > *",
-].join(", ");
-const uiBackdropState = { on: false, raf: 0, dirty: true, els: [], clips: new WeakMap(), round: new WeakMap(), boxed: new WeakMap(),
-                          tick: 0, io: null, watched: new Set(), near: new Set(), fresh: new Set(), layer: null, clip: "", place: "" };
-
-// Whether it's on: the desktop app on Omarchy, its window Transparent, the wallpaper and where it is told.
-function uiBackdropHere() {
-  const d = window.amarchyDesktop, g = window.amarchyDesktopGlass;
-  return !!(d && d.omarchy && g && g.mode === "transparent" && window.amarchyDeskWall && window.amarchyDeskAt);
-}
-
-// Drawn again on the next frame (all: what floats looked for again, not just measured).
-function uiBackdropSoon(all = false) {
-  const st = uiBackdropState;
-  if (!uiBackdropHere()) {
-    if (st.layer) { st.layer.remove(); st.layer = null; st.clip = st.place = ""; document.documentElement.classList.remove("frost-backdrop"); }
-    return;
-  }
-  uiBackdropStart();
-  if (all) st.dirty = true;
-  if (!st.raf) st.raf = requestAnimationFrame(uiBackdropNow);
-}
-
-function uiBackdropNow() {
-  const st = uiBackdropState;
-  st.raf = 0;
-  if (!uiBackdropHere()) return uiBackdropSoon();
-  // The layer: the wallpaper's copy where the wallpaper is behind the window, half veiled.
-  if (!st.layer) {
-    st.layer = h("div", { class: "ui-backdrop", "aria-hidden": "true" });
-    document.body.append(st.layer);
-    document.documentElement.classList.add("frost-backdrop");
-    st.clip = st.place = "";
-  }
-  const wall = window.amarchyDeskWall, at = window.amarchyDeskAt;
-  const place = `${wall.src.length}:${at.x},${at.y},${at.w},${at.h}`;
-  if (place !== st.place) {
-    st.place = place;
-    st.layer.style.backgroundImage = `linear-gradient(var(--backdrop-veil), var(--backdrop-veil)), url("${wall.src}")`;
-    st.layer.style.backgroundSize = `auto, ${at.w}px ${at.h}px`;
-    st.layer.style.backgroundPosition = `0 0, ${-at.x}px ${-at.y}px`;
-  }
-  if (st.dirty) {
-    st.dirty = false;
-    // Each box once: one inside another is the outer one's. (In the page's
-    // order, a box's own come right after it: one pass, the outer ones kept.)
-    const els = [], outer = [];
-    for (const el of document.querySelectorAll(UI_BACKDROP)) {
-      while (outer.length && !outer[outer.length - 1].contains(el)) outer.pop();
-      if (!outer.length) els.push(el);
-      outer.push(el);
-    }
-    st.els = els;
-    st.boxed = new WeakMap();
-    uiBackdropWatch(els);
-  }
-  // Only what's in sight is measured (a long chat has hundreds of boxes).
-  const boxes = uiBackdropBoxes(st.io ? new Set([...st.near, ...st.fresh]) : st.els);
-  const clip = boxes.length ? `path("${boxes.map(uiBackdropPath).join(" ")}")` : "polygon(0 0, 0 0, 0 0)";
-  if (clip !== st.clip) { st.clip = clip; st.layer.style.clipPath = clip; }
-}
-
-// One box as a path: its rectangle, its corners round as it is.
-function uiBackdropPath([x, y, w, h, r]) {
-  r = Math.min(r, w / 2, h / 2);
-  if (r < 1) return `M${x} ${y}h${w}v${h}h${-w}Z`;
-  return `M${x + r} ${y}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${h - 2 * r}a${r} ${r} 0 0 1 ${-r} ${r}h${-(w - 2 * r)}a${r} ${r} 0 0 1 ${-r} ${-r}v${-(h - 2 * r)}a${r} ${r} 0 0 1 ${r} ${-r}Z`;
-}
-
-// Whether it's a box at all where it stands: a ground or a rule of its own
-// (a bar's icon is neither till you point at it: no frost behind it).
-function uiBackdropBoxed(el) {
-  let b = uiBackdropState.boxed.get(el);
-  if (b === undefined) {
-    const s = getComputedStyle(el);
-    const seen = (c) => c && c !== "transparent" && !/,\s*0\)$|\/\s*0\)$/.test(c);
-    b = seen(s.backgroundColor) || s.backgroundImage !== "none" || (parseFloat(s.borderTopWidth) > 0 && seen(s.borderTopColor));
-    uiBackdropState.boxed.set(el, b);
-  }
-  return b;
-}
-
-// The browser asked to say which boxes come into sight and go (a box
-// that comes in is measured from then on; till it has said, it is anyway).
-function uiBackdropWatch(els) {
-  if (typeof IntersectionObserver !== "function") return;
-  const st = uiBackdropState;
-  const io = st.io || (st.io = new IntersectionObserver((seen) => {
-    for (const e of seen) {
-      st.fresh.delete(e.target);
-      if (e.isIntersecting) st.near.add(e.target); else st.near.delete(e.target);
-    }
-    uiBackdropSoon();
-  }));
-  const now = new Set(els);
-  for (const el of st.watched) if (!now.has(el)) { io.unobserve(el); st.near.delete(el); st.fresh.delete(el); }
-  for (const el of els) if (!st.watched.has(el)) { io.observe(el); st.fresh.add(el); }
-  st.watched = now;
-}
-
-// What clips a box: the boxes around it that scroll or hide what's past
-// their edges, up to one fixed on the screen (nothing above clips it).
-function uiBackdropClips(el) {
-  let c = uiBackdropState.clips.get(el);
-  if (c) return c;
-  c = [];
-  if (getComputedStyle(el).position !== "fixed") {
-    for (let a = el.parentElement; a && a !== document.documentElement; a = a.parentElement) {
-      const s = getComputedStyle(a);
-      if (s.overflowX !== "visible" || s.overflowY !== "visible") c.push(a);
-      if (s.position === "fixed") break;
-    }
-  }
-  uiBackdropState.clips.set(el, c);
-  return c;
-}
-
-function uiBackdropRadius(el) {
-  let r = uiBackdropState.round.get(el);
-  if (r === undefined) {
-    const s = getComputedStyle(el);
-    r = Math.min(...["borderTopLeftRadius", "borderTopRightRadius", "borderBottomLeftRadius", "borderBottomRightRadius"].map((k) => parseFloat(s[k]) || 0));
-    uiBackdropState.round.set(el, r);
-  }
-  return r;
-}
-
-// Whether any of it is in sight: the top of the page there is the box or
-// what's in it (not a pane or a sheet's shade over it).
-function uiBackdropSeen(el, x0, y0, x1, y1) {
-  const m = 3, pts = [[(x0 + x1) / 2, (y0 + y1) / 2], [x0 + m, y0 + m], [x1 - m, y0 + m], [x0 + m, y1 - m], [x1 - m, y1 - m]];
-  for (const [x, y] of pts) {
-    const hit = document.elementFromPoint(x, y);
-    if (hit && (hit === el || el.contains(hit))) return true;
-  }
-  return false;
-}
-
-function uiBackdropBoxes(els) {
-  const W = innerWidth, H = innerHeight, out = [];
-  const tenth = (v) => Math.round(v * 10) / 10;
-  // What clips them, measured once a frame (a long chat's boxes share one).
-  const inner = new Map();
-  const within = (c) => {
-    let q = inner.get(c);
-    if (!q) {
-      const b = c.getBoundingClientRect();
-      q = [b.left + c.clientLeft, b.top + c.clientTop, b.left + c.clientLeft + c.clientWidth, b.top + c.clientTop + c.clientHeight];
-      inner.set(c, q);
-    }
-    return q;
-  };
-  for (const el of els) {
-    if (!el.isConnected) continue;
-    const r = el.getBoundingClientRect();
-    // (Out of the window: nothing more to ask of it.)
-    if (r.width < 1 || r.height < 1 || r.right <= 0 || r.bottom <= 0 || r.left >= W || r.top >= H) continue;
-    let x0 = Math.max(r.left, 0), y0 = Math.max(r.top, 0), x1 = Math.min(r.right, W), y1 = Math.min(r.bottom, H);
-    for (const c of uiBackdropClips(el)) {
-      const q = within(c);
-      x0 = Math.max(x0, q[0]); y0 = Math.max(y0, q[1]); x1 = Math.min(x1, q[2]); y1 = Math.min(y1, q[3]);
-      if (x1 - x0 < 1 || y1 - y0 < 1) break;
-    }
-    if (x1 - x0 < 1 || y1 - y0 < 1) continue;
-    if (el.checkVisibility && !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
-    if (!uiBackdropBoxed(el)) continue;
-    if (!uiBackdropSeen(el, x0, y0, x1, y1)) continue;
-    out.push([tenth(x0), tenth(y0), tenth(x1 - x0), tenth(y1 - y0), tenth(uiBackdropRadius(el))]);
-  }
-  return out;
-}
-
-// Watched once there's something to say: what moves, what's drawn, what comes in.
-function uiBackdropStart() {
-  if (uiBackdropState.on) return;
-  uiBackdropState.on = true;
-  const soon = () => uiBackdropSoon(), all = () => uiBackdropSoon(true);
-  addEventListener("scroll", soon, { capture: true, passive: true });
-  addEventListener("resize", soon);
-  for (const e of ["animationend", "transitionend", "load", "toggle"]) document.addEventListener(e, soon, true);
-  document.addEventListener("visibilitychange", soon);
-  if (document.fonts) document.fonts.addEventListener("loadingdone", soon);
-  const drawn = new MutationObserver((records) => {
-    let some = false, kids = false;
-    for (const m of records) {
-      if (m.target === uiWholeState.el) continue;      // (the veil drawing the window whole)
-      some = true;
-      if (m.type === "childList" || m.attributeName === "class" || m.attributeName === "hidden") kids = true;
-    }
-    if (some) uiBackdropSoon(kids);
-  });
-  // The look changed (theme.css again): corners and what clips measured afresh.
-  const look = new MutationObserver(() => { uiBackdropState.clips = new WeakMap(); uiBackdropState.round = new WeakMap(); uiBackdropState.boxed = new WeakMap(); all(); });
-  const watch = () => {
-    drawn.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["class", "style", "hidden", "open"] });
-    look.observe(document.head, { childList: true, subtree: true, attributes: true });
-    all();
-  };
-  if (document.body) watch(); else addEventListener("DOMContentLoaded", watch, { once: true });
-  // What moves without saying (a box that grows in a transition): looked at once a second.
-  uiBackdropState.tick = setInterval(() => { if (!document.hidden && uiBackdropState.layer) soon(); }, 1000);
-}
-
-uiFrostSoon();      // (the window told, and the page's own frost: uiBackdropSoon)
+uiFrostSoon();
 
 // What comes and goes over the page (a sheet, a menu, a toast, the keys'
 // card) and a view in another's place (the phone layout's chat or board):

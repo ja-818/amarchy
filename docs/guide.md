@@ -1031,32 +1031,18 @@ then gets it as soon as it's back (the desktop's app sends it), so only one
 that refuses it makes `amarchy-omarchy-look.service` fail, saying why in its
 journal.
 
-**The window, one of the desktop's**: the desktop app's window looks and
-fades as a terminal does, in each of Omarchy's window modes (Appearance ›
-Windows › Window Opacity): its background the theme's terminal background,
-with no wallpaper painted inside whatever look or wallpaper you picked;
-solid in Transparent and Opaque, Hyprland fading the window as it fades the
-terminals (or by a rule of yours); in Glassy as see-through as the
-terminals' backgrounds, the desktop behind, its text solid. So side by side
-with a terminal it's the same, and Omarchy's transparency key (Super +
-Backspace) does to it what it does to one. A switch of mode shows at once
-(Settings › Look says which).
-
-**What floats on it, frosted**: in Transparent amarchy is see-through by
-itself, as a terminal with a see-through background: its ground the
-terminal's background at 80%, the wallpaper sharp through it, its text solid
-in the terminal's colors (Omarchy's transparency key fades it over that, as
-any window). A busy wallpaper would make the chat hard to read, so behind
-what floats on the page (the bubbles, the box you write in, the
-buttons, the cards, a reply's boxes) amarchy draws a blurred copy of your
-wallpaper, lined up with the real one behind the window, and the boxes keep
-their own colors, a little see-through: frosted glass over the picture,
-with the wallpaper sharp everywhere else. It needs nothing of Omarchy's
-settings (Omarchy's Hyprland blurs nothing outside Glassy): the desktop app
-reads Omarchy's wallpaper and asks Hyprland where its window is. The window
-also tells Hyprland to blur nothing behind it, as a terminal does; in Glassy
-Hyprland frosts all of it, as Glassy's terminals. The desktop app's log says
-how, on lines starting `backdrop:` and `frost:`.
+**The window, one of the desktop's**: the desktop app's window looks as a
+terminal does, in each of Omarchy's window modes (Appearance › Windows ›
+Window Opacity): its background the theme's terminal background, with no
+wallpaper painted inside whatever look or wallpaper you picked. In
+Transparent, Omarchy's default, it's see-through by itself, as a terminal
+with a see-through background: its background at 80%, your wallpaper sharp
+through it, its text solid in the terminal's own colors, what floats on it
+in its own colors (the window tells Hyprland to blur nothing behind it).
+Omarchy's transparency key (Super + Backspace) fades it over that, as it
+fades any window. In Opaque it's solid; in Glassy as see-through as the
+terminals' backgrounds, Hyprland frosting what's behind. A switch of mode
+shows at once (Settings › Look says which).
 
 **Which chats**: the board the desktop app shows. This machine's own amarchy
 when it has chats (or merges your other machines' in); else the first machine

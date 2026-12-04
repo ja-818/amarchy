@@ -110,22 +110,16 @@ theme.css gives the look's wallpaper as `--wallpaper` (a phone's) and
 `--wallpaper-ground` (the color under it, and the page's own: `--surface`
 unless set). In the desktop app's window on an Omarchy desktop
 (`html.on-omarchy`), app.css paints what a terminal does there, whatever the
-look: no wallpaper, and the ground, `--surface-glass` and `--pane-bg` all
-`--term-background`, solid (`--term-alpha: 1`), as the terminals'
-backgrounds in Omarchy's Transparent and Opaque (Hyprland fades the window as
-theirs). In Glassy (the window marks `<html data-omarchy-windows="glassy">`
-and says how see-through the terminals' backgrounds are, `--omarchy-glass`:
-`desktop/src/glass.rs`) they take that alpha, the ground transparent: the
-desktop behind, the text solid.
-
-What floats on such a window in Transparent is frosted by the page itself
-(app/ui.js `uiBackdrop`, `desktop/src/backdrop.rs`): a layer under
-everything shows a blurred copy of the wallpaper, veiled by
-`--backdrop-veil` (the terminal's background at 55%), only inside the
-boxes; with it on (`html.frost-backdrop`) the panes paint nothing
-(`--pane-bg`, `--surface-glass` transparent) and the solid grounds
-(`--card-bg`, `--ask-bg`, `--chat-them-bg`, `--chat-day-bg`, `--chat-you-bg`)
-are their own colors at 40% (the accent's 24%), so the frost shows through.
+look: no wallpaper, and the ground, `--surface-glass` and `--pane-bg` the
+terminal's background. Opaque: solid. Transparent (Omarchy's default),
+see-through by itself, as a terminal with a see-through background: the
+ground transparent, `--surface-glass` and `--pane-bg` the terminal's
+background at `--backdrop-alpha` (0.8), `--text` the terminal's foreground
+(`--text-muted` it toward the background), Hyprland's fade over that when
+Omarchy's transparency key asks it. Glassy (the window marks
+`<html data-omarchy-windows="glassy">` and says how see-through the
+terminals' backgrounds are, `--omarchy-glass`: `desktop/src/glass.rs`):
+that alpha, the ground transparent.
 
 ## The terminals
 
