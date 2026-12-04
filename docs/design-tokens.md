@@ -32,7 +32,7 @@ from it.
 | `--surface-sunken` | A darker shade of it | `dark_background` |
 | `--surface-raised` | A lighter shade of it | `lighter_background` |
 | `--scrim` | The shade behind a sheet or menu card | `background` at 50% |
-| `--ground-alpha` | The most of the wallpaper the page's ground covers (`--surface-glass`, `--pane-bg`): 1, as solid as each is made; a light theme's thinner, as a pale ground over a picture at 88% reads as fog, not glass. The cards keep their own (`--box-alpha`) | 1; a light theme's 0.7 (theme.css, `GROUND_LIGHT` in bin/amarchy), unless the theme sets it |
+| `--ground-alpha` | The most of the wallpaper the page's ground covers (`--surface-glass`, `--pane-bg`): 1, as solid as each is made; a light theme's thinner, as a pale ground over a picture at 88% reads as fog, not glass. The cards keep their own (`--box-alpha`) | 1; a light theme's 0.46 (theme.css, `GROUND_LIGHT` in bin/amarchy), unless the theme sets it |
 | `--text` | Text | `foreground` (`menu.text`) |
 | `--text-muted` | Secondary text: meta lines, hints, placeholders | `foreground` dimmed as Qt's `darker(140)`, eased off until it has 5:1 on the surface (WCAG AA, with a margin) |
 | `--text-selection` | Behind text you select | `selection` |
@@ -61,7 +61,7 @@ in `app/ui.css`: see [components.md](components.md).
 
 | Token | Made from | Used for |
 | --- | --- | --- |
-| `--surface-glass` | `--surface` at 88% (at most `--ground-alpha`: a light theme's 70%) | The app over your wallpaper, edge to edge |
+| `--surface-glass` | `--surface` at 88% (at most `--ground-alpha`: a light theme's 46%) | The app over your wallpaper, edge to edge |
 | `--on-hue` | `--surface` | Text on a fill of a hue (the tick on `--success`, the count on `--danger`): each hue is readable on the surface, so the surface reads on it |
 | `--link` | `--accent-text` | Links, actions in words (`[ browse ]`) |
 | `--focus-ring` | `--accent` | The keyboard's focus outline |
@@ -132,7 +132,7 @@ terminal's background. Opaque: solid. Transparent (Omarchy's default),
 see-through by itself, as a terminal with a see-through background: the
 ground transparent, `--surface-glass` and `--pane-bg` the terminal's
 background at `--backdrop-alpha` (0.8; a light theme's at most its
-`--ground-alpha`, 0.7, the terminals' boxes still at 0.8), `--text` the terminal's foreground
+`--ground-alpha`, 0.46, the terminals' boxes still at 0.8), `--text` the terminal's foreground
 (`--text-muted` it toward the background), Hyprland's fade over that when
 Omarchy's transparency key asks it. Glassy (the window marks
 `<html data-omarchy-windows="glassy">` and says how see-through the

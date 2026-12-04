@@ -5,7 +5,7 @@
 // page paints the terminal's background, no wallpaper (app.css). Opaque:
 // solid. Transparent: see-through by itself at 80%, as a terminal with a
 // see-through background (Hyprland's fade over that), a light theme's panes
-// thinner, at 70% (app.css --ground-alpha), its terminals' boxes still at
+// thinner (app.css --ground-alpha, bin/amarchy GROUND_LIGHT), its terminals' boxes still at
 // 80%. Glassy: as see-through as their backgrounds (0.65, as
 // Glassy writes them in; 0.75, as it fades every window now), the window
 // unfaded, its text solid. The phone layout's glass
@@ -32,6 +32,7 @@ const { execFileSync } = require("child_process");
 const homes = require("./homes");      // (test/homes.js: its home gone with it, however it ends)
 const { loadPlaywright, freePort, startServer, findChrome, page, ready, until, sleep, check, failures } = require("./today-view.js");
 
+const GROUND_LIGHT = Number(fs.readFileSync(path.join(__dirname, "../bin/amarchy"), "utf8").match(/^GROUND_LIGHT = ([\d.]+)/m)[1]);      // a light theme's ground (bin/amarchy, theme.css)
 const SHOTS = process.env.SHOTS || fs.mkdtempSync(path.join(os.tmpdir(), "glass-view-"));
 const ONLY = process.argv[2];
 const MAGICK = ["magick", "convert"].find((t) => { try { execFileSync(t, ["-version"], { stdio: "ignore" }); return true; } catch (e) { return false; } });
@@ -97,7 +98,7 @@ async function seen(p, file, boxes) {
 
 // The app's own glass, as a browser has it: the phone's (app.css
 // --surface-glass, 88%), a computer's panes (the look's terminals' alpha),
-// a light theme's no more than its ground (--ground-alpha, 0.7).
+// a light theme's no more than its ground (--ground-alpha, GROUND_LIGHT).
 const own = (p) => p.evaluate(() => {
   const v = (n) => Number(getComputedStyle(document.documentElement).getPropertyValue(n));
   return Math.min(app.desk ? v("--term-alpha") : 0.88, v("--ground-alpha"));
@@ -135,9 +136,9 @@ async function run(browser, port, layout) {
 
     // What covers the window where it's empty: the phone's glass (#root), the board's pane on a computer.
     // (Transparent: see-through by itself, as a terminal with a see-through background, at 80%; a
-    // light theme's, as Kokirish, thinner: its ground at 70%. Glassy: Omarchy's own number, a light one's too.)
+    // light theme's, as Kokirish, thinner: its ground, GROUND_LIGHT. Glassy: Omarchy's own number, a light one's too.)
     const ground = await GROUND(p);
-    check(where, ground === 0.7, `a light theme's ground covers 0.7 at most (--ground-alpha ${ground})`);
+    check(where, ground === GROUND_LIGHT, `a light theme's ground covers ${GROUND_LIGHT} at most (--ground-alpha ${ground})`);
     const want = m.mode === "glassy" ? m.alpha : m.mode === "transparent" ? Math.min(0.8, ground) : 1;
     const term = m.mode === "transparent" ? 0.8 : want;      // a terminal's box: the terminals' own
     const bg = await p.evaluate(() => {
@@ -203,7 +204,7 @@ async function run(browser, port, layout) {
   await until(p, () => getComputedStyle(document.documentElement).getPropertyValue("--surface").trim() === "#f6eacf");
   const bg = await p.evaluate(() => getComputedStyle(app.desk ? document.querySelector(".tasks-board") || document.querySelector(".desk-root") : document.getElementById("root")).backgroundColor);
   const mine = await own(p);
-  check(`${layout}, a browser`, near(alphaOf(bg), mine) && near(mine, 0.7), `a browser: the app's own glass, a light theme's ground at 0.7, whatever Omarchy's mode (${bg})`);
+  check(`${layout}, a browser`, near(alphaOf(bg), mine) && near(mine, GROUND_LIGHT), `a browser: the app's own glass, a light theme's ground at ${GROUND_LIGHT}, whatever Omarchy's mode (${bg})`);
   await p.evaluate(() => openLook());
   await until(p, () => !!document.querySelector(".sheet .section"));
   check(`${layout}, a browser`, !(await p.evaluate(() => !!document.querySelector(".sheet .look-glass"))), "and its Look says nothing of Omarchy's windows");

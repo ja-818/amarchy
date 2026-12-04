@@ -1,7 +1,7 @@
 // A light theme's ground, in a browser (app.css --ground-alpha): the page's
 // see-through ground over the wallpaper (the phone's glass, #root; a
-// computer's panes: the board, a chat, the side panel) covers 70% of it at
-// most on a light theme, a pale ground at 88% (or the terminals' 92%) being
+// computer's panes: the board, a chat, the side panel) covers less of it on
+// a light theme (bin/amarchy GROUND_LIGHT), a pale ground at 88% (or the terminals' 92%) being
 // a fog over the picture, not glass. A dark theme's is as it was (88%; the
 // terminals' alpha), the cards 88% on both (ui.css --box-alpha: only the
 // ground thins), and a theme that sets --ground-alpha itself wears its own.
@@ -37,6 +37,7 @@ const MAGICK = ["magick", "convert"].find((t) => { try { execFileSync(t, ["-vers
 
 // amarchy's themes as the app wears them (bin/amarchy app_look_vars): Tokyo
 // Night and every light one, their terminals' alpha, their first wallpaper's cuts.
+const GROUND_LIGHT = Number(fs.readFileSync(path.join(__dirname, "../bin/amarchy"), "utf8").match(/^GROUND_LIGHT = ([\d.]+)/m)[1]);      // a light theme's ground (bin/amarchy, theme.css)
 const LOOKS = JSON.parse(execFileSync("python3", ["-c", `
 import importlib.machinery, importlib.util, json, sys
 loader = importlib.machinery.SourceFileLoader("amarchy_under_test", sys.argv[1])
@@ -70,7 +71,7 @@ const at = (secAgo) => new Date((NOW - secAgo) * 1000).toISOString();
 const WORK = [
   { kind: "user", text: "The background on light themes feels milky", turn: true, key: "w1:0", at: at(900) },
   { kind: "claude", text: "Looking at how the page's ground covers the wallpaper. ".repeat(4), key: "w2:0", at: at(880) },
-  { kind: "claude", text: "The ground is thinner on light themes now, the cards as they were.\n\n```brief\nChecked: every light theme, both layouts\nYou: Nothing\n```\n\n## The wallpaper comes through\n\nAt 70% instead of 88%.\n\n## The cards stand out\n\nThey keep 88%.\n\n```goal state=\"done\"\nCrisper light themes\n```", key: "w3:0", at: at(860) },
+  { kind: "claude", text: "The ground is thinner on light themes now, the cards as they were.\n\n```brief\nChecked: every light theme, both layouts\nYou: Nothing\n```\n\n## The wallpaper comes through\n\nThinner than 88%.\n\n## The cards stand out\n\nThey keep 88%.\n\n```goal state=\"done\"\nCrisper light themes\n```", key: "w3:0", at: at(860) },
   { kind: "user", text: "Thanks", turn: true, key: "w4:0", at: at(600) },
 ];
 const sse = (events) => `retry: 600000\n\n${events.map(([type, data]) => `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`).join("")}`;
@@ -122,10 +123,10 @@ async function run(browser, port, layout, look) {
   const light = look.mode === "light";
   const own = Number(look.vars["ground-alpha"]) || null;
   const solid = layout === "wide" ? s.termAlpha : 0.88;      // as solid as it's made: the phone's glass, a computer's panes
-  const want = Math.min(solid, own || (light ? 0.7 : 1));
+  const want = Math.min(solid, own || (light ? GROUND_LIGHT : 1));
   check(where, s.scheme === look.mode, `it wears ${look.mode} (${s.scheme})`);
-  check(where, s.groundAlpha === (own || (light ? 0.7 : 1)),
-        own ? `the theme's own ground, ${own} (--ground-alpha ${s.groundAlpha})` : light ? `a light theme's ground: 0.7 at most (--ground-alpha ${s.groundAlpha})` : `a dark theme's: no cap (--ground-alpha ${s.groundAlpha})`);
+  check(where, s.groundAlpha === (own || (light ? GROUND_LIGHT : 1)),
+        own ? `the theme's own ground, ${own} (--ground-alpha ${s.groundAlpha})` : light ? `a light theme's ground: ${GROUND_LIGHT} at most (--ground-alpha ${s.groundAlpha})` : `a dark theme's: no cap (--ground-alpha ${s.groundAlpha})`);
   check(where, near(alphaOf(s.ground), want), `the ${layout === "wide" ? "board's pane" : "glass"} covers ${want} of the wallpaper (${s.ground})`);
   check(where, near(alphaOf(s.card), 0.88), `its cards 0.88, as on every theme (${s.card})`);
   await shoot(p, `${layout}-${look.key}-board`, light);

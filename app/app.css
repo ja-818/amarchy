@@ -22,8 +22,9 @@
   --scrim: rgb(26 27 38 / 0.5);
   /* the most of it the page's ground over your wallpaper covers (the
      phone's glass, a computer's panes, under the cards): 1, as solid as
-     each is made (88%; the terminals' alpha); a light theme's 0.7
-     (theme.css), its pale ground a fog over the picture at more, not glass.
+     each is made (88%; the terminals' alpha); a light theme's less
+     (theme.css: GROUND_LIGHT in bin/amarchy, 0.46), its pale ground a fog
+     over the picture at more, not glass.
      The cards keep theirs (ui.css --box-alpha): only the ground thins. */
   --ground-alpha: 1;
   /* text, and the highlight behind text you select */
