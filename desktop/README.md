@@ -11,7 +11,8 @@ opened, what it opens").
 
 | | |
 | --- | --- |
-| `src/main.rs` | The window, its navigation rule (amarchy's pages in it, anything else in your browser), the permissions it answers (the microphone yes, the app's own notifications no), links, closing to the tray, `--restart` after an update |
+| `src/main.rs` | The window, its navigation rule (amarchy's pages in it, anything else in your browser), the permissions it answers (the microphone yes, the app's own notifications no), links, closing to the tray, `--restart` after an update; on an Omarchy desktop a new build of the app's (its page about to load it in place, `?fresh=`) starts it again instead, fresh (`--fresh`), on the chat it was on, as the tray's Reload does there (loaded in place, the window on Julian's M5 drew nothing more until it was quit; in its first minute a new build loads in place: never a loop of starts) |
+| `src/place.rs` | Where its window is on Hyprland, kept across a start (`--restart`, a new build, Reload): Hyprland starts the new one (`hl.dsp.exec_cmd` with rules; hyprlang's `exec [rules]` before 0.53), on the workspace it was on, the keys left where they are unless it had them |
 | `src/target.rs` | What it opens (the contract's order), through amarchy's CLI; this machine's amarchy with the local key (its cookie asked for natively, never in an address) |
 | `src/links.rs` | `amarchy://chat/<machine>/<id>`, and the app's route to it |
 | `src/platform.rs` | Linux: the app id `amarchy`, NVIDIA, the PulseAudio guard, WebKitGTK's settings (the microphone), its load failures, its page's process ending and why (drawing the safe way only after crashes with no sign why), its page's errors in its log, what draws its GL (no GPU: its page painted on the CPU, the page told, `--graphics`), whether it's on an Omarchy desktop (the page told, `amarchyDesktop.omarchy`: its page painted as a terminal there, the theme's terminal background, no wallpaper, as see-through as the terminals' in Omarchy's mode (`glass.rs`), Hyprland fading the window as theirs; every frame drawn whole when asked, `AMARCHY_DESKTOP_WHOLE_FRAMES=1`, WebKit's settings set as they're made) |
@@ -129,6 +130,10 @@ python3 test/shell-test.py                          # the real window under Xvfb
                                                     # moment after a big change, every frame when asked), how it draws
                                                     # (no GPU: painted on the CPU, light at work, held keys
                                                     # in as pressed), its stderr (a pipe nobody reads)
+python3 test/renew-hypr.py                          # in a real Hyprland (below): a new build of the app's
+                                                    # starts it again, back on its workspace, the keys left
+                                                    # in your terminal (or its, if it had them), fresh, on
+                                                    # its chat; in its first minute loaded in place; Reload
 python3 test/frost-hypr.py                          # in a real Hyprland (below): nothing blurred behind
                                                     # the window (a screenshot), Glassy all of it, bound
                                                     # again shown from the tray, its log
