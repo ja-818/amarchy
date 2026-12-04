@@ -16,7 +16,7 @@
 .chat .msg.claude .acts, .chat .msg.claude .acts li { margin: 0; padding: 0; }
 
 /* A table: a real table wide; a card per row on a phone (tableize). */
-.rtable-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-item); }
+.rtable-wrap { overflow-x: auto; border: 1px solid var(--box-border); border-radius: var(--radius-item); background: var(--box-bg); }
 .rtable { width: 100%; border-collapse: collapse; font-size: var(--caption); }
 .rtable th { text-align: left; padding: 8px 10px; color: var(--text-muted); font-weight: 700; font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; background: var(--box-bg); border-bottom: 1px solid var(--border); }
 .rtable td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--border-faint); line-height: 1.45; overflow-wrap: anywhere; }
@@ -24,7 +24,7 @@
 .rtable td.lead { font-weight: 700; color: var(--text); }
 .rtable code { font-size: 0.92em; padding: 1px 4px; border-radius: 4px; background: var(--code-bg); }
 @media (max-width: 600px) {
-  .rtable-wrap { border: 0; overflow: visible; }
+  .rtable-wrap { border: 0; overflow: visible; background: none; }
   .rtable thead { display: none; }
   .rtable, .rtable tbody, .rtable tr, .rtable td { display: block; width: auto; }
   .rtable tbody { display: flex; flex-direction: column; gap: 8px; }
@@ -35,7 +35,7 @@
 }
 
 /* A block to use (blockView): a row with its kind, name and quick action; open, all of it and its actions. */
-.artifacts { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius-item); overflow: hidden; }
+.artifacts { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; border: 1px solid var(--box-border); border-radius: var(--radius-item); background: var(--box-bg); overflow: hidden; }
 .art { position: relative; isolation: isolate; }
 /* The rule between two, drawn over the row: its hover never covers it (ui.css .ufold). */
 .art + .art::before { content: ""; position: absolute; inset: 0 0 auto; height: 1px; background: var(--border-faint); pointer-events: none; z-index: 1; }
@@ -106,7 +106,7 @@
 .chat .msg.claude a.art-btn.primary { color: var(--primary-text); }
 
 /* Its questions (choicesView): their options as buttons; past ones, as they were. */
-.choices { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-item); }
+.choices { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--box-border); border-radius: var(--radius-item); background: var(--box-bg); }
 .bq { display: flex; flex-direction: column; gap: 8px; }
 .bq + .bq { padding-top: 10px; border-top: 1px solid var(--border-faint); }
 .bq-q { font-weight: 600; overflow-wrap: anywhere; }
