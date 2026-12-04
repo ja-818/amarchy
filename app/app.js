@@ -460,18 +460,46 @@ function seenNow(id) {
 // GStreamer without its plugins, where a media element would end the page)
 // plays them itself: window.amarchyDesktopMedia (desktop/src/sound.rs).
 
-const sounds = { ctx: null, buffers: new Map() };
+//
+// Between sounds the audio is suspended (SOUND_IDLE after the last one ends),
+// not left running: a page whose audio runs keeps a playback stream going all
+// the while, which holds the computer's sound (a Bluetooth headset) awake and
+// came and went with every reload of the desktop app's page (Omarchy's shell
+// crashed on one, 2026-12-03). Started once by your key or tap, it may start
+// again by itself for the next sound.
+//
+// playing: the sounds under way; ran: it has run (you've used the page), so
+// it can start again without a key or tap.
+const sounds = { ctx: null, buffers: new Map(), playing: 0, idle: null, ran: false };
+const SOUND_IDLE = 5000;    // ms the audio stays on after the last sound ends
 
 function soundContext() {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return null;
   if (!sounds.ctx || sounds.ctx.state === "closed") {
-    sounds.ctx = new AC();
-    // Not allowed to start until you've used the page: it starts at your first key or tap.
-    const wake = () => { if (sounds.ctx && sounds.ctx.state === "suspended") sounds.ctx.resume().catch(() => {}); };
+    const ctx = sounds.ctx = new AC();
+    sounds.ran = false;
+    ctx.addEventListener("statechange", () => {
+      if (ctx !== sounds.ctx || ctx.state !== "running") return;
+      sounds.ran = true;
+      soundsIdle();
+    });
+    // Not allowed to start until you've used the page: it starts at your first
+    // key or tap (and is suspended again a moment on, if nothing plays).
+    const wake = () => { if (ctx === sounds.ctx && !sounds.ran && ctx.state === "suspended") ctx.resume().catch(() => {}); };
     for (const ev of ["pointerdown", "keydown", "touchend"]) window.addEventListener(ev, wake, { capture: true, passive: true });
   }
   return sounds.ctx;
+}
+
+// No sound under way: the audio suspended in a moment (unless one starts).
+function soundsIdle() {
+  clearTimeout(sounds.idle);
+  if (sounds.playing > 0 || !sounds.ctx) return;
+  sounds.idle = setTimeout(() => {
+    const ctx = sounds.ctx;
+    if (sounds.playing === 0 && ctx && ctx.state === "running") ctx.suspend().catch(() => {});
+  }, SOUND_IDLE);
 }
 
 // src: the sound's address; rate: faster and higher (1 as it is); volume: 0 to 1.
@@ -480,11 +508,16 @@ function playSound(src, { rate = 1, volume = 1 } = {}) {
   const lacks = window.amarchyDesktopMedia;
   if (lacks && !lacks.sounds) return lacks.play(src, { rate, volume });
   const ctx = soundContext();
-  let stopped = false, node = null, el = null;
+  let stopped = false, node = null, el = null, held = false;
+  // Counted as under way from the ask to its end, so the audio isn't
+  // suspended under it.
+  const hold = () => { if (!held) { held = true; sounds.playing++; clearTimeout(sounds.idle); } };
+  const letGo = () => { if (held) { held = false; sounds.playing--; soundsIdle(); } };
   const stop = () => {
     stopped = true;
     if (node) try { node.stop(); } catch (e) { /* ended */ }
     if (el) releaseAudio(el);
+    letGo();
   };
   const viaElement = () => {
     if (stopped) return;
@@ -496,6 +529,7 @@ function playSound(src, { rate = 1, volume = 1 } = {}) {
     el.play().catch(() => releaseAudio(el));
   };
   if (!ctx) { viaElement(); return stop; }
+  hold();
   (async () => {
     let buf = sounds.buffers.get(src);
     if (!buf) {
@@ -505,18 +539,30 @@ function playSound(src, { rate = 1, volume = 1 } = {}) {
       buf = await new Promise((ok, no) => { const p = ctx.decodeAudioData(data, ok, no); if (p && p.catch) p.catch(no); });
       sounds.buffers.set(src, buf);
     }
-    if (stopped) return;
-    // Not started yet (you haven't used the page): no sound, rather than one late.
-    if (ctx.state !== "running") await Promise.race([ctx.resume().catch(() => {}), new Promise((ok) => setTimeout(ok, 300))]);
-    if (ctx.state !== "running") return;
+    if (stopped) return false;
+    // Suspended between sounds: started again (it has run: no key or tap
+    // needed, a moment allowed). Not started yet (you haven't used the page):
+    // no sound, rather than one late.
+    if (ctx.state !== "running") {
+      await Promise.race([ctx.resume().catch(() => {}), new Promise((ok) => setTimeout(ok, sounds.ran ? 1500 : 300))]);
+    }
+    if (ctx.state !== "running") {
+      // One that ran and won't start again (the browser wants a key or tap
+      // after all): the next key or tap starts it.
+      if (sounds.ran && ctx === sounds.ctx) sounds.ran = false;
+      return false;
+    }
+    if (stopped) return false;
     node = ctx.createBufferSource();
     node.buffer = buf;
     node.playbackRate.value = rate;
     const gain = ctx.createGain();
     gain.gain.value = volume;
     node.connect(gain).connect(ctx.destination);
+    node.addEventListener("ended", letGo, { once: true });
     node.start();
-  })().catch(viaElement);
+    return true;
+  })().then((on) => { if (!on) letGo(); }, () => { letGo(); viaElement(); });
   return stop;
 }
 
