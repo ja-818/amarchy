@@ -352,7 +352,11 @@ def main():
         backups = sorted(str(p) for p in home.rglob("*.amarchy-bak.*"))
         check("a backup of each file it changed", len(backups) == 2, backups)
 
-        # Again: nothing new, nothing said, no backups.
+        # Again: nothing new, nothing said, no backups, the shell left alone
+        # (an amarchy update that changed nothing of Omarchy's: on Omarchy 4.5
+        # a rescan reloads every plugin of the shell, and one on each update
+        # set off a crash in Quickshell).
+        calls_before = (home / "shell-calls").read_text()
         r2 = run(env)
         check("second run changes nothing", snapshot(home) == after and not r2.stdout.startswith("\x1b[1m"), r2.stdout)
         check("second run: systemd not reloaded for nothing",
@@ -362,6 +366,8 @@ def main():
         check("second run: Hyprland not reloaded for nothing", reloads == 1, reloads)
         check("second run: the shell's plugins not reloaded for nothing",
               "reloadPlugins" not in (home / "shell-calls").read_text())
+        check("second run: the running shell isn't asked anything (no rescan)",
+              (home / "shell-calls").read_text() == calls_before, (home / "shell-calls").read_text()[len(calls_before):])
 
         # An update that changes the Ⓐ's files: the shell doesn't see them
         # through the link, so the bar is made to load them, once, each way
@@ -508,8 +514,12 @@ def main():
         check("taken off the bar, it stays off", "amarchy.chats" not in sum(layout.values(), []), layout)
 
         # Uninstall: every file as it was.
+        calls_before = (home / "shell-calls").read_text()
         r = run(env, "--uninstall")
         check("uninstall runs", r.returncode == 0, r.stderr)
+        check("uninstall tells the shell the Ⓐ went, once",
+              (home / "shell-calls").read_text()[len(calls_before):].count("shell rescanPlugins") == 1,
+              (home / "shell-calls").read_text()[len(calls_before):])
         gone = snapshot(home)
         for f in (".config/hypr/hyprland.lua", ".config/omarchy/extensions/omarchy-menu.jsonc"):
             check(f"uninstall leaves {f} as it was", gone.get(f) == before.get(f),
@@ -610,8 +620,9 @@ def main():
         (home / ".config/omarchy/shell.json").write_text(json.dumps(c, indent=2) + "\n")
         (home / "shell-calls").unlink()
         r = run(env)
-        check("put back on the left, it stays there", entry(home)[0] == "left"
-              and "moveBarWidget" not in (home / "shell-calls").read_text(), (entry(home), r.stdout))
+        asked = (home / "shell-calls").read_text() if (home / "shell-calls").exists() else ""
+        check("put back on the left, it stays there, the shell not asked anything", entry(home)[0] == "left"
+              and not asked, (entry(home), asked, r.stdout))
 
     # The same with no shell running, or one without moveBarWidget: in
     # shell.json, the entry as it was (its settings too), after the tray.
@@ -700,6 +711,8 @@ def main():
             f.write('\ndofile("/gone/hypr/amarchy.lua") -- amarchy\n')
         r = run(env)
         check("off Omarchy, install runs", r.returncode == 0, r.stderr)
+        check("off Omarchy, no shell asked anything", not (home / "shell-calls").exists()
+              or "rescanPlugins" not in (home / "shell-calls").read_text())
         check("off Omarchy, the old load line goes", "-- amarchy" not in (home / ".config/hypr/hyprland.lua").read_text())
         check("off Omarchy, no plugin", not (home / ".config/omarchy/plugins/amarchy.chats").exists())
         with open(home / ".config/hypr/hyprland.lua", "a") as f:

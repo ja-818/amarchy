@@ -504,7 +504,14 @@ install_home() {
     did+=("the Ⓐ in the bar")
     linked=1
   fi
-  shell_ask rescanPlugins >/dev/null || true
+  # The running shell told of a link just made, and only then: on Omarchy
+  # 4.5 a rescan is a whole reload of the shell's plugins (every panel, the
+  # bar's widgets, its audio), and one asked on every amarchy update set off
+  # a crash in Quickshell (its PipeWire, as an audio stream came or went).
+  # An update leaves the shell alone unless the Ⓐ changed (plugin_fresh).
+  if [[ -n $linked ]]; then
+    shell_ask rescanPlugins >/dev/null || true
+  fi
   # On the bar the first time, on its right side among Omarchy's icons (after
   # the tray): through the running shell, else in shell.json (read when the
   # shell starts).
@@ -574,11 +581,13 @@ remove_home() {
     fi
     rm -f "$shell_made"
   fi
+  # The running shell told it's gone (a link it no longer finds), and only
+  # then: an install where Omarchy isn't (or no longer is) asks nothing.
   if [[ -L $plugin_dir ]]; then
     rm -f "$plugin_dir"
     did+=("the Ⓐ in the bar")
+    shell_ask rescanPlugins >/dev/null || true
   fi
-  shell_ask rescanPlugins >/dev/null || true
   rm -f "$placed" "$on_right" "$plugin_read" "$plugin_read_old"
   hypr_line ""
   menu_block ""
