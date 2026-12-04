@@ -65,6 +65,11 @@ for k in ("AMARCHY_SESSION", "AMARCHY_SENT_BY", "TMUX"):
 loader = importlib.machinery.SourceFileLoader("amarchy_under_test", str(ROOT / "bin/amarchy"))
 am = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
 loader.exec_module(am)
+# The app's pages from a copy of a test's own (APP_PAGES=<folder>), which it
+# changes as an update does: a new build, for the open page to load
+# (desktop/test/renew-hypr.py).
+if os.environ.get("APP_PAGES"):
+    am.APP_PAGES = Path(os.environ["APP_PAGES"])
 sys.path.insert(0, str(ROOT / "test")); import isolate; isolate.timers(am); isolate.downloads(am)      # (test/isolate.py: none of this machine's automations, nor its big downloads)
 am.app_key()
 am.migrate()

@@ -19,10 +19,7 @@ pub fn make(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open" => crate::show(app),
-            "reload" => {
-                crate::show(app);
-                crate::find(app);
-            }
+            "reload" => crate::reload(app),
             "log" => {
                 use tauri_plugin_opener::OpenerExt;
                 let _ = app.opener().open_path(crate::journal::file().to_string_lossy(), None::<&str>);

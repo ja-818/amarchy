@@ -11,6 +11,7 @@ mod glass;
 mod journal;
 mod links;
 mod notify;
+mod place;
 mod platform;
 mod sound;
 mod tailnet;
@@ -96,6 +97,14 @@ pub struct Shell {
     handoff: Mutex<Option<(Instant, Vec<String>)>>,
     /// When its page's process last ended, to tell a crash from a crash loop.
     crashes: Mutex<Vec<Instant>>,
+    /// When this one started: a new build its page asks for in its first
+    /// minute is loaded in place (renew: never a loop of starts).
+    started: Instant,
+    /// Started for a new build of the app's (--fresh): its first page opened
+    /// past what its service worker kept (?fresh=, as app.js asks it).
+    fresh: Mutex<Option<String>>,
+    /// A start for a new build that didn't happen: its page loaded in place.
+    in_place: AtomicBool,
 }
 
 struct Args {
@@ -109,10 +118,12 @@ struct Args {
     /// where it was (its route).
     after: Option<u32>,
     route: Option<String>,
+    /// Started again for a new build of the app's (renew): its stamp.
+    fresh: Option<String>,
 }
 
 fn args(argv: &[String]) -> Result<Args, String> {
-    let mut a = Args { url: None, server: None, hidden: false, link: Link::from_args(argv), restart: false, after: None, route: None };
+    let mut a = Args { url: None, server: None, hidden: false, link: Link::from_args(argv), restart: false, after: None, route: None, fresh: None };
     let mut it = argv.iter().skip(1);
     while let Some(arg) = it.next() {
         match arg.as_str() {
@@ -125,6 +136,7 @@ fn args(argv: &[String]) -> Result<Args, String> {
             "--restart" => a.restart = true,
             "--after" => a.after = it.next().and_then(|p| p.parse().ok()),
             "--route" => a.route = it.next().filter(|r| r.starts_with("#/") && r.len() < 300).cloned(),
+            "--fresh" => a.fresh = it.next().filter(|b| build_stamp(b)).cloned(),
             s if s.starts_with("amarchy://") => {
                 if Link::parse(s).is_none() {
                     return Err(format!("{s} isn't a chat's link (amarchy://chat/<machine>/<id>)"));
@@ -209,6 +221,9 @@ fn main() {
         beat: Arc::new(Mutex::new(Instant::now())),
         handoff: Mutex::new(None),
         crashes: Mutex::new(Vec::new()),
+        started: Instant::now(),
+        fresh: Mutex::new(start.fresh.clone()),
+        in_place: AtomicBool::new(false),
     };
     let hidden = start.hidden;
     let restart_only = start.restart;
@@ -348,7 +363,7 @@ fn hand_over(_argv: &[String]) -> bool {
 fn wait_gone(pid: u32) {
     #[cfg(target_os = "linux")]
     for _ in 0..100 {
-        if !std::path::Path::new(&format!("/proc/{pid}")).exists() {
+        if !running(pid) {
             return;
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
@@ -360,11 +375,23 @@ fn wait_gone(pid: u32) {
     }
 }
 
+/// Whether a process runs: there, and not one that ended that its parent
+/// hasn't collected yet (a zombie: its window gone all the same, so a start
+/// after it doesn't wait out the 10 s for nothing).
+#[cfg(target_os = "linux")]
+fn running(pid: u32) -> bool {
+    match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
+        Ok(stat) => stat.rsplit_once(')').is_none_or(|(_, rest)| !rest.trim_start().starts_with(['Z', 'X'])),
+        Err(_) => false,
+    }
+}
+
 /// The one window: amarchy, or while it's looked for, the window's own page.
 fn window(app: &AppHandle, hidden: bool) -> tauri::Result<WebviewWindow> {
     let origin = app.state::<Shell>().origin.clone();
     let opener = app.clone();
     let out = app.clone();
+    let renewer = app.clone();
     let omarchy = platform::omarchy();
     let win = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
         .title("Amarchy")
@@ -395,7 +422,8 @@ fn window(app: &AppHandle, hidden: bool) -> tauri::Result<WebviewWindow> {
                 return true;
             }
             if origin.lock().unwrap().as_ref().map(|o| o.origin()) == Some(u.origin()) {
-                return true;
+                // A new build of the app's, on Omarchy: started again for it, not loaded in place.
+                return !(omarchy && renew(&renewer, u));
             }
             // Anywhere else (a link in a reply, a sign-in): your browser.
             outward(&opener, u);
@@ -655,27 +683,53 @@ fn again(app: &AppHandle, argv: &[String]) {
 }
 
 /// Starts again on the build installed now (the one that asked, argv0):
-/// hidden if it was, on the chat it was on.
+/// hidden if it was, on the chat it was on (install.sh's --restart).
 pub fn restart(app: &AppHandle, exe: Option<&str>) {
+    restart_with(app, exe, None, None);
+}
+
+/// Starts again (restart): on Hyprland, where its window is and with the
+/// keys left where they are (place.rs); fresh, for a new build of the app's
+/// (its first page past what its service worker kept); route, where to
+/// (else where it is). False when no new one started: this one goes on.
+fn restart_with(app: &AppHandle, exe: Option<&str>, fresh: Option<&str>, route: Option<String>) -> bool {
     let exe = exe
         .filter(|e| std::path::Path::new(e).is_absolute() && std::path::Path::new(e).is_file())
         .map(std::path::PathBuf::from)
         .or_else(|| std::env::current_exe().ok().map(|p| std::path::PathBuf::from(p.to_string_lossy().trim_end_matches(" (deleted)"))));
-    let Some(exe) = exe else { return };
+    let Some(exe) = exe else { return false };
     let w = main_window(app);
     let hidden = !w.as_ref().and_then(|w| w.is_visible().ok()).unwrap_or(true);
-    let route = w.and_then(|w| w.url().ok()).filter(|u| !own_page(u)).and_then(|u| u.fragment().map(|f| format!("#{f}")));
-    let mut cmd = std::process::Command::new(exe);
-    cmd.arg("--after").arg(std::process::id().to_string());
+    let route = route.or_else(|| w.and_then(|w| w.url().ok()).filter(|u| !own_page(u)).and_then(|u| u.fragment().map(|f| format!("#{f}"))));
+    let mut args = vec!["--after".to_string(), std::process::id().to_string()];
     if hidden {
-        cmd.arg("--hidden");
+        args.push("--hidden".into());
     }
-    if let Some(r) = route.filter(|r| r.starts_with("#/")) {
-        cmd.arg("--route").arg(r);
+    if let Some(r) = route.filter(|r| r.starts_with("#/") && r.len() < 300) {
+        args.extend(["--route".into(), r]);
+    }
+    if let Some(b) = fresh.filter(|b| build_stamp(b)) {
+        args.extend(["--fresh".into(), b.to_string()]);
     }
     if let Some(u) = app.state::<Shell>().given.clone() {
-        cmd.arg("--url").arg(u.as_str());
+        args.extend(["--url".into(), u.to_string()]);
     }
+    // A window that shows, on Hyprland: Hyprland starts the new one, so it
+    // comes up where this one is, not on the workspace you're on, and takes
+    // the keys only if this one had them.
+    if !hidden && platform::omarchy() {
+        if let Some(place) = place::Place::of(std::process::id()) {
+            let argv: Vec<String> = std::iter::once(exe.to_string_lossy().into_owned()).chain(args.iter().cloned()).collect();
+            if place.start(&argv, &place::env()) {
+                log::info!("starting again through Hyprland: on workspace {}{}", place.workspace(), if place.focused() { "" } else { ", the keys left where they are" });
+                quit(app);
+                return true;
+            }
+            log::warn!("Hyprland didn't start it: started here, where the desktop puts it");
+        }
+    }
+    let mut cmd = std::process::Command::new(exe);
+    cmd.args(&args);
     if let Some(e) = journal::stderr_for_child() {
         cmd.stderr(e).env("AMARCHY_DESKTOP_STDERR", "given");
     }
@@ -684,9 +738,82 @@ pub fn restart(app: &AppHandle, exe: Option<&str>) {
         use std::os::unix::process::CommandExt;
         cmd.process_group(0);
     }
-    if cmd.spawn().is_ok() {
-        quit(app);
+    match cmd.spawn() {
+        Ok(_) => {
+            quit(app);
+            true
+        }
+        Err(e) => {
+            log::error!("couldn't start again: {e}");
+            false
+        }
     }
+}
+
+/// How long a start loads a new build of the app's in place rather than
+/// start again (its page still finding one newer than it was started for:
+/// never a loop of starts).
+const RENEW_AFTER: Duration = Duration::from_secs(60);
+
+/// A new build of the app's, its page about to load it in place (app.js
+/// loadWhenSafe: ?fresh=<build>): on an Omarchy desktop, started again for it
+/// instead, as quitting and opening it again does. Loaded in place, on
+/// Julian's M5 (Asahi's GPU driver, the window see-through) the window drew
+/// nothing more, the app alive and its page fine, until it was quit
+/// (2026-12-04, two updates in a row; opening it again only showed the same
+/// window). True when it's starting again (the page's load called off).
+fn renew(app: &AppHandle, u: &Url) -> bool {
+    let Some(build) = fresh_build(u) else { return false };
+    let shell = app.state::<Shell>();
+    if shell.in_place.swap(false, Ordering::SeqCst) || shell.started.elapsed() < renew_after() {
+        return false;
+    }
+    log::info!("a new build of the app ({build}): starting again for it");
+    let route = u.fragment().map(|f| format!("#{f}"));
+    let (app, u) = (app.clone(), u.clone());
+    let _ = app.clone().run_on_main_thread(move || {
+        if !restart_with(&app, None, Some(&build), route) {
+            log::warn!("couldn't start again for the new build: loaded in place");
+            app.state::<Shell>().in_place.store(true, Ordering::SeqCst);
+            if let Some(w) = main_window(&app) {
+                let _ = w.navigate(u);
+            }
+        }
+    });
+    true
+}
+
+/// RENEW_AFTER (a test's own, in a build with its hooks).
+fn renew_after() -> Duration {
+    #[cfg(feature = "test-hooks")]
+    if let Some(s) = std::env::var("AMARCHY_DESKTOP_RENEW_AFTER").ok().and_then(|s| s.parse().ok()) {
+        return Duration::from_secs(s);
+    }
+    RENEW_AFTER
+}
+
+/// The build its page is loaded fresh for (its own address, ?fresh=<build>), if that's what this is.
+fn fresh_build(u: &Url) -> Option<String> {
+    if u.path() != "/" {
+        return None;
+    }
+    u.query_pairs().find(|(k, _)| k == "fresh").map(|(_, v)| v.into_owned()).filter(|b| build_stamp(b))
+}
+
+/// A build's stamp as the app gives it (app_build: hex), or a word.
+fn build_stamp(b: &str) -> bool {
+    !b.is_empty() && b.len() <= 64 && b.chars().all(|c| c.is_ascii_alphanumeric())
+}
+
+/// The tray's Reload: on Omarchy a fresh start (where it was, as an update's),
+/// what brings back a window that drew nothing more; elsewhere its page
+/// looked for and loaded again.
+pub fn reload(app: &AppHandle) {
+    if platform::omarchy() && app.state::<Shell>().target.lock().unwrap().is_some() && restart_with(app, None, Some("reload"), None) {
+        return;
+    }
+    show(app);
+    find(app);
 }
 
 /// A notification clicked: the window, on its route (a chat), at the card it
@@ -811,8 +938,15 @@ fn go(app: &AppHandle, t: &Target, link: Option<&Link>) {
     go_url(app, t, t.open_url(link));
 }
 
-fn go_url(app: &AppHandle, t: &Target, url: Url) {
+fn go_url(app: &AppHandle, t: &Target, mut url: Url) {
     let shell = app.state::<Shell>();
+    // Started for a new build of the app's (--fresh): its first page past
+    // what its service worker kept, as the page itself asks it (app.js).
+    if let Some(b) = shell.fresh.lock().unwrap().take() {
+        if !url.query_pairs().any(|(k, _)| k == "fresh") {
+            url.query_pairs_mut().append_pair("fresh", &b);
+        }
+    }
     *shell.origin.lock().unwrap() = Some(t.origin());
     *shell.target.lock().unwrap() = Some(t.clone());
     let Target::Local { port, .. } = t else {
@@ -1087,6 +1221,12 @@ fn test_hooks(app: AppHandle) {
                         }
                         serde_json::json!(true)
                     }
+                    // The tray's Reload, as clicked.
+                    ("reload", _) => {
+                        let a = app.clone();
+                        let _ = app.run_on_main_thread(move || reload(&a));
+                        serde_json::json!(true)
+                    }
                     ("hang", _) => {
                         let _ = app.run_on_main_thread(|| std::thread::sleep(Duration::from_secs(60)));
                         serde_json::json!(true)
@@ -1153,6 +1293,39 @@ mod tests {
         assert_eq!(parse_color("rgb(26 27 38 / 50%)"), Some(Color(26, 27, 38, 0xff)));
         assert_eq!(parse_color("red"), None);
         assert_eq!(parse_color("#fff"), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_process_that_ended_is_gone() {
+        assert!(running(std::process::id()));
+        let mut child = std::process::Command::new("true").spawn().unwrap();
+        let pid = child.id();
+        for _ in 0..50 {
+            if !running(pid) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        // Ended, not collected yet (a zombie): gone all the same.
+        assert!(std::path::Path::new(&format!("/proc/{pid}")).exists() && !running(pid));
+        child.wait().unwrap();
+        assert!(!running(pid));
+    }
+
+    #[test]
+    fn a_new_build_its_page_loads() {
+        let u = |s: &str| Url::parse(s).unwrap();
+        assert_eq!(fresh_build(&u("http://127.0.0.1:7397/?fresh=6ee7060b698c#/today")).as_deref(), Some("6ee7060b698c"));
+        assert_eq!(fresh_build(&u("https://ja.tail7d3873.ts.net/?fresh=1#/s/x")).as_deref(), Some("1"));
+        // Not the app's own address, not fresh, or not a stamp: not a new build.
+        assert_eq!(fresh_build(&u("http://127.0.0.1:7397/#/today")), None);
+        assert_eq!(fresh_build(&u("http://127.0.0.1:7397/api/x?fresh=1")), None);
+        assert_eq!(fresh_build(&u("http://127.0.0.1:7397/?fresh=")), None);
+        assert_eq!(fresh_build(&u("http://127.0.0.1:7397/?fresh=a%20b")), None);
+        let a = args(&["x".into(), "--after".into(), "12".into(), "--route".into(), "#/today".into(), "--fresh".into(), "6ee7060b698c".into()]).unwrap();
+        assert_eq!((a.after, a.route.as_deref(), a.fresh.as_deref()), (Some(12), Some("#/today"), Some("6ee7060b698c")));
+        assert_eq!(args(&["x".into(), "--fresh".into(), "x;rm".into()]).unwrap().fresh, None);
     }
 
     #[test]
