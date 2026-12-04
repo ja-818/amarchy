@@ -1,15 +1,12 @@
-# Frosted boxes on a real Hyprland: the desktop app's window asks Hyprland
-# to blur what's behind what floats on its page, and nothing else
-# (desktop/src/frost.rs, app/ui.js uiFrost). On a see-through window over a
-# busy wallpaper (faded 0.86, as a rule of Calcifer's on ja does), the page
-# says where its boxes are, the window sets that region on its surface
-# (Wayland's ext-background-effect-v1), and Hyprland blurs behind them: in
-# a screenshot the wallpaper's lines are gone behind a card, sharp beside
-# it; with nothing asked, they're as sharp behind the card as beside it.
-# The region is the page's boxes, where they are in the window; told again
-# as the page scrolls; Glassy (Omarchy switched mode: Hyprland reloads) all
-# of the window; hidden and shown again (its surface made anew), set again.
-# The log says Hyprland blurs behind them (its blur on, no no_blur).
+# What the desktop app's window has Hyprland blur behind it, in a real
+# Hyprland (desktop/src/frost.rs, app/ui.js uiFrost): on a see-through window
+# over a busy wallpaper (faded 0.86, as a rule of Calcifer's on ja does),
+# with Hyprland's blur on and no no_blur rule (left to itself, Hyprland would
+# blur all of it), nothing: the wallpaper's lines as sharp behind a card as
+# beside it, the window's surface bound to the protocol with an empty
+# region. Glassy (Omarchy switched mode: Hyprland reloads): all of the
+# window. Hidden and shown again (its surface made anew): bound again. Its
+# log says what Hyprland does. It draws no frames of its own.
 #
 #   python3 desktop/test/frost-hypr.py
 #
@@ -144,75 +141,27 @@ def main():
             time.sleep(1.5)
             told = w.js("window.amarchyDesktopGlass")
             check(isinstance(told, dict) and told.get("frost") is True and told.get("mode") == "transparent",
-                  f"the page is told the desktop frosts what floats on it, in Transparent ({told})")
+                  f"the page is told the desktop can be told what to blur, in Transparent ({told})")
             f = w.do("frost")
-            check(isinstance(f, dict) and f.get("able") and f.get("surface") and f.get("region"),
-                  f"the window bound Hyprland's blur behind its surface, and set a region ({json.dumps(f)[:200]})")
-            said = w.js("JSON.parse(uiFrostState.sent || 'null')")
-            boxes = (said or {}).get("boxes") or []
-            # The region is the page's boxes, inside their edges (the page fills the window: no offset).
-            want = sorted([[int(-(-x // 1)), int(-(-y // 1)), int((x + bw) // 1) - int(-(-x // 1)), int((y + bh) // 1) - int(-(-y // 1))]
-                           for x, y, bw, bh, r in boxes if r < 1])
-            got = sorted(f.get("region") or [])
-            square = [b for b in want if b in got]
-            check(boxes and len(square) == len(want), f"its region is the page's boxes, where they are in the window ({len(square)} of {len(want)}; {got[:3]} for {want[:3]})")
-            check("frost: the desktop blurs behind what floats on the page" in logf.read_text(), "its log says the desktop blurs behind what floats on it")
+            check(isinstance(f, dict) and f.get("able") and f.get("surface") and f.get("region") == [],
+                  f"the window bound Hyprland's protocol on its surface, nothing to blur ({json.dumps(f)[:200]})")
+            check("frost: the desktop takes what to blur behind the window from it" in logf.read_text(), "its log says so")
             hyprctl("reload")       # (what it says of Hyprland is asked again on a reload)
             time.sleep(1.5)
-            check("frost: Hyprland blurs behind its boxes" in logf.read_text(),
-                  f"and that Hyprland does: its blur on, no no_blur on the window ({[l for l in logf.read_text().splitlines() if 'frost' in l][-1:]})")
-
-            # In a screenshot: behind a card, the wallpaper's lines gone; beside it, sharp.
+            check("frost: Hyprland blurs what the window asks" in logf.read_text(),
+                  f"and that Hyprland does: its blur on, no no_blur ({[l for l in logf.read_text().splitlines() if 'frost' in l][-1:]})")
+            # In a screenshot: behind a card, the wallpaper's lines as sharp as beside it.
             w.js("boardTab('projects'); 1")
             card = w.wait("(() => { const c = [...document.querySelectorAll('.tcard[data-id]')].find((c) => { const r = c.getBoundingClientRect();"
                           " return c.offsetParent && r.top > 40 && r.bottom < innerHeight && r.height > 40; });"
                           " if (!c) return null; const r = c.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()", timeout=20)
             time.sleep(1)
             x, y, cw, ch = card
-            inside = [x + cw * 0.55, y + 4, cw * 0.3, min(ch - 8, 30)]           # its empty right half, under its title's line
+            inside = [x + cw * 0.55, y + 4, cw * 0.3, min(ch - 8, 30)]
             beside = [8, y + 4, max(16, x - 16), min(ch - 8, 30)] if x > 40 else [x + cw + 8, y + 4, 40, min(ch - 8, 30)]
-            on = w.shot(SHOTS / "frost-on.png")
-            # Nothing asked: the page's tracker hushed, an empty region set.
-            w.js("window.uiFrostSoon = () => {}; window.webkit.messageHandlers.amarchyFrost.postMessage(JSON.stringify({boxes: []})); 1")
-            time.sleep(1)
-            off = w.shot(SHOTS / "frost-off.png")
-            s = {"in_on": sharpness(on, inside), "in_off": sharpness(off, inside), "by_on": sharpness(on, beside), "by_off": sharpness(off, beside)}
-            check(s["in_off"] > 0 and s["in_on"] < s["in_off"] * 0.5, f"behind a card, the wallpaper blurred (its fine lines: {s['in_on']:.4f} frosted, {s['in_off']:.4f} not)")
-            check(abs(s["by_on"] - s["by_off"]) <= max(0.002, s["by_off"] * 0.25), f"beside it, as sharp either way ({s['by_on']:.4f}, {s['by_off']:.4f})")
-            w.js("location.reload(); 1")
-            w.wait("!!document.querySelector('.tcard[data-id]') && typeof uiFrostState !== 'undefined' && !!uiFrostState.sent", timeout=40)
-            time.sleep(1)
-
-            # A long chat open, scrolled: the region where its boxes are now; what it costs a frame.
-            w.js("boardOpen('desk-long'); 1")
-            w.wait("[...document.querySelectorAll('.chat-scroll')].some((s) => s.offsetParent && s.scrollHeight > s.clientHeight + 400)", timeout=30)
-            time.sleep(1.5)
-            cost = w.js("""
-              const s = [...document.querySelectorAll('.chat-scroll')].find((x) => x.offsetParent);
-              const was = uiFrostNow; let n = 0, ms = 0;
-              window.uiFrostNow = () => { const t = performance.now(); was(); ms += performance.now() - t; n++; };
-              for (let i = 0; i < 30; i++) { s.scrollTop -= 40; await new Promise((r) => requestAnimationFrame(() => r())); }
-              await new Promise((r) => setTimeout(r, 400));
-              window.uiFrostNow = was;
-              return [n, ms / Math.max(n, 1)];""", timeout=30)
-            time.sleep(0.8)
-            f = w.do("frost")
-            said = w.js("JSON.parse(uiFrostState.sent || 'null')")
-            boxes = (said or {}).get("boxes") or []
-            want = sorted([[int(-(-x // 1)), int(-(-y // 1)), int((x + bw) // 1) - int(-(-x // 1)), int((y + bh) // 1) - int(-(-y // 1))]
-                           for x, y, bw, bh, r in boxes if r < 1])
-            got = sorted(f.get("region") or [])
-            check(len(boxes) > 3 and all(b in got for b in want), f"a long chat scrolled: its region where its boxes are now ({len(want)} boxes, {len(got)} rects)")
-            check(cost and cost[0] >= 10 and cost[1] < 4, f"told on every frame it scrolled, a few milliseconds at most each, on the CPU ({cost and cost[0]} frames, {cost and round(cost[1], 2)} ms)")
-            bubble = w.js("(() => { const b = [...document.querySelectorAll('.chat .msg.user .bubble')].map((e) => e.getBoundingClientRect())"
-                          ".find((r) => r.top > 80 && r.bottom < innerHeight - 160 && r.width > 120); return b ? [b.left, b.top, b.width, b.height] : null; })()")
-            if bubble:
-                bx, by, bw, bh = bubble
-                inside = [bx + 4, by + 2, min(bw - 8, 60), max(4, min(bh - 4, 6))]
-                on = w.shot(SHOTS / "chat-on.png")
-                check(sharpness(on, inside) < 0.006, f"behind your bubble, the wallpaper blurred ({sharpness(on, inside):.4f})")
-            w.js("boardBack(); 1")
-            time.sleep(1)
+            on = w.shot(SHOTS / "sharp.png")
+            s = {"in": sharpness(on, inside), "by": sharpness(on, beside)}
+            check(s["in"] > 0.002 and s["by"] > 0.002, f"nothing blurred: the wallpaper's lines behind a card and beside it ({s['in']:.4f}, {s['by']:.4f})")
 
             # Glassy: Omarchy writes its toggle and reloads Hyprland: all of the window frosted.
             (toggles / "window-glassy.lua").write_text('o.window(".*", { opacity = "0.75 0.75" })\n')
@@ -231,12 +180,11 @@ def main():
             for _ in range(40):
                 time.sleep(0.25)
                 back = w.do("frost")
-                if back and back.get("region") and len(back["region"]) > 1:
+                if back and back.get("region") == []:
                     break
-            check(back and len(back.get("region") or []) > 1, f"back to Transparent: its boxes again ({len((back or {}).get('region') or [])})")
+            check(back is not None and back.get("region") == [], f"back to Transparent: nothing blurred again ({(back or {}).get('region')})")
 
             # Hidden (closed to the tray) and shown again: a new surface, the region set on it.
-            before = w.do("frost").get("region")
             w.do("close")
             time.sleep(1)
             hidden = w.do("frost")
@@ -248,9 +196,8 @@ def main():
                 again = w.do("frost")
                 if again and again.get("surface"):
                     break
-            now = w.js("JSON.parse(uiFrostState.sent || 'null')")
-            check(again and again.get("surface") and again.get("region"),
-                  f"shown again: a region set on its new surface ({(again or {}).get('surface')}, {len((again or {}).get('region') or [])} boxes; before: {len(before or [])}; the page says {len((now or {}).get('boxes') or [])})")
+            check(again and again.get("surface") and again.get("region") == [],
+                  f"shown again: bound again on its new surface, nothing to blur ({again})")
             # Still, it draws nothing: setting a region makes no frames of its own.
             time.sleep(2)
             a = w.do("frost").get("drawn", 0)

@@ -575,7 +575,7 @@ def omarchy_desktop(remote):
                   and "frost: not a Wayland window (X11)" in log,
                   f"an X window: nothing blurred behind its boxes, the page told so, its log says why ({frost})")
             ground = w.js("getComputedStyle(document.querySelector('.composer, .tcard[data-id], .searchbox')).backgroundColor")
-            check("0.97" in str(ground), f"and what floats on it on the darker ground, as on any see-through window ({ground})")
+            check("0.98" in str(ground), f"and what floats on it on the dark ground, as on any see-through window ({ground})")
             # Old frames through the glass: WebKit draws what changes, and the
             # page draws its whole window again a few frames after a big change.
             damage = w.do("drawing").get("damage") or {}

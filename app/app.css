@@ -248,17 +248,15 @@ html.on-omarchy[data-omarchy-windows="glassy"] .desk-root {
 }
 /* What floats on a window you can see through (Transparent and Glassy):
    the bubbles, the box you write in, the buttons, the cards, the menus.
-   Each wears a darker ground of the terminal's background (lighter on a
-   light theme), nearly solid, so it reads over a busy wallpaper and stands
-   off the window as a pane of smoked glass; and the desktop blurs what's
-   behind each one, when it can (app/ui.js uiFrost, desktop/src/frost.rs),
-   the rest of the window as see-through as before, the wallpaper sharp.
-   Its components take it through their tokens (ui.css), hovered and
-   pressed over the same ground. */
+   Each wears a dark ground, the terminal's background nearly black (nearly
+   white on a light theme), almost solid, so it reads over a busy wallpaper
+   and stands off the window, the wallpaper sharp around it (nothing blurred:
+   app/ui.js uiFrost). Its components take it through their tokens (ui.css),
+   hovered and pressed over the same ground. */
 html.on-omarchy:not([data-omarchy-windows="opaque"]) {
-  --float-tone: light-dark(color-mix(in srgb, var(--term-background, var(--surface)) 35%, white),
-                           color-mix(in srgb, var(--term-background, var(--surface)) 35%, black));
-  --float-bg: color-mix(in srgb, var(--float-tone) 97%, transparent);
+  --float-tone: light-dark(color-mix(in srgb, var(--term-background, var(--surface)) 22%, white),
+                           color-mix(in srgb, var(--term-background, var(--surface)) 22%, black));
+  --float-bg: color-mix(in srgb, var(--float-tone) 98%, transparent);
   --float-hover: color-mix(in srgb, var(--text) 8%, var(--float-bg));
   --float-on: color-mix(in srgb, var(--text) 14%, var(--float-bg));
   --float-pressed: color-mix(in srgb, var(--text) 20%, var(--float-bg));

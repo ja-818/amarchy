@@ -121,15 +121,15 @@ desktop behind, the text solid.
 What floats on such a window (Transparent and Glassy: not
 `data-omarchy-windows="opaque"`) wears a ground of its own, so it reads over
 a busy wallpaper and stands off the window: `--float-tone` is
-`--term-background` with black in it (white, on a light theme:
-`light-dark()`), `--float-bg` that at 97%, and `--float-hover`, `--float-on`,
+`--term-background` nearly black (nearly white, on a light theme:
+`light-dark()`), `--float-bg` that at 98%, and `--float-hover`, `--float-on`,
 `--float-pressed` the text over it. app.css sets the components' grounds to
 them there (`--control-*`, `--selected-bg`, `--code-bg`, `--ask-bg`, the
 bubbles' `--bubble-user-bg`, `--chat-them-bg`, `--chat-you-bg`,
 `--chat-day-bg`, and ui.css's `--card-*`, `--button-*`, `--composer-bg`,
 `--brief-bg`, `--fold-*`, `--tab-*`, `--search-bg`, `--tile-bg`, `--pick-bg`,
-`--score-bg`, `--slot-bg`), and the desktop blurs what's behind each of those
-boxes (app/ui.js `uiFrost`, `desktop/src/frost.rs`).
+`--score-bg`, `--slot-bg`). Nothing is blurred behind the window there but
+in Glassy (app/ui.js `uiFrost`, `desktop/src/frost.rs`).
 
 ## The terminals
 

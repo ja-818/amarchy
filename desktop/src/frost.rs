@@ -1,29 +1,28 @@
-// Frosted boxes on a see-through window. On an Omarchy desktop the window can
-// be see-through (glass.rs: Hyprland fades it as the terminals, or its page
-// paints as see-through as theirs in Glassy), and a busy wallpaper behind it
-// makes what floats on it hard to read: a chat's bubbles, the box you write
-// in, the buttons, the cards. So the window asks the desktop to blur what's
-// behind those boxes only (the Wayland protocol ext-background-effect-v1,
-// which Hyprland has since 0.53, KWin too), and the rest of the window stays
-// as it is, the wallpaper behind it sharp: the boxes frosted glass floating
-// over the picture. In Glassy the whole window is frosted, as Glassy's
-// terminals are (foot's blur=yes: everything behind them blurred).
+// What the desktop blurs behind the window. On an Omarchy desktop the
+// window can be see-through (glass.rs: Hyprland fades it as the terminals,
+// or its page paints as see-through as theirs in Glassy). Left to itself,
+// Hyprland blurs everything behind a see-through window; a terminal there
+// (foot) tells it what to blur instead (Wayland's ext-background-effect-v1,
+// which Hyprland has since 0.53, KWin too). So does this window: in Glassy
+// all of it, frosted as Glassy's terminals are; else nothing, the wallpaper
+// sharp behind the whole window, what floats on the page reading on its dark
+// ground (app.css). (Julian tried its boxes frosted alone, 2026-12-03, and
+// wanted them dark and the wallpaper sharp instead.)
 //
-// The page says what floats and where (app/ui.js uiFrost: its boxes'
-// rectangles in its own pixels, a box's round corners as its radius, sent to
-// window.webkit.messageHandlers.amarchyFrost whenever they move), and the
-// window turns that into the region its surface asks blurred: the page's
-// zoom applied, where the page is in the window added, round corners as
-// steps inside their curve (blur never shows past a box's edge). Wayland
-// applies it with the surface's next commit, the frame the page draws next,
-// so the frost moves with what scrolls.
+// The page says it (app/ui.js uiFrost: {"whole": true} or {"boxes": []}, to
+// window.webkit.messageHandlers.amarchyFrost); it could name boxes too, each
+// a rectangle of the page with its corners' radius, which the window would
+// turn into its surface's region (the page's zoom applied, where the page is
+// in the window added, round corners as steps inside their curve). Wayland
+// applies it with the surface's next commit. Set again on a new surface
+// (shown again), cleared while a page loads (the desktop's own way till one
+// says).
 //
-// Where the desktop can't (X11, a compositor without the protocol, macOS,
-// Windows) the page is told so (amarchyDesktopGlass.frost false) and sends
-// nothing: its boxes still wear the darker ground they wear on a see-through
-// window (app.css), readable without the frost. Hyprland blurs only when its
-// blur is on (decoration:blur:enabled) and the window has no no_blur rule:
-// the log says which, when it's not (frost::hypr_check).
+// Where the desktop can't be told (X11, a compositor without the protocol,
+// macOS, Windows) the page is told so (amarchyDesktopGlass.frost false) and
+// sends nothing. Hyprland blurs only when its blur is on
+// (decoration:blur:enabled) and the window has no no_blur rule: the log says
+// which (frost::hypr_check).
 
 use serde::Deserialize;
 
@@ -235,8 +234,10 @@ pub mod linux {
         manager: ExtBackgroundEffectManagerV1,
         /// The surface it's bound to (GTK's, by its address) and its effect.
         effect: Option<(usize, ExtBackgroundEffectSurfaceV1)>,
-        /// What the page asked last (applied again on a new surface).
+        /// What the page asked last (applied again on a new surface), and
+        /// whether a page of amarchy's has said anything since it loaded.
         asked: Ask,
+        said: bool,
         /// What was set last, in the surface.
         set: Option<Vec<Rect>>,
     }
@@ -275,7 +276,7 @@ pub mod linux {
             return;
         }
         let Some(dpy) = display() else {
-            log::info!("frost: not a Wayland window (X11): its boxes wear their darker ground only, nothing blurred behind them");
+            log::info!("frost: not a Wayland window (X11): the desktop blurs behind it as it sees fit");
             return;
         };
         // SAFETY: GTK's wl_display, which outlives the app's windows; the
@@ -285,7 +286,7 @@ pub mod linux {
         let (globals, mut queue) = match wayland_client::globals::registry_queue_init::<State>(&conn) {
             Ok(g) => g,
             Err(e) => {
-                log::warn!("frost: the desktop's globals couldn't be read ({e}): nothing blurred behind its boxes");
+                log::warn!("frost: the desktop's globals couldn't be read ({e}): the desktop blurs behind the window as it sees fit");
                 return;
             }
         };
@@ -293,26 +294,26 @@ pub mod linux {
         let compositor = globals.bind::<wl_compositor::WlCompositor, _, _>(&qh, 1..=4, ());
         let manager = globals.bind::<ExtBackgroundEffectManagerV1, _, _>(&qh, 1..=1, ());
         let (Ok(compositor), Ok(manager)) = (compositor, manager) else {
-            log::info!("frost: this desktop can't blur behind part of a window (no ext-background-effect-v1): its boxes wear their darker ground only");
+            log::info!("frost: this desktop can't be told what to blur behind the window (no ext-background-effect-v1): it does as it sees fit");
             return;
         };
         let mut state = State { blur: false };
         // Its capabilities come as it's bound.
         if let Err(e) = queue.roundtrip(&mut state) {
-            log::warn!("frost: the desktop didn't answer ({e}): nothing blurred behind its boxes");
+            log::warn!("frost: the desktop didn't answer ({e}): it blurs behind the window as it sees fit");
             return;
         }
         ABLE.store(state.blur, Ordering::SeqCst);
         log::info!(
             "frost: {}",
             if state.blur {
-                "the desktop blurs behind what floats on the page (ext-background-effect-v1): its bubbles, the box you write in, its buttons and cards"
+                "the desktop takes what to blur behind the window from it (ext-background-effect-v1): nothing (the wallpaper sharp), all of it in Glassy"
             } else {
-                "the desktop has ext-background-effect-v1 but doesn't blur: its boxes wear their darker ground only"
+                "the desktop has ext-background-effect-v1 but doesn't blur: nothing blurred behind the window, Glassy too"
             }
         );
         FROST.with(|f| {
-            *f.borrow_mut() = Some(Frost { conn, queue, state, compositor, manager, effect: None, asked: Ask::Nothing, set: None });
+            *f.borrow_mut() = Some(Frost { conn, queue, state, compositor, manager, effect: None, asked: Ask::Nothing, said: false, set: None });
         });
     }
 
@@ -377,9 +378,11 @@ pub mod linux {
             if self.effect.is_some() && self.set.as_ref() == Some(&rects) {
                 return;
             }
-            // Nothing asked and nothing set yet: no effect made for it (the
-            // desktop blurs a window as it always has, until a page asks).
-            if self.effect.is_none() && rects.is_empty() {
+            // No page of amarchy's has said anything (one loading, the
+            // window's own page): no effect made for it, the desktop does as
+            // it always has. Once one says "nothing", it's made all the same,
+            // its region empty: else Hyprland blurs a see-through window whole.
+            if self.effect.is_none() && rects.is_empty() && !self.said {
                 return;
             }
             let qh = self.queue.handle();
@@ -433,7 +436,7 @@ pub mod linux {
         CLOCK.with(|c| *c.borrow_mut() = Some(fc));
     }
 
-    /// The page's message (amarchyFrost): what floats on it, applied.
+    /// The page's message (amarchyFrost): what to blur behind it, applied.
     pub fn asked(view: &webkit2gtk::WebView, said: &str) {
         static WARNED: AtomicBool = AtomicBool::new(false);
         let Some(ask) = parse(said) else {
@@ -447,6 +450,7 @@ pub mod linux {
             let Some(fr) = f.as_mut() else { return false };
             let first = fr.set.is_none() && fr.effect.is_none();
             fr.asked = ask;
+            fr.said = true;
             fr.apply(view);
             first && fr.effect.is_some()
         });
@@ -456,11 +460,12 @@ pub mod linux {
         }
     }
 
-    /// A page starting to load: nothing frosted until it says what floats on it.
+    /// A page starting to load: the desktop's own way until it says.
     pub fn loading(view: &webkit2gtk::WebView) {
         FROST.with(|f| {
             if let Some(fr) = f.borrow_mut().as_mut() {
                 fr.asked = Ask::Nothing;
+                fr.said = false;
                 fr.apply(view);
             }
         });
@@ -532,9 +537,9 @@ pub mod linux {
             .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
             .and_then(|v| v.get("no_blur").and_then(|b| b.as_bool()));
         let said = match (on, no_blur) {
-            (Some(false), _) => "frost: Hyprland's blur is off (decoration:blur:enabled): its boxes wear their darker ground only".to_string(),
-            (_, Some(true)) => "frost: a window rule gives this window no_blur, so Hyprland blurs nothing behind it, its boxes included: take no_blur off amarchy's window for them to be frosted".to_string(),
-            (Some(true), Some(false)) => "frost: Hyprland blurs behind its boxes (its blur on, no no_blur on this window)".to_string(),
+            (Some(false), _) => "frost: Hyprland's blur is off (decoration:blur:enabled): nothing blurred behind the window, Glassy too".to_string(),
+            (_, Some(true)) => "frost: a window rule gives this window no_blur, so Hyprland blurs nothing behind it, Glassy's frost included".to_string(),
+            (Some(true), Some(false)) => "frost: Hyprland blurs what the window asks (its blur on, no no_blur on this window): nothing, all of it in Glassy".to_string(),
             _ => return,
         };
         let mut last = SAID.lock().unwrap();
