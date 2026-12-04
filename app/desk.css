@@ -118,7 +118,8 @@ body.desk .toast { top: 10px; right: 10px; left: auto; max-width: 420px; }
   white-space: nowrap;
 }
 .side-tab:hover { color: var(--text); background: var(--box-hover); }
-.side-tab.on { color: var(--selected-text); background: var(--box-on); border-color: var(--selected-border); }
+.side-tab.on { color: var(--tab-on-text); background: var(--tab-on-bg); border: var(--tab-on-border-width) solid var(--tab-on-border);
+               padding-inline: calc(12px - var(--tab-on-border-width) + 1px); }
 .side-btn {
   flex: none; width: var(--control-h); height: var(--control-h);
   display: grid; place-items: center;

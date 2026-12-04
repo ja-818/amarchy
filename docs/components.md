@@ -95,7 +95,7 @@ A theme can set any of them in its `vars`, and every screen changes at once:
 | `--slot-bg` | A bar's slot (uiTool, a tab, a chat's head buttons, the side panel's tabs) and a button drawn as its words alone: no box till you point at one |
 | `--brief-bg`, `--brief-border`, `--brief-radius`, `--brief-head`, `--brief-label`, `--brief-you` | A briefing: its card, its head, a row's label, your move's |
 | `--act-mark` | What's yours to do: a line's mark |
-| `--tab-bg`, `--tab-border`, `--tab-on-bg`, `--tab-count-bg` | Tabs, the one that's on, a count |
+| `--tab-bg`, `--tab-border`, `--tab-on-bg`, `--tab-on-text`, `--tab-on-border`, `--tab-on-border-width`, `--tab-count-bg` | Tabs: at rest, the one that's on (as the box you write in while you write: the box, its rule in the accent, as thick), its count |
 | `--search-bg`, `--search-border` | The search box |
 | `--composer-bg`, `--composer-border`, `--composer-border-width`, `--composer-radius`, `--composer-shadow`, `--composer-focus`, `--composer-send-bg`, `--composer-send-text`, `--composer-ghost` | The box you write in (a chat's, a terminal's message line): its ground, rule, corners, shadow, its rule while you write in it, Send, and a suggestion's gray text (uiGhost) |
 | `--score-flame`, `--score-cool`, `--score-ring`, `--score-flash`, `--score-bg`, `--score-border`, `--score-radius` | Your score's flame (and cooled), its goal ring, a fast reply's flash, its button |
