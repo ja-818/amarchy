@@ -574,8 +574,8 @@ def omarchy_desktop(remote):
             check(isinstance(frost, dict) and not frost.get("able") and w.js("window.amarchyDesktopGlass.frost") is False
                   and "frost: not a Wayland window (X11)" in log,
                   f"an X window: nothing blurred behind its boxes, the page told so, its log says why ({frost})")
-            ground = w.js("getComputedStyle(document.querySelector('.composer, .tcard[data-id], .searchbox')).backgroundColor")
-            check("0.98" in str(ground), f"and what floats on it on the dark ground, as on any see-through window ({ground})")
+            # The page's own frost needs Hyprland to say where the window is (backdrop.rs): none here.
+            check(not w.js("!!document.querySelector('.ui-backdrop')"), "no frost of the page's own where Hyprland doesn't say where the window is")
             # Old frames through the glass: WebKit draws what changes, and the
             # page draws its whole window again a few frames after a big change.
             damage = w.do("drawing").get("damage") or {}

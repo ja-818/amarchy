@@ -948,8 +948,8 @@ window closed.
   opened or closed, the other tab, a sheet), so nothing from the screen
   before is left showing; `AMARCHY_DESKTOP_WHOLE_FRAMES=1` draws every frame
   whole, at three or four times the CPU on a computer with no GPU. There it
-  also tells Hyprland what to blur behind it: nothing, but all of it in
-  Glassy ([On Omarchy](#on-omarchy)).
+  also frosts what floats on its page with a blurred copy of your wallpaper
+  ([On Omarchy](#on-omarchy)).
 - **Sounds**: its window plays them through GStreamer. On a computer without
   GStreamer's plugins (`gst-plugins-good`, `gst-plugins-base`,
   `gst-plugin-pipewire`), where a sound would crash its page, the app plays
@@ -1042,16 +1042,18 @@ with a terminal it's the same, and Omarchy's transparency key (Super +
 Backspace) does to it what it does to one. A switch of mode shows at once
 (Settings › Look says which).
 
-**What floats on it, dark**: on a window you can see through (Transparent
-and Glassy), a busy wallpaper behind would make the chat hard to read. So
-what floats on the page (the bubbles, the box you write in, every button, the
-cards, a reply's boxes, the menus) wears a dark ground, the terminal's
-background nearly black (nearly white on a light theme), almost solid, the
-text a step brighter, and the wallpaper stays sharp around it: the window tells Hyprland to blur
-nothing behind it (left to itself Hyprland blurs a see-through window
-whole), as a terminal there does; in Glassy all of it is frosted, as
-Glassy's terminals are. The desktop app's log says what Hyprland does, on a
-line starting `frost:`.
+**What floats on it, frosted**: on a window you can see through
+(Transparent), a busy wallpaper behind would make the chat hard to read. So
+behind what floats on the page (the bubbles, the box you write in, the
+buttons, the cards, a reply's boxes) amarchy draws a blurred copy of your
+wallpaper, lined up with the real one behind the window, and the boxes keep
+their own colors, a little see-through: frosted glass over the picture,
+with the wallpaper sharp everywhere else. It needs nothing of Omarchy's
+settings (Omarchy's Hyprland blurs nothing outside Glassy): the desktop app
+reads Omarchy's wallpaper and asks Hyprland where its window is. The window
+also tells Hyprland to blur nothing behind it, as a terminal does; in Glassy
+Hyprland frosts all of it, as Glassy's terminals. The desktop app's log says
+how, on lines starting `backdrop:` and `frost:`.
 
 **Which chats**: the board the desktop app shows. This machine's own amarchy
 when it has chats (or merges your other machines' in); else the first machine

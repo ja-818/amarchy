@@ -118,20 +118,14 @@ and says how see-through the terminals' backgrounds are, `--omarchy-glass`:
 `desktop/src/glass.rs`) they take that alpha, the ground transparent: the
 desktop behind, the text solid.
 
-What floats on such a window (Transparent and Glassy: not
-`data-omarchy-windows="opaque"`) wears a ground of its own, so it reads over
-a busy wallpaper and stands off the window: `--float-tone` is
-`--term-background` nearly black (nearly white, on a light theme:
-`light-dark()`), `--float-bg` that at 98%, and `--float-hover`, `--float-on`,
-`--float-pressed` the text over it. app.css sets the components' grounds to
-them there (`--control-*`, `--selected-bg`, `--code-bg`, `--ask-bg`, the
-bubbles' `--bubble-user-bg`, `--chat-them-bg`, `--chat-you-bg`,
-`--chat-day-bg`, and ui.css's `--card-*`, `--button-*`, `--composer-bg`,
-`--brief-bg`, `--fold-*`, `--tab-*`, `--search-bg`, `--tile-bg`, `--pick-bg`,
-`--score-bg`, `--slot-bg`). Nothing is blurred behind the window there but
-in Glassy (app/ui.js `uiFrost`, `desktop/src/frost.rs`). `--text` and
-`--text-muted` are the terminal's foreground a step brighter there (darker on
-a light theme): Hyprland fades the text with the window.
+What floats on such a window in Transparent is frosted by the page itself
+(app/ui.js `uiBackdrop`, `desktop/src/backdrop.rs`): a layer under
+everything shows a blurred copy of the wallpaper, veiled by
+`--backdrop-veil` (the terminal's background at 55%), only inside the
+boxes; with it on (`html.frost-backdrop`) the panes paint nothing
+(`--pane-bg`, `--surface-glass` transparent) and the solid grounds
+(`--card-bg`, `--ask-bg`, `--chat-them-bg`, `--chat-day-bg`, `--chat-you-bg`)
+are their own colors at 40% (the accent's 24%), so the frost shows through.
 
 ## The terminals
 

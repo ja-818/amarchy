@@ -288,6 +288,10 @@ pub fn follow(app: &AppHandle) {
                 crate::frost::hypr_check();
                 for line in BufReader::new(stream).lines() {
                     let Ok(line) = line else { break };
+                    // (What can move the window on its screen: the page's frost follows, backdrop.rs.)
+                    if crate::backdrop::moves(&line) {
+                        crate::backdrop::soon(&app);
+                    }
                     if line.starts_with("configreloaded>>") {
                         check(&app);
                         // (Its blur, or a rule's no_blur on this window, changed with it.)

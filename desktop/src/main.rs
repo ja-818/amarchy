@@ -6,6 +6,7 @@
 // microphone answered, and notifications with the window closed.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod backdrop;
 mod frost;
 mod glass;
 mod journal;
@@ -292,6 +293,10 @@ fn main() {
             }
         })
         .on_window_event(|window, event| {
+            // Its size changed: where its page is on the screen, again (backdrop.rs).
+            if matches!(event, WindowEvent::Resized(_)) && platform::omarchy() {
+                backdrop::soon(window.app_handle());
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let app = window.app_handle();
                 if !app.state::<Shell>().quitting.load(Ordering::SeqCst) {
@@ -941,9 +946,12 @@ fn page_loaded(app: &AppHandle, url: &Url) {
         return;
     }
     keep_background(app);
-    // Omarchy's window mode read again (a switch whose reload it missed).
+    // Omarchy's window mode read again (a switch whose reload it missed);
+    // the wallpaper's frost told to the new page (backdrop.rs).
     if platform::omarchy() {
         glass::check(app);
+        let a = app.clone();
+        std::thread::spawn(move || backdrop::check(&a, true));
     }
     if app.state::<Shell>().said.lock().unwrap().is_some() {
         say(app);
@@ -1104,6 +1112,8 @@ fn test_hooks(app: AppHandle) {
                         serde_json::json!({ "mode": g.mode.name(), "alpha": alpha, "from": g.from })
                     }
                     // What the window asks the desktop to blur, in its surface (frost.rs).
+                    // Where the window is on its screen, as the page's frost has it (backdrop.rs).
+                    ("backdrop", _) => serde_json::json!(backdrop::at().map(|a| [a.x, a.y, a.screen_w, a.screen_h])),
                     ("frost", _) => {
                         // (Kept on the window's thread: asked there.)
                         let (tx, rx) = std::sync::mpsc::channel();
