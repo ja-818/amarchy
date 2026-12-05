@@ -17159,8 +17159,9 @@ def hello():
             "dictation": {"ready": dictate_ready(), "engine": DICTATE_MODEL["name"]},
             # A cloud machine (track F): its Claude and GitHub signed in, and whether amarchy made it in a cloud.
             "claude": signin_brief("claude"), "github": signin_brief("github"), "cloud": cloud_self(),
-            # Whether a chat on Gemini can run here (see "Gemini"): one moves only to a machine where it can.
-            "gemini": gemini_state()}
+            # Whether a chat on Gemini can run here (see "Gemini"), and on which models: another
+            # machine's new chat offers them (a chat made there), and a Gemini chat moves only here if so.
+            "gemini": gemini_brief()}
 
 
 def machine_url_ok(url):
@@ -17931,7 +17932,7 @@ def board_view(st):
     machines = [{"name": me, "label": machine_label(), "icon": machine_icon(), "me": True, "on": True, "since": None, "error": None,
                  "update": None, "version": amarchy_version(), "seen": True,
                  "claude": signin.get("claude"), "github": signin.get("github"),
-                 "cloud": cloud_brief(own) if own else None,
+                 "cloud": cloud_brief(own) if own else None, "gemini": gemini_brief(),
                  "projects": [{"name": p["name"], "github": p.get("github")} for p in view.get("projects") or []]}]
     sessions = list(view.get("sessions") or [])
     tasks = list((view.get("today") or {}).get("tasks") or [])
@@ -17953,6 +17954,7 @@ def board_view(st):
                          "github": h.get("github") if h.get("github") in ("in", "out") else None,
                          "cloud": ({**made[name], "made_here": True} if name in made else
                                    cloud_brief(h["cloud"]) if isinstance(h.get("cloud"), dict) else None),
+                         "gemini": gemini_of(h),
                          "projects": [{"name": x.get("name"), "github": x.get("github")} for x in p.get("projects") or []
                                       if isinstance(x, dict) and isinstance(x.get("name"), str)]})
         if p.get("update"):
@@ -31262,6 +31264,24 @@ def gemini_state():
     (ready, else why not) and agy's version."""
     ok, why = gemini_ready()
     return {"ready": ok, "why": why, "installed": bool(agy_path())}
+
+
+def gemini_brief():
+    """gemini_state and its models, for the board's row of this machine and
+    for the other machines (hello): a new chat on another machine of yours
+    offers this one's Gemini models, and runs here when you pick one."""
+    g = gemini_state()
+    return {**g, "models": gemini_models() if g["ready"] else []}
+
+
+def gemini_of(h):
+    """Another machine's Gemini as its hello says it, kept to what the board takes."""
+    g = h.get("gemini") if isinstance(h, dict) else None
+    if not isinstance(g, dict):
+        return {"ready": False, "models": []}
+    models = [{k: m.get(k) for k in ("value", "displayName", "description", "supportsEffort", "supportedEffortLevels", "main")}
+              | {"harness": "gemini"} for m in g.get("models") or [] if isinstance(m, dict) and gemini_model(m.get("value"))]
+    return {"ready": bool(g.get("ready")) and bool(models), "models": models[:40]}
 
 
 GEMINI_MANIFEST = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/{platform}.json"

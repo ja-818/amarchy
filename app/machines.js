@@ -188,6 +188,14 @@ const WHERE_KEY = (repo) => `where:${repo}`;
 function whereMachines() { return machinesShown().filter((m) => m.me || (m.on && !m.update)); }
 function whereShown() { return whereMachines().length > 1; }
 
+// A machine's Gemini models ([] where agy isn't set up: bin/amarchy "Gemini").
+function geminiOf(m) { return (m && m.gemini && m.gemini.ready && Array.isArray(m.gemini.models)) ? m.gemini.models : []; }
+// The machine a new chat on Gemini runs on when the one it would isn't set up for it: this one, else another.
+function geminiMachine() {
+  const mine = ((app.view && app.view.models) || []).some((x) => x.harness === "gemini");
+  return whereMachines().find((m) => (m.me ? mine : geminiOf(m).length)) || null;
+}
+
 // A machine has that project (its GitHub address too, for one cloned elsewhere).
 function machineHas(m, repo) { return (m.projects || []).some((p) => (p.name || p) === repo); }
 function projectGithub(repo) {

@@ -1150,7 +1150,10 @@ briefings, its questions, permissions and plans as buttons, Stop, the queue,
 pictures, sleep, moves. Only its name changes ("Gemini wants to run a command").
 
 **Starting one.** In New chat, the model picker lists Gemini's models after
-Claude's once agy is set up on that machine (Gemini 4 Neon first). Pick one and
+Claude's once agy is set up on that machine (Gemini 4 Neon first). On a machine
+without it (your laptop's desktop app, say), it lists those of another machine
+of yours that has it, each saying where ("On amarchy"): pick one and the chat
+runs there. Pick one and
 the chat runs on Gemini for good: its model menu then offers Gemini's models
 only, as a conversation can't move between the two. From the CLI:
 `amarchy new <project> --model gemini-4-neon --prompt "..."`. The effort picker

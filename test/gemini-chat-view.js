@@ -181,6 +181,60 @@ async function run(browser, port, layout) {
   await p.context().close();
 }
 
+// Two machines: this one (a laptop) without Gemini, a server of yours with
+// it. New chat offers the server's Gemini models, each saying where; picked,
+// the chat runs there. Moved back to the laptop by hand, it says Gemini isn't
+// set up there.
+async function runTwo(browser, port, layout) {
+  const where = `${layout} (two machines)`;
+  const p = await page(browser, layout, port, { chats: CHATS });
+  await p.addInitScript(({ claude, gem }) => {
+    const parse = JSON.parse;
+    JSON.parse = function (text, ...rest) {
+      const v = parse.call(this, text, ...rest);
+      if (v && typeof v === "object" && Array.isArray(v.sessions) && "share" in v) {
+        v.models = claude;
+        v.gemini = { ready: false, why: "the Antigravity CLI (agy) isn't installed here", installed: false };
+        v.new_model = window.__newModel || "opus";
+        v.machines = [
+          { name: v.machine, label: "Laptop", me: true, on: true, seen: true, projects: [{ name: "proj" }, { name: "me" }], gemini: { ready: false, models: [] } },
+          { name: "srv", label: "Server", me: false, on: true, seen: true, projects: [{ name: "proj" }, { name: "me" }], gemini: { ready: true, models: gem } },
+        ];
+      }
+      return v;
+    };
+  }, { claude: CLAUDE_MODELS, gem: GEMINI_MODELS });
+  await p.route("**/api/new/model", (r) => { p.posts.push({ url: r.request().url(), body: r.request().postDataJSON() }); r.fulfill({ json: {} }); });
+  await p.goto("/#/today");
+  await ready(p);
+  await p.evaluate(() => go("#/new"));
+  const shown = (sel) => `[...document.querySelectorAll("${sel}")].find((b) => b.offsetParent)`;
+  check(where, await until(p, () => [...document.querySelectorAll(".pick.where")].some((b) => b.offsetParent)), "New chat, with Where (two machines)");
+  check(where, await p.evaluate(() => /Laptop/.test([...document.querySelectorAll(".pick.where")].find((b) => b.offsetParent).innerText)),
+    "it would run on this machine, the laptop");
+  await p.evaluate(() => [...document.querySelectorAll(".pick.model")].find((b) => b.offsetParent).click());
+  const rowSel = layout === "wide" ? ".picker-row" : ".sheet .menu-item";
+  check(where, await until(p, (sel) => [...document.querySelectorAll(sel)].some((x) => /Gemini 4 Neon/.test(x.innerText)), rowSel),
+    "the model picker offers Gemini, from the server");
+  const neon = await p.evaluate((sel) => ([...document.querySelectorAll(sel)].find((x) => /Gemini 4 Neon/.test(x.innerText)) || {}).innerText || "", rowSel);
+  check(where, /On Server/.test(neon), `saying where it runs (${neon.replace(/\n/g, " ")})`);
+  await p.screenshot({ path: path.join(SHOTS, `${layout}-two-machines-models.png`) });
+  await p.evaluate((sel) => [...document.querySelectorAll(sel)].find((x) => /Gemini 4 Neon/.test(x.innerText)).click(), rowSel);
+  check(where, await until(p, () => !document.querySelector(".picker, .sheet-back")
+    && /Server/.test([...document.querySelectorAll(".pick.where")].find((b) => b.offsetParent).innerText)
+    && /Gemini 4 Neon/.test([...document.querySelectorAll(".pick.model")].find((b) => b.offsetParent).innerText)),
+    "picked: on Gemini 4 Neon, and it runs on the server");
+  await p.screenshot({ path: path.join(SHOTS, `${layout}-two-machines-picked.png`) });
+  // The laptop picked by hand: it says Gemini isn't there.
+  await p.evaluate(() => [...document.querySelectorAll(".pick.where")].find((b) => b.offsetParent).click());
+  check(where, await until(p, (sel) => [...document.querySelectorAll(sel)].some((x) => /Laptop/.test(x.innerText)), rowSel), "Where: its machines");
+  await p.evaluate((sel) => [...document.querySelectorAll(sel)].find((x) => /Laptop/.test(x.innerText)).click(), rowSel);
+  check(where, await until(p, () => /Gemini isn't set up on Laptop/.test(([...document.querySelectorAll(".new-under")].find((b) => b.offsetParent) || {}).innerText || "")),
+    "the laptop picked by hand: Gemini isn't set up there, it says");
+  check(where, !p.errors.length, `no page errors (${p.errors.join("; ")})`);
+  await p.context().close();
+}
+
 if (require.main === module) (async () => {
   const pw = loadPlaywright();
   const home = homes.home("gemini-chat-view");
@@ -192,6 +246,7 @@ if (require.main === module) (async () => {
       if (ONLY && ONLY !== layout) continue;
       console.log(layout);
       await run(browser, port, layout).catch((e) => check(layout, false, `crashed: ${e.stack}`));
+      await runTwo(browser, port, layout).catch((e) => check(layout, false, `two machines crashed: ${e.stack}`));
     }
   } finally {
     await browser.close();
