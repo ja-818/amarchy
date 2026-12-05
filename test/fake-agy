@@ -136,8 +136,13 @@ def prompt(sid, blocks):
     low = text.lower()
     if images:
         say(sid, f"I see {len(images)} image(s) ({images[0].get('mimeType')})." + GOAL)
+    elif "stop hook feedback" in low and st.get("stubborn"):
+        say(sid, "Still no goal block, on purpose.")      # (it's sent back once only)
     elif "stop hook feedback" in low or "my answers" in low or "approve the plan" in low or "keep planning" in low:
         say(sid, f"Got it: {text.splitlines()[0][:60]}" + GOAL)
+    elif low.startswith("stubborn"):
+        st["stubborn"] = True
+        say(sid, "No goal block here either.")
     elif low.startswith("edit"):
         new = "alpha\nBETA\ngamma\n"
         old = "alpha\nbeta\ngamma\n"

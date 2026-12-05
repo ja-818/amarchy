@@ -313,6 +313,8 @@ commands have each one as an environment variable, $NAME):
                                         cloud's token or the Tailscale key, kept for making cloud machines
                                         (amarchy machines cloud), never given to a chat's commands
   amarchy secret list [--json]          the secrets' names and for which project (never a value)
+  amarchy secret exec -- <command>      from a session: run a command with its project's secrets as they are
+                                        now (one saved since its agent started too: a chat on Gemini needs it)
   amarchy secret set <NAME> [--project <name>|--all]
                                         keep one, its value read from stdin (or asked for, in a terminal);
                                         from a session, for its project unless --all
@@ -2895,6 +2897,20 @@ def cmd_secret(args):
         if not s:
             return fail("amarchy secret ask runs from a session's Claude: the card shows in that session")
         return cmd_secret_ask(s, rest)
+    if sub == "exec":
+        # A command with the project's secrets as they are now (one saved since
+        # the chat's agent started included: a Gemini chat's commands have only
+        # the ones it started with). Never printed.
+        cmd = rest[1:] if rest[:1] == ["--"] else rest
+        if not cmd:
+            return fail("amarchy secret exec -- <command> [args...]")
+        if not s:
+            return fail("amarchy secret exec runs from a session: its project's secrets")
+        env = {**os.environ, **secret_env(s)}
+        try:
+            os.execvpe(cmd[0], cmd, env)
+        except OSError as e:
+            return fail(f"couldn't run {cmd[0]}: {e}")
     scope_all = any(a in ("--all", "--all-projects", "--global") for a in rest)
     project = None
     words = []
@@ -30066,6 +30082,8 @@ def gemini_context(s):
     if not skill.exists():
         skill = Path(ENTRY).resolve().parent.parent / "skill/SKILL.md"
     return text + (f" The amarchy skill is {skill}: read it before you run `amarchy` or work with other chats. "
+                   "Your commands have the project's secrets as they were when this chat started: one saved since "
+                   "(amarchy secret ask) reaches a command run as `amarchy secret exec -- <command>`. "
                    "Never write the reply format's blocks about yourself as Claude: you're Gemini.")
 
 
@@ -30739,7 +30757,8 @@ class GeminiAgent(Agent):
         """Agent's deliver, with what agy needs to know with it (internal:
         amarchy's words, not yours; why you said no to what it did)."""
         with self.lock:
-            self.sent_back = False
+            if not message_text(message["content"]).startswith(HOOK_FEEDBACK):
+                self.sent_back = False      # a new reply to check (the one sent back is checked once: turn_end)
             after, carry = ([], "") if message.get("internal") else (self.after, self.carry)
             if not message.get("internal"):
                 self.after, self.carry = [], ""
@@ -31720,8 +31739,8 @@ OPTIONS = {
               {"--agent", "--title", "--lead", "--column", "--button", "--to", "--asks", "--check", "--key", "--block",
                "--body", "--xpost", "--attr", "--media", "--handle", "--name", "--avatar", "--note", "--link", "--until",
                "--base", "--card", "--text", "--lines"}, set()),
-    "secret": ({"--why", "--all", "--all-projects", "--global", "--again", "--cloud", "--timeout", "--project", "--json"},
-               {"--why", "--timeout", "--project"}, set()),
+    "secret": ({"--why", "--all", "--all-projects", "--global", "--again", "--cloud", "--timeout", "--project", "--json", "--"},
+               {"--why", "--timeout", "--project"}, {"--"}),
     "terminals": (set(), set(), set()),
     "machines": ({"--json", "--provider", "--region", "--size", "--name", "--yes", "--wait", "--move-chats", "--lose-chats",
                   "--forget", "--fresh"}, {"--provider", "--region", "--size", "--name"}, set()),     # (cloud's: track F)

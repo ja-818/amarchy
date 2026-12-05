@@ -1190,7 +1190,10 @@ same format, so the chat, search and moves read it as any other. agy keeps its
 own copy too: a chat that wakes picks it back up; one that went on in agy's own
 terminal (the chat's classic terminal, for agy's logins and settings) has what
 was said there added; one whose agy files are gone (moved from another machine)
-starts a new agy conversation that goes on from the old one's words.
+starts a new agy conversation that goes on from the old one's words. agy keeps
+the environment it started with, so a secret saved during a Gemini chat
+(`amarchy secret ask`) reaches its commands run as `amarchy secret exec --
+<command>`; it knows to.
 
 ## Claude knows it's in amarchy
 

@@ -217,6 +217,13 @@ try:
     check(until(idle), "idle once it's written again")
     check(not any(i["kind"] == "user" and am.HOOK_FEEDBACK in i["text"] for i in items()), "the chat doesn't show it")
 
+    feedback = sum(1 for x in prompts() if x.startswith(am.HOOK_FEEDBACK))
+    call({"op": "send", "content": "stubborn reply"})
+    check(until(idle) and until(lambda: sum(1 for x in prompts() if x.startswith(am.HOOK_FEEDBACK)) == feedback + 1),
+          "a reply that's still wrong once sent back isn't sent back again")
+    time.sleep(1)
+    check(sum(1 for x in prompts() if x.startswith(am.HOOK_FEEDBACK)) == feedback + 1 and idle(), "and the chat is idle")
+
     print("Stop, and what waits")
     call({"op": "send", "content": "slow one"})
     check(until(lambda: live().get("activity")), "at work")

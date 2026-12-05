@@ -73,8 +73,9 @@ function secretDock(chat) {
 function secretCard(chat, m) {
   const a = m.ask;
   const what = secretWords(a.name);
-  const card = h("div", { class: "card secret", role: "group", tabindex: "-1", "aria-label": `Claude needs your ${what}` });
-  card.append(h("div", { class: "card-head" }, keyIcon(), h("span", { class: "title" }, `Claude needs your ${what}`),
+  const who = chat.who ? chat.who() : "Claude";
+  const card = h("div", { class: "card secret", role: "group", tabindex: "-1", "aria-label": `${who} needs your ${what}` });
+  card.append(h("div", { class: "card-head" }, keyIcon(), h("span", { class: "title" }, `${who} needs your ${what}`),
                 m.more ? h("span", { class: "count" }, `and ${m.more} more`) : null));
   const cloud = a.scope === "cloud";     // a cloud's token or the Tailscale key (track F): not this chat's commands'
   card.append(h("div", { class: "card-text" }, a.why ? `${a.why.replace(/[.\s]+$/, "")}.` : "For this project's commands."),
