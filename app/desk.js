@@ -1268,7 +1268,7 @@ function splitDiff(f) {
 // "claude-opus-5-5[1m]": "Opus 5.5 (1M context)".
 function modelWords(id) {
   const m = String(id || "").match(/^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(\[1m\])?$/i);
-  if (!m) return id || "";
+  if (!m) return geminiName(id) || id || "";
   return `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ""}${m[4] ? " (1M context)" : ""}`;
 }
 
@@ -1343,12 +1343,12 @@ class DeskDetails {
       item("Not committed", d.uncommitted !== undefined ? (d.uncommitted ? `${d.uncommitted} file${d.uncommitted === 1 ? "" : "s"}` : "Nothing") : null),
       item("Last commit", d.head && d.head[1] ? h("span", {}, h("code", {}, d.head[0]), ` ${d.head[1]}`) : null),
       item("Worktree", h("code", { class: "path" }, d.path), copy(d.path)),
-      h("div", { class: "section" }, "Claude"),
+      h("div", { class: "section" }, agentWord(s)),
       // The model and the mode, changed in the composer's own menus (chat.js).
       h("div", { class: "kv-hook", "data-hook": "model-mode" },
-        item("Model", d.model ? modelWords(d.model) : "As Claude Code's default", pillButton("model")),
+        item("Model", d.model ? modelWords(d.model) : asAgent("As Claude Code's default", s), pillButton("model")),
         chat ? item("Effort", d.effort ? `${effortName(d.effort)}: ${EFFORT_WORDS[d.effort].about.toLowerCase()}` : null, d.effort ? pillButton("model") : null) : null,
-        item("Mode", d.mode ? (MODE_WORDS[d.mode] || { label: d.mode }).label : "As Claude Code's default", chat ? pillButton("mode") : null)),
+        item("Mode", d.mode ? (MODE_WORDS[d.mode] || { label: d.mode }).label : asAgent("As Claude Code's default", s), chat ? pillButton("mode") : null)),
       item("State", statusWords(s)),
     ];
     if (chat) {
@@ -1387,7 +1387,7 @@ class DeskDetails {
 function pillButton(which) {
   return h("button", { class: "text-btn", type: "button", onclick: () => {
     if (desk.chat && desk.chat.dock.contains(desk.chat.box)) desk.chat.openMenu(which);
-    else toast("Answer what Claude asks first");
+    else toast(`Answer what ${desk.chat ? desk.chat.who() : "Claude"} asks first`);
   } }, "Change");
 }
 
@@ -2058,7 +2058,8 @@ function viewItems() {
     ...(deskHasBoard() ? [{ label: "Board", detail: on(tab === "board"), act: () => sideToggle("board", true) }] : []),
     ...(showTerminals() ? [
       { label: "Terminal", detail: on(tab === "term"), key: "Ctrl+Alt+T", act: () => toTerminal("term") },
-      { label: "Claude's classic terminal", detail: "Claude Code's own, same conversation", act: () => classicTerminal() }] : []),
+      { label: `${agentWord(row(desk.current))}'s classic terminal`, detail: asAgent("Claude Code's own, same conversation", row(desk.current)),
+        act: () => classicTerminal() }] : []),
     { label: "Changes", detail: on(tab === "changes"), act: () => sideToggle("changes", true) },
     { label: "Details", detail: on(tab === "details"), act: () => sideToggle("details", true) },
     { label: tab ? "Close the side panel" : "Open the side panel", act: () => toggleSide() },
@@ -2089,7 +2090,8 @@ function sessionItems(s) {
                                                 act: () => priorityNow(s, p).catch(() => {}) }))),
     { label: "Advanced", icon: "gear", group: () => ({ title: "Advanced", items: [
       { label: "Open terminal", detail: "this chat's own, in the side panel", key: "Ctrl+Alt+T", act: () => toTerminal("term") },
-      ...(classicAllowed() ? [{ label: "Open Claude's classic terminal", detail: "Claude Code's own, same conversation", act: () => classicTerminal() }] : []),
+      ...(classicAllowed() ? [{ label: `Open ${agentWord(s)}'s classic terminal`, detail: asAgent("Claude Code's own, same conversation", s),
+                                act: () => classicTerminal() }] : []),
       ...(ghosttyCan(s) ? [{ label: `Open in Ghostty on ${ghosttyWhere()}`, detail: "its terminal, in a window of its own", act: () => ghosttyOpen(s) }] : []),
       { label: "Details", detail: "branch, worktree, model, mode", act: () => sideToggle("details", true) }] }) },
     isAgent(s) ? null : { label: "Complete mission", key: "Ctrl+Alt+W", danger: true, act: () => closeCurrent() },

@@ -30,7 +30,9 @@ Sessions:
                                         the same, with the first thing its Claude is asked (- reads it from stdin)
   amarchy new <project> [name] --model <model>
                                         on that model (opus, sonnet, haiku, a model id) instead of the new
-                                        chat's default (the app's new chat picks it; Opus until you do)
+                                        chat's default (the app's new chat picks it; Opus until you do).
+                                        A Gemini model (gemini-4-neon...) makes it a chat on Gemini: Google's
+                                        Antigravity CLI instead of Claude Code (amarchy gemini)
   amarchy new <project> [name] --effort <effort>
                                         thinking that hard (low, medium, high, xhigh, max, or auto: Claude
                                         Code's default) instead of the new chat's (the app's new chat picks it)
@@ -481,7 +483,11 @@ Plumbing:
   amarchy dictation worker              keeps the dictation model loaded for the app's server (Transcriber)
   amarchy agent <id>                    the chat engine's broker in a session's Claude pane: Claude Code on
                                         claude -p, with a live state, a socket and a log of the conversation
-                                        (docs/agent-protocol.md)
+                                        (docs/agent-protocol.md); a chat on Gemini: agy acp, the same way
+  amarchy gemini [--json]               chats on Gemini (Google's Antigravity CLI): how it stands here
+  amarchy gemini install|check          install or update agy / ask it which models you have
+  amarchy gemini env [KEY=VALUE...] [--unset KEY] [--clear]
+                                        what agy runs with (~/.config/amarchy/gemini.env): how it signs in
   amarchy agent engine <id> [chat|terminal] [--force]
                                         which engine a session's Claude runs on (prints it without one):
                                         its Claude starts again on the other one, the conversation kept,
@@ -536,6 +542,7 @@ import calendar
 import contextlib
 import copy
 import datetime
+import difflib
 import fcntl
 import fnmatch
 import hashlib
@@ -3299,8 +3306,14 @@ def create(repo, name, prompt=None, model=None, images=None, effort=None, agent=
     # "setup" until the worktree is there. Working meanwhile, so the list
     # spins on it: until its Claude is up with nothing to do (idle, and not
     # done), or through its first message's turn (Agent.run, session_started).
+    model = model or new_model()
+    if gemini_model(model) and not agy_path():
+        fail("Gemini needs the Antigravity CLI (agy) on this machine: amarchy gemini install")
+        return None
     s = {"id": sid, "repo": repo, "name": name, "branch": name, "base": default_base(repo_dir),
          "path": str(WORKTREES / repo / name), "created": int(time.time()), "setup": True, "engine": "chat"}
+    if gemini_model(model):
+        s["harness"] = "gemini"     # a Gemini chat for good (see "Gemini")
     if prompt is not None:
         s["prompt"] = prompt      # taken (once) by `amarchy claude` when Claude starts
     if by:
@@ -3314,7 +3327,7 @@ def create(repo, name, prompt=None, model=None, images=None, effort=None, agent=
         chat_attach_later(sid, images)      # with that first message (Agent.load_attached), before its Claude starts
     # Its Claude starts on it (Agent.restore, before the first message; the
     # classic terminal's first start: claude_argv) and wakes in it.
-    agent_remember(sid, model=model or new_model(), effort=effort_choice(effort) or new_effort())
+    agent_remember(sid, model=model, effort=effort_choice(effort) or new_effort())
     (STATUS / sid).write_text("working")
     host_start(s)       # its tmux sets it up and becomes Claude
     return sid
@@ -3546,7 +3559,9 @@ def cmd_claude(sid):
         return 0
     s = settle_engine(s)
     if engine(s) == "chat":
-        return Agent(s).run()       # amarchy agent: see "the chat engine"
+        return agent_class(s)(s).run()       # amarchy agent: see "the chat engine" (and "Gemini")
+    if harness(s) == "gemini":
+        return gemini_classic(s)
     other = claim_driver(sid, "terminal")
     if other:
         print(f"\n  \033[31mThis conversation is open in another Claude already (pid {other.get('pid')}, "
@@ -11960,15 +11975,16 @@ def chat_screen(s):
 CHAT_PICKS = {}         # (session id, request id, question) -> the options picked so far, for multiSelect
 
 
-def chat_tool_ask(p):
+def chat_tool_ask(p, s=None):
     """What a permission request asks, in words: its first line, the rest."""
     tool, given = p.get("tool") or "a tool", p.get("input") or {}
     path = given.get("file_path") or given.get("notebook_path") or given.get("path")
-    head = {"Bash": "Claude wants to run a command", "WebFetch": "Claude wants to read a web page",
-            "WebSearch": "Claude wants to search the web"}.get(tool)
+    who = agent_word(s)
+    head = {"Bash": f"{who} wants to run a command", "WebFetch": f"{who} wants to read a web page",
+            "WebSearch": f"{who} wants to search the web"}.get(tool)
     if not head and tool in ("Edit", "MultiEdit", "Write", "NotebookEdit"):
-        head = f"Claude wants to {'create' if tool == 'Write' else 'edit'} {Path(str(path)).name if path else 'a file'}"
-    head = head or f"Claude wants to use {tool}"
+        head = f"{who} wants to {'create' if tool == 'Write' else 'edit'} {Path(str(path)).name if path else 'a file'}"
+    head = head or f"{who} wants to use {tool}"
     rest = [p.get("description") if p.get("description") not in (None, tool) else None,
             given.get("command") or given.get("url") or given.get("query") or (str(path) if path else None),
             p.get("reason")]
@@ -12064,7 +12080,7 @@ def chat_dialog(s, live=None):
             hint = "Pick all that apply, then Done"
         options.append({"label": "Type something.", "detail": "", "answer": {"question": text, "own": True}})
     elif p.get("tool") == "ExitPlanMode":
-        lines = ["Claude's plan: approve it?", str(given.get("plan") or "").strip()]
+        lines = [f"{agent_word(s)}'s plan: approve it?", str(given.get("plan") or "").strip()]
         options = [{"label": "Yes, and start", "detail": "", "answer": {"choice": "allow"}},
                    {"label": "Yes, and accept edits without asking", "detail": "",
                     "answer": {"choice": "allow", "mode": "acceptEdits"}},
@@ -12072,7 +12088,7 @@ def chat_dialog(s, live=None):
                     "answer": {"choice": "deny", "own": True}},
                    {"label": "No, keep planning", "detail": "", "answer": {"choice": "deny"}}]
     else:
-        head, rest = chat_tool_ask(p)
+        head, rest = chat_tool_ask(p, s)
         lines = [head, *rest]
         options = [{"label": "Yes", "detail": "", "answer": {"choice": "allow"}}]
         rules = [r for x in p.get("suggestions") or [] if x.get("type") == "addRules" for r in x.get("rules") or []]
@@ -12214,6 +12230,8 @@ def composer_info(s):
     chat-engine Claude said what it has (agent.json, from initialize); for
     the classic terminal it's the newest any session's Claude said, without
     other projects' own, and this project's read off its folder."""
+    if harness(s) == "gemini":
+        return gemini_composer(s)
     sid, chat = s["id"], engine(s) == "chat"
     told, its = {}, chat and (claude_dir(sid) / "agent.json").exists()
     if its:
@@ -13958,7 +13976,8 @@ def app_watch(st):
                     "sleep_after": "off" if sleep_after() is None else sleep_after(),
                     "dictation": dictate_status(), "show_terminals": show_terminals(),
                     "new_model": new_model(), "new_effort": new_effort(),
-                    "default_efforts": default_efforts(), "models": known_models(), "share": share_state(),
+                    "default_efforts": default_efforts(), "models": known_models() + (gemini_models() if agy_path() else []),
+                    "gemini": gemini_state(), "share": share_state(),
                     "engine_problem": protocol_problem(), "today": today_view(), "needs": needs_you(ss),
                     "missions": missions_view(), "ghostty": ghostty_here(), "moved": moved_shared(),
                     # A cloud machine (track F): the ones made here, and this machine's sign-ins.
@@ -17123,7 +17142,9 @@ def hello():
             # without one sends dictations here.
             "dictation": {"ready": dictate_ready(), "engine": DICTATE_MODEL["name"]},
             # A cloud machine (track F): its Claude and GitHub signed in, and whether amarchy made it in a cloud.
-            "claude": signin_brief("claude"), "github": signin_brief("github"), "cloud": cloud_self()}
+            "claude": signin_brief("claude"), "github": signin_brief("github"), "cloud": cloud_self(),
+            # Whether a chat on Gemini can run here (see "Gemini"): one moves only to a machine where it can.
+            "gemini": gemini_state()}
 
 
 def machine_url_ok(url):
@@ -18606,6 +18627,9 @@ def move_check(s, to=None):
             why = protocol_words(h.get("protocol"), label) if status == 200 else (h.get("error") or f"it answered {status}")
             if not why and not h.get("moves"):
                 why = f"Update amarchy on {label}: it doesn't take chats from other machines yet"
+            if not why and harness(s) == "gemini" and not (h.get("gemini") or {}).get("ready"):
+                why = (f"This chat runs on Gemini, which isn't set up on {label}: "
+                       + ((h.get("gemini") or {}).get("why") or "update amarchy there, then amarchy gemini install"))
             out["on"] = not why
             if why:
                 out["refused"] = why
@@ -24168,7 +24192,7 @@ def app_handler(st, users, address):
                 why = secret_answer(s, data.get("ask"), data.get("value"), data.get("scope") or "project",
                                     decline=data.get("decline") is True, message=data.get("message") or "")
                 if why == "gone":
-                    return self.error(409, "Claude doesn't ask for it any more")
+                    return self.error(409, f"{agent_word(s)} doesn't ask for it any more")
                 return self.error(400, why) if why else self.send(200, {})
             m = re.fullmatch(r"/api/session/([^/]+)/suggest", self.path)
             if m:       # your answer in gray (see "your answer, suggested"): {text: ""} → {text, id}; {id, outcome, took, waited}; {warm}
@@ -24299,7 +24323,7 @@ def app_handler(st, users, address):
                     time.sleep(0.3)
                     screen = app_screen(s)
                 if screen["waking"]:
-                    return self.error(409, "Claude is still waking up: try again in a moment")
+                    return self.error(409, f"{agent_word(s)} is still waking up: try again in a moment")
                 time.sleep(0.5)     # its first screen drawn
                 screen = app_screen(s)
             if engine(s) == "chat":
@@ -24358,7 +24382,7 @@ def app_handler(st, users, address):
                 agent_remember(sid, **{what: value})
                 return self.send(200, {"ok": True, "later": True})
             if not agent_up(sid):
-                return self.error(409, "Claude isn't running: it's asleep, or starting")
+                return self.error(409, f"{agent_word(s)} isn't running: it's asleep, or starting")
             if what == "answer":
                 rid = data.get("request_id")
                 if not isinstance(rid, str):
@@ -24401,9 +24425,9 @@ def app_handler(st, users, address):
                         agent_remember(sid, effort=data["effort"])
                         r["response"] = {"effort": data["effort"]} if data["effort"] in EFFORTS else None
             except OSError as e:
-                return self.error(500, f"Claude's broker didn't answer: {e}")
+                return self.error(500, f"{agent_word(s)}'s broker didn't answer: {e}")
             if not r.get("ok"):
-                return self.error(409, r.get("error") or "Claude didn't take it")
+                return self.error(409, r.get("error") or f"{agent_word(s)} didn't take it")
             return self.send(200, {"ok": True, **({"response": r["response"]} if r.get("response") else {})})
 
         def chat_input(self, s, what, data, screen):
@@ -24432,9 +24456,9 @@ def app_handler(st, users, address):
                     else:
                         try:
                             r = agent_call(sid, {"op": "interrupt"})
-                            why = None if r.get("ok") else (409, r.get("error") or "Claude didn't stop")
+                            why = None if r.get("ok") else (409, r.get("error") or f"{agent_word(s)} didn't stop")
                         except OSError:
-                            why = (409, "Claude isn't running")
+                            why = (409, f"{agent_word(s)} isn't running")
                 elif screen["asleep"]:
                     wake(s)
                     return self.error(409, "It was asleep: Claude is waking up, try again in a moment")
@@ -24469,7 +24493,7 @@ def app_handler(st, users, address):
                 # It wakes with this as its first message, the images
                 # attached to it.
                 if starting(sid):
-                    return self.error(409, "Claude is starting with another message: try again in a moment")
+                    return self.error(409, f"{agent_word(s)} is starting with another message: try again in a moment")
                 if images:
                     chat_attach_later(sid, images)
                 if not text.strip():
@@ -24491,7 +24515,7 @@ def app_handler(st, users, address):
             try:
                 r = agent_call(sid, {"op": "send", "content": content, "when": when})
             except OSError as e:
-                return self.error(409, f"Claude isn't running yet: try again in a moment ({e})")
+                return self.error(409, f"{agent_word(s)} isn't running yet: try again in a moment ({e})")
             if not r.get("ok"):
                 return self.error(409, r.get("error") or "Claude didn't take it")
             st.seen[sid] = time.time()
@@ -24551,9 +24575,9 @@ def app_handler(st, users, address):
                     return self.error(*why) if why else self.send(200, {})
                 screen = app_screen(s)
                 if not screen["live"] or screen["exited"]:
-                    return self.error(409, "Claude isn't running: start it first")
+                    return self.error(409, f"{agent_word(s)} isn't running: start it first")
                 if screen["dialog"]:
-                    return self.error(409, "Claude is asking you something: answer that first")
+                    return self.error(409, f"{agent_word(s)} is asking you something: answer that first")
             try:
                 web_clip_save(items)
             except OSError as e:
@@ -29749,6 +29773,1707 @@ class Agent:
         return 0
 
 
+# ------------------------------------------------------------------ Gemini: a second agent (Antigravity CLI over ACP)
+#
+# A chat can run on Gemini instead of Claude: Google's Antigravity CLI (agy,
+# the successor of Gemini CLI), driven over ACP (the Agent Client Protocol:
+# `agy acp`, JSON-RPC on stdio). Its broker, GeminiAgent, is the chat engine's
+# broker (Agent) speaking ACP instead of Claude's stream-json: the same
+# live.json, socket, pane and status file, and a transcript written as Claude
+# Code writes one, in the same folder (its tools named as Claude's: agy's
+# run_command is Bash, edit_file Edit...), so the app, the list, search, moves
+# and the reply format's checks read a Gemini chat as any other.
+#
+# A chat's harness ("claude" or "gemini") comes with its model when it's made
+# (a Gemini model makes a Gemini chat: create) and stays: a conversation
+# can't go from one to the other. What Claude's hooks do for a Claude chat the
+# broker does itself: the status (Agent's), the reply format's checks at a
+# turn's end (gemini_turn_end: reply_fix, quiet_stop), what it's told at
+# start (agent_context, the reply format: given as agy's system prompt), and
+# the guards on the secrets' and boards' folders (gemini_guard).
+#
+# agy signs in on its own (a Google account, a Google Cloud project, a Gemini
+# API key: `amarchy gemini` says how it stands); GEMINI_ENV has what it runs
+# with beyond the chat's environment (AGY_ADC_AUTH=true and the credentials of
+# a Cloud project, GEMINI_API_KEY...), set with `amarchy gemini env`.
+
+AGY = os.environ.get("AMARCHY_AGY") or "agy"     # the Antigravity CLI (a test's fake one)
+GEMINI_ENV = HOME / ".config/amarchy/gemini.env"     # KEY=VALUE lines agy runs with
+GEMINI_MODELS = STATE / "gemini-models.json"     # the models agy offered last (gemini_models)
+GEMINI_NEW_MODEL = "gemini-4-neon"      # the Gemini a chat starts on when you pick "Gemini" without one
+GEMINI_RE = r"gemini-[\w.:-]{1,90}"     # a Gemini model, as agy names it
+GEMINI_LEVELS = ("low", "medium", "high", "xhigh")      # agy's thinking levels, lowest first
+GEMINI_MODES = {"default": "default", "acceptEdits": "accept-edits", "auto": "auto", "plan": "plan",
+                "bypassPermissions": "default", "dontAsk": "default"}     # amarchy's mode: agy's (the last two: the broker answers)
+GEMINI_WORDS = {        # what the app says of the ones it knows (agy only names them)
+    "gemini-4-neon": "Google's newest, for coding and agents",
+    "gemini-4-carbon": "Deepest reasoning, for the hardest problems",
+    "gemini-4-hydrogen": "Fast and light, for quick tasks",
+    "gemini-4-argon": "The first Gemini 4",
+}
+GEMINI_PROMPT_TIMEOUT = 0       # no limit on a turn (a long one is fine: Stop ends it)
+
+
+def harness(s):
+    """Which coding agent a chat runs on: "gemini" (agy) or "claude"."""
+    return "gemini" if isinstance(s, dict) and s.get("harness") == "gemini" else "claude"
+
+
+def gemini_model(m):
+    """Whether a model (as amarchy keeps it: chosen.json, new-model) is a Gemini."""
+    return isinstance(m, str) and re.fullmatch(GEMINI_RE, m) is not None
+
+
+def agent_class(s):
+    return GeminiAgent if harness(s) == "gemini" else Agent
+
+
+def agent_word(s):
+    """The agent's name, for what a chat says to you: "Gemini" or "Claude"."""
+    return "Gemini" if harness(s) == "gemini" else "Claude"
+
+
+def gemini_env_file():
+    """What `amarchy gemini env` set: {KEY: value}."""
+    out = {}
+    try:
+        lines = GEMINI_ENV.read_text().splitlines()
+    except OSError:
+        return out
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, _, v = line.partition("=")
+        k = k.strip()
+        if k.startswith("export "):
+            k = k[7:].strip()
+        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", k):
+            out[k] = v.strip().strip('"').strip("'")
+    return out
+
+
+def gemini_env(s=None):
+    """The environment agy runs in: a chat's (agent_env: its project's
+    secrets, never Anthropic's credentials) and what agy signs in with."""
+    env = agent_env(s)
+    env.update({k: os.path.expanduser(v) if v.startswith("~") else v for k, v in gemini_env_file().items()})
+    return env
+
+
+def agy_path():
+    """The agy amarchy runs, or None when it isn't installed."""
+    found = shutil.which(AGY)
+    if found:
+        return found
+    local = HOME / ".local/bin/agy"
+    return str(local) if AGY == "agy" and os.access(local, os.X_OK) else None
+
+
+def gemini_level(effort, levels):
+    """amarchy's effort (EFFORTS, or auto) as one of agy's thinking levels
+    (levels: the model's, lowest first), or None for agy's own default."""
+    if effort not in EFFORTS or not levels:
+        return None
+    if effort in levels:
+        return effort
+    if effort == "max" or effort == "xhigh":
+        return levels[-1]
+    return levels[0] if effort == "low" else levels[min(1, len(levels) - 1)]
+
+
+def gemini_models():
+    """The Gemini models agy offered last ([] before it said), as the app has
+    models (models_of's): value, displayName, description, the efforts it
+    takes, and "harness": "gemini"."""
+    try:
+        d = json.loads(GEMINI_MODELS.read_text())
+    except (OSError, ValueError):
+        return []
+    return [m for m in d.get("models") or [] if isinstance(m, dict) and gemini_model(m.get("value"))] \
+        if isinstance(d, dict) else []
+
+
+def gemini_models_from(options, available):
+    """The models from what agy says of a session (its "model" config option's
+    choices, and availableModels: one id per model and thinking level, like
+    gemini-4-neon-high), as gemini_models has them."""
+    levels = {}
+    for m in available or []:
+        mid = m.get("modelId") if isinstance(m, dict) else None
+        if not isinstance(mid, str):
+            continue
+        base, _, level = mid.rpartition("-")
+        if level in GEMINI_LEVELS and base:
+            levels.setdefault(base, set()).add(level)
+    out = []
+    for o in options or []:
+        value = o.get("value") if isinstance(o, dict) else None
+        if not gemini_model(value):
+            continue
+        took = [lv for lv in GEMINI_LEVELS if lv in levels.get(value, ())]
+        out.append({"value": value, "displayName": str(o.get("name") or value), "description": GEMINI_WORDS.get(value, ""),
+                    "supportsEffort": bool(took), "supportedEffortLevels": took, "harness": "gemini",
+                    "main": value.startswith("gemini-4-")})
+    order = {m["value"]: i for i, m in enumerate(out)}
+    return sorted(out, key=lambda m: (m["value"] != GEMINI_NEW_MODEL, not m["main"], order[m["value"]]))
+
+
+def gemini_ready():
+    """Whether Gemini can start here: (True, "") or (False, why not)."""
+    if not agy_path():
+        return False, "the Antigravity CLI (agy) isn't installed here: amarchy gemini install"
+    if not gemini_models():
+        return False, "agy hasn't said which models you have yet: amarchy gemini check"
+    return True, ""
+
+
+def gemini_tool(name, args, title=""):
+    """One of agy's tool calls as Claude Code's (name, input): the app draws
+    a Bash, an Edit, a Read... as it always does. One it doesn't know stays
+    as agy names it (the app draws it in words)."""
+    a = args if isinstance(args, dict) else {}
+
+    def g(*keys):
+        for k in keys:
+            v = a.get(k)
+            if isinstance(v, str) and v:
+                return v
+        return ""
+    if name == "run_command":
+        given = {"command": g("CommandLine", "Command", "command"), "description": g("toolSummary", "Description")}
+        if g("Cwd"):
+            given["cwd"] = g("Cwd")
+        return "Bash", given
+    if name in ("write_file", "write_to_file"):
+        return "Write", {"file_path": g("Path", "TargetFile", "AbsolutePath", "FilePath"), "content": g("Content", "CodeContent")}
+    if name in ("edit_file", "replace_file_content", "multi_replace_file_content") and isinstance(
+            a.get("Edits") or a.get("ReplacementChunks") or a.get("Chunks"), list):
+        chunks = [c for c in a.get("Edits") or a.get("ReplacementChunks") or a.get("Chunks") if isinstance(c, dict)]
+        edits = [{"old_string": str(c.get("Target") or c.get("TargetContent") or ""),
+                  "new_string": str(c.get("Replacement") or c.get("ReplacementContent") or "")} for c in chunks]
+        path = g("Path", "TargetFile", "AbsolutePath", "FilePath")
+        if len(edits) == 1:
+            return "Edit", {"file_path": path, **edits[0]}
+        return "MultiEdit", {"file_path": path, "edits": edits}
+    if name == "update_steps" and isinstance(a.get("steps"), list):
+        status = {"done": "completed", "completed": "completed", "in_progress": "in_progress", "active": "in_progress"}
+        return "TodoWrite", {"todos": [{"content": str(x.get("title") or x.get("content") or ""),
+                                        "status": status.get(str(x.get("status") or ""), "pending"),
+                                        "activeForm": str(x.get("title") or x.get("content") or "")}
+                                       for x in a["steps"] if isinstance(x, dict)]}
+    if name in ("edit_file", "replace_file_content", "sed_file"):
+        return "Edit", {"file_path": g("Path", "TargetFile", "AbsolutePath", "FilePath"),
+                        "old_string": g("Target", "TargetContent", "Pattern"), "new_string": g("Replacement", "ReplacementContent")}
+    if name in ("read_file", "view_file", "view_file_outline", "view_code_item"):
+        return "Read", {"file_path": g("Path", "AbsolutePath", "File", "FilePath")}
+    if name == "grep_search":
+        return "Grep", {"pattern": g("Query", "Pattern", "query"), "path": g("SearchPath", "Path", "SearchDirectory")}
+    if name == "find_by_name":
+        return "Glob", {"pattern": g("Pattern", "Query", "pattern"), "path": g("SearchDirectory", "Path")}
+    if name == "list_dir":
+        return "Glob", {"pattern": "*", "path": g("DirectoryPath", "Path", "Directory")}
+    if name == "search_web":
+        return "WebSearch", {"query": g("query", "Query")}
+    if name in ("read_url_content", "read_browser_page"):
+        return "WebFetch", {"url": g("Url", "url", "URL")}
+    if name in ("invoke_subagent", "browser_subagent"):
+        return "Agent", {"description": g("TaskName", "Task", "Description", "Name") or title or "a helper",
+                         "prompt": g("Prompt", "Task", "Instructions")}
+    return name, a
+
+
+def gemini_patch(old, new):
+    """An edit as Claude Code's toolUseResult says it (structuredPatch's
+    hunks), from the file's text before and after."""
+    a, b = (old or "").splitlines(), (new or "").splitlines()
+    hunks = []
+    for group in difflib.SequenceMatcher(None, a, b, autojunk=False).get_grouped_opcodes(3):
+        lines = []
+        for tag, i1, i2, j1, j2 in group:
+            if tag == "equal":
+                lines += [" " + x for x in a[i1:i2]]
+            else:
+                lines += ["-" + x for x in a[i1:i2]] + ["+" + x for x in b[j1:j2]]
+        first, last = group[0], group[-1]
+        hunks.append({"oldStart": first[1] + 1, "oldLines": last[2] - first[1], "newStart": first[3] + 1,
+                      "newLines": last[4] - first[3], "lines": lines})
+    return hunks
+
+
+def gemini_result_text(u):
+    """What a finished tool call of agy's says: its output, as text (a
+    command's without agy's "Command exited with code 0. Command output:")."""
+    raw = u.get("rawOutput")
+    if isinstance(raw, dict) and isinstance(raw.get("output"), str):
+        out = raw["output"].replace("\r\n", "\n")
+        m = re.match(r"Command exited with code (-?\d+)\.\s*(?:Command output:\n|No output from the command\.?)?", out)
+        if m:
+            out = out[m.end():]
+            code = int(m.group(1))
+            return (out.strip("\n") or "(no output)") + (f"\n(exit code {code})" if code else "")
+        return out
+    if isinstance(raw, str) and raw:
+        return raw
+    parts = []
+    for c in u.get("content") or []:
+        if not isinstance(c, dict):
+            continue
+        if c.get("type") == "content" and isinstance(c.get("content"), dict) and c["content"].get("type") == "text":
+            parts.append(str(c["content"].get("text") or ""))
+        elif c.get("type") == "diff":
+            parts.append(f"Edited {c.get('path')}")
+    return "\n".join(parts) or ("Done" if u.get("status") == "completed" else "")
+
+
+def gemini_guard(name, given):
+    """What agy may not do, as Claude's hooks and settings refuse it to Claude
+    (secret_guard, board_guard, the denied folders): the reason, or None."""
+    refused = secret_guard({"tool_name": name, "tool_input": given}) or board_guard({"tool_name": name, "tool_input": given})
+    if refused:
+        return refused
+    path = str(given.get("file_path") or given.get("path") or "") if isinstance(given, dict) else ""
+    if path and name in ("Read", "Write", "Edit", "MultiEdit", "Grep", "Glob"):
+        try:
+            real = Path(path).expanduser().resolve()
+        except (OSError, RuntimeError):
+            real = Path(path)
+        for folder, why in ((SECRETS, "amarchy keeps secrets out of the conversation: use them by name ($NAME, see "
+                                      "`amarchy secret list`), never read their folder"),
+                            (BOARDS, "the boards' files are the user's, from the app: an agent's side is `amarchy board`")):
+            try:
+                real.relative_to(folder.resolve())
+                return why
+            except (ValueError, OSError):
+                continue
+    return None
+
+
+def gemini_context(s):
+    """What Gemini is told when its chat starts: agent_context, said for agy
+    (it has no ListAgents or SendMessage: it reaches the other chats with
+    amarchy send), and the amarchy skill's path (agy reads skills too)."""
+    text = agent_context(s)
+    text = text.replace("This Claude Code session runs inside amarchy: the user's parallel chats with Claude Code,",
+                        "This chat runs inside amarchy, on Gemini (Google's Antigravity CLI): amarchy is the user's "
+                        "parallel chats with coding agents (Claude Code, and you),")
+    text = text.replace("The other chats are Claude Code sessions too: you can message them (ListAgents, SendMessage), "
+                        "and start one with a task of its own (amarchy new <project> --prompt).",
+                        "The other chats are coding agents too (Claude Code, or Gemini like you): `amarchy list --compact` "
+                        "lists them, `amarchy send <id> \"<text>\"` messages one (it reaches it as the user's own "
+                        "message), and `amarchy new <project> --prompt \"<brief>\"` starts one with a task of its own.")
+    skill = HOME / ".gemini/skills/amarchy/SKILL.md"
+    if not skill.exists():
+        skill = Path(ENTRY).resolve().parent.parent / "skill/SKILL.md"
+    return text + (f" The amarchy skill is {skill}: read it before you run `amarchy` or work with other chats. "
+                   "Never write the reply format's blocks about yourself as Claude: you're Gemini.")
+
+
+def gemini_instructions(s):
+    """agy's system prompt, added to its own: the reply format and where it is."""
+    return f"{reply_format(s)}\n\n{gemini_context(s)}"
+
+
+def agy_conversation_file(conversation):
+    return HOME / ".gemini/antigravity-cli/conversations" / f"{conversation}.db"
+
+
+def gemini_settings_guard():
+    """agy's own settings deny its file tools the secrets' and the boards'
+    folders (as Claude's settings do for Claude: hook_settings), for the
+    reads it does without asking. Merged into what's there, once."""
+    f = HOME / ".gemini/antigravity-cli/settings.json"
+    try:
+        d = json.loads(f.read_text()) if f.exists() else {}
+    except (OSError, ValueError):
+        return      # not ours to fix: agy says what's wrong with it
+    if not isinstance(d, dict):
+        return
+    perms = d.setdefault("permissions", {})
+    if not isinstance(perms, dict):
+        return
+    deny = perms.setdefault("deny", [])
+    if not isinstance(deny, list):
+        return
+    want = [f"{tool}({folder}/**)" for folder in (SECRETS, BOARDS) for tool in ("read_file", "write_file")]
+    # amarchy's own rules from before (another home's: a test's) go; yours stay.
+    ours = re.compile(r"(read_file|write_file)\(.*/amarchy/(secrets|boards)/\*\*\)")
+    now = [r for r in deny if not (isinstance(r, str) and ours.fullmatch(r) and r not in want)]
+    now += [w for w in want if w not in now]
+    if now != deny:
+        perms["deny"] = now
+        write_file(f, json.dumps(d, indent=2) + "\n")
+
+
+class GeminiAgent(Agent):
+    """The broker of a Gemini chat: agy over ACP, as Agent is Claude's."""
+
+    def __init__(self, s):
+        super().__init__(s)
+        self.rpc_next = 0
+        self.rpc_waiting = {}       # our requests to agy: id -> [Event, message]
+        self.session_id = None      # agy's conversation (ACP's sessionId): amarchy's conversation id too
+        self.options = {}           # agy's config options: id -> {currentValue, options}
+        self.available = []         # agy's availableModels
+        self.text = []              # what agy writes now, until a tool call or the turn's end (one assistant record)
+        self.reply = []             # the turn's words since its last step (the reply the checks read)
+        self.calls = {}             # agy's tool calls: toolCallId -> {name, input, kind, done}
+        self.asks = {}              # our requests waiting on you: request_id -> {"rpc": id, "options": [...]} | {"kind": ...}
+        self.allowed = []           # what you said always to allow, this conversation: (tool, input key, value)
+        self.question = None        # agy's ask_question this turn: {id, questions}
+        self.plan = None            # the plan agy wrote for your review this turn (plan mode): {id, text}
+        self.sent_back = False      # the reply format sent this turn's reply back once already (stop_hook_active)
+        self.after = []             # what goes to agy once its turn ends: why you said no, what amarchy refused
+        self.carry = ""             # the old conversation's words, with the next message (agy's was lost: start_session)
+        self.parent = None          # the transcript's last record (parentUuid)
+        self.turn_at = 0.0          # when the turn under way began
+        self.prompts = 0            # prompts given to agy in this conversation (gemini-prompts: a load knows what's new)
+        self.prompting = False      # a prompt is under way (its answer is the turn's end)
+        self.agy_title = ""
+        self.started_format = format_version(s)
+        self.record_lock = threading.Lock()
+        self.told_lock = threading.Lock()       # gemini.json and the models' file, written one at a time
+        self.replaying = None       # session/load's replay under way: {seen, known, buf} (on_replay)
+        self.replay_done = None
+        self.internal = set()       # the uuids of amarchy's own messages to agy (send_internal, the reply sent back)
+
+    # ---- the transcript (Claude Code's format: app_items reads it)
+
+    def transcript_file(self):
+        if not self.session_id:
+            return None
+        return projects_dir(self.s["path"]) / f"{self.session_id}.jsonl"
+
+    def record(self, kind, message=None, **extra):
+        """A record in the conversation's transcript, as Claude Code writes
+        it; its uuid. Nothing before agy has given the conversation an id."""
+        f = self.transcript_file()
+        if not f:
+            return None
+        uid = str(uuid.uuid4())
+        r = {"parentUuid": self.parent, "isSidechain": False, "type": kind, "uuid": uid,
+             "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+             "sessionId": self.session_id, "cwd": self.s["path"], "userType": "external", "entrypoint": "amarchy-gemini",
+             "version": f"agy {self.live.get('version') or ''}".strip()}
+        if message is not None:
+            r["message"] = message
+        r.update(extra)
+        line = mask_secrets(json.dumps(r)) + "\n"
+        with self.record_lock:
+            try:
+                f.parent.mkdir(parents=True, exist_ok=True)
+                with open(f, "a") as fh:
+                    fh.write(line)
+            except OSError as e:
+                self.out(f"  (amarchy agent: couldn't write the conversation: {e})", dim=True)
+                return None
+            self.parent = uid
+        return uid
+
+    def wrote(self, blocks):
+        """agy's words or tool calls as an assistant record."""
+        return self.record("assistant", {"model": self.live.get("model") or "gemini", "id": f"msg_{uuid.uuid4().hex[:24]}",
+                                         "type": "message", "role": "assistant", "content": blocks,
+                                         "stop_reason": None, "stop_sequence": None})
+
+    def flush_text(self):
+        """What agy has written since its last step, recorded as one message."""
+        with self.lock:
+            text, self.text = "".join(self.text), []
+            self.live["partial"] = ""
+        if text.strip():
+            self.wrote([{"type": "text", "text": text}])
+        self.changed()
+
+    def load_parent(self):
+        """The transcript's last record, to go on from (a broker started again)."""
+        f = self.transcript_file()
+        if not f or not f.exists():
+            return
+        try:
+            with open(f, "rb") as fh:
+                fh.seek(max(0, f.stat().st_size - 200_000))
+                lines = fh.read().splitlines()
+        except OSError:
+            return
+        for line in reversed(lines):
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(r, dict) and r.get("uuid"):
+                self.parent = r["uuid"]
+                return
+
+    # ---- talking to agy (JSON-RPC over its stdin and stdout)
+
+    def rpc_send(self, o):
+        line = json.dumps(o) + "\n"
+        with self.write_lock:
+            self.claude.stdin.write(line)
+            self.claude.stdin.flush()
+
+    def rpc(self, method, params, timeout=60):
+        """A request to agy and its answer: {"result": ...} or {"error": ...}."""
+        with self.lock:
+            self.rpc_next += 1
+            rid = self.rpc_next
+            slot = self.rpc_waiting[rid] = [threading.Event(), None]
+        try:
+            self.rpc_send({"jsonrpc": "2.0", "id": rid, "method": method, "params": params})
+        except (OSError, ValueError) as e:
+            with self.lock:
+                self.rpc_waiting.pop(rid, None)
+            return {"error": {"message": f"agy isn't running: {e}"}}
+        if method != "session/prompt":
+            self.log({"acp_out": {"method": method, "id": rid}})
+        while not slot[0].wait(1 if timeout is None or timeout <= 0 else min(timeout, 1)):
+            if self.done.is_set() or self.claude.poll() is not None:
+                break
+            if timeout and timeout > 0:
+                timeout -= 1
+                if timeout <= 0:
+                    break
+        with self.lock:
+            self.rpc_waiting.pop(rid, None)
+        if slot[1] is None:
+            return {"error": {"message": f"agy didn't answer {method}"}}
+        return slot[1]
+
+    def notify(self, method, params):
+        try:
+            self.rpc_send({"jsonrpc": "2.0", "method": method, "params": params})
+        except (OSError, ValueError):
+            pass
+
+    def write(self, o):
+        """Agent's message to Claude, made agy's: a message (deliver's) is a prompt."""
+        if o.get("type") == "user":
+            threading.Thread(target=self.prompt, args=(o,), daemon=True).start()
+
+    def control(self, request, timeout=30):
+        """Claude's control requests (op's, restore's) as agy does them."""
+        sub = request.get("subtype")
+        sid = self.session_id
+        if not sid:
+            return {"subtype": "error", "error": "Gemini isn't ready yet"}
+        if sub == "interrupt":
+            self.notify("session/cancel", {"sessionId": sid})
+            self.drop_asks()
+            return {"subtype": "success", "response": {}}
+        if sub == "set_model":
+            model = request.get("model")
+            if not gemini_model(model):
+                return {"subtype": "error", "error": f"{model!r} isn't a Gemini model (a Gemini chat stays on Gemini)"}
+            r = self.rpc("session/set_config_option", {"sessionId": sid, "configId": "model", "value": model}, timeout)
+            if "error" in r:
+                return {"subtype": "error", "error": (r["error"] or {}).get("message") or "agy refused the model"}
+            self.took_options((r.get("result") or {}).get("configOptions"))
+            effort = chosen_effort(self.sid)
+            if effort in EFFORTS:
+                self.apply_level(effort)
+            return {"subtype": "success", "response": {"model": model}}
+        if sub == "set_permission_mode":
+            mode = request.get("mode")
+            if mode not in GEMINI_MODES:
+                return {"subtype": "error", "error": f"mode is one of {', '.join(GEMINI_MODES)}"}
+            r = self.rpc("session/set_mode", {"sessionId": sid, "modeId": GEMINI_MODES[mode]}, timeout)
+            if "error" in r:
+                return {"subtype": "error", "error": (r["error"] or {}).get("message") or "agy refused the mode"}
+            with self.lock:
+                self.set_mode(mode)
+            self.changed(True)
+            return {"subtype": "success", "response": {"mode": mode}}
+        if sub == "apply_flag_settings":
+            effort = (request.get("settings") or {}).get("effortLevel")
+            if effort is None:
+                return {"subtype": "success", "response": {}}     # auto: agy's own, from the next start
+            return self.apply_level(effort)
+        if sub == "get_settings":
+            return {"subtype": "success", "response": {"applied": {"model": self.live.get("model"),
+                                                                   "effort": self.live.get("effort")}}}
+        return {"subtype": "error", "error": f"Gemini doesn't do {sub}"}
+
+    def apply_level(self, effort):
+        levels = self.levels()
+        level = gemini_level(effort, levels)
+        if not level:
+            return {"subtype": "error", "error": "this model has no thinking levels"}
+        r = self.rpc("session/set_config_option", {"sessionId": self.session_id, "configId": "thought_level", "value": level})
+        if "error" in r:
+            return {"subtype": "error", "error": (r["error"] or {}).get("message") or "agy refused the thinking level"}
+        self.took_options((r.get("result") or {}).get("configOptions"))
+        return {"subtype": "success", "response": {"effort": level}}
+
+    def levels(self):
+        lv = self.options.get("thought_level") or {}
+        return [o.get("value") for o in lv.get("options") or [] if isinstance(o, dict) and o.get("value") in GEMINI_LEVELS]
+
+    def read_effort(self):
+        """live["effort"]: the thinking level agy is at (took_options keeps it)."""
+        level = (self.options.get("thought_level") or {}).get("currentValue")
+        with self.lock:
+            if self.live.get("effort") == level:
+                return
+            self.live["effort"] = level if level in EFFORTS else None
+        self.changed()
+
+    def set_effort(self, effort):
+        if effort == "auto":
+            self.remember(effort="auto")
+            return {"ok": True, "response": {"effort": self.live.get("effort")}, "error": None}
+        res = self.apply_level(effort)
+        ok = res.get("subtype") == "success"
+        if ok:
+            self.remember(effort=effort)
+        return {"ok": ok, "response": {"effort": self.live.get("effort")} if ok else None, "error": res.get("error")}
+
+    def took_options(self, options):
+        """agy's config options (the model, the thinking level, the mode) as it
+        has them now: live's model and effort, and the models it offers."""
+        if not isinstance(options, list):
+            return
+        with self.lock:
+            for o in options:
+                if isinstance(o, dict) and o.get("id"):
+                    self.options[o["id"]] = o
+            model = (self.options.get("model") or {}).get("currentValue")
+            level = (self.options.get("thought_level") or {}).get("currentValue")
+            self.live["model"] = model or self.live.get("model")
+            self.live["effort"] = level if level in EFFORTS else None
+        models = gemini_models_from((self.options.get("model") or {}).get("options"), self.available)
+        if models:
+            with self.told_lock:
+                if models != gemini_models():
+                    write_file(GEMINI_MODELS, json.dumps({"models": models, "at": time.time()}))
+            self.write_told(models=models)
+        self.changed()
+
+    def write_told(self, models=None, commands=None):
+        """gemini.json: what the composer offers this chat (gemini_composer).
+        Not agent.json: what Claude said, which Claude's lists read."""
+        f = self.dir / "gemini.json"
+        with self.told_lock:
+            try:
+                had = json.loads(f.read_text())
+            except (OSError, ValueError):
+                had = {}
+            had = had if isinstance(had, dict) else {}
+            now = {**had, "harness": "gemini", "agy_version": self.live.get("version"),
+                   **({"models": models} if models is not None else {}), **({"commands": commands} if commands is not None else {})}
+            if now != had:
+                write_file(f, json.dumps(now))
+
+    # ---- what agy says
+
+    def read_claude(self):
+        for line in self.claude.stdout:
+            try:
+                m = json.loads(line)
+            except ValueError:
+                self.out(line.rstrip(), dim=True)
+                continue
+            if not isinstance(m, dict):
+                continue
+            u = (m.get("params") or {}).get("update") if m.get("method") == "session/update" else None
+            if not (isinstance(u, dict) and u.get("sessionUpdate") in ("agent_thought_chunk", "available_commands_update")):
+                self.log({"acp": m})
+            try:
+                self.handle(m)
+            except Exception as e:      # one odd message mustn't end the chat
+                self.out(f"  (amarchy agent: couldn't handle agy's {m.get('method') or 'answer'}: {e})", dim=True)
+            self.broadcast(m)
+
+    def handle(self, m):
+        if "id" in m and "method" not in m:
+            with self.lock:
+                slot = self.rpc_waiting.get(m["id"])
+            if slot:
+                slot[1] = m
+                slot[0].set()
+            return
+        method = m.get("method")
+        if "id" in m:
+            if method == "session/request_permission":
+                self.on_permission(m)
+            else:       # nothing else was offered (files, terminals): agy does them itself
+                self.rpc_send({"jsonrpc": "2.0", "id": m["id"], "error": {"code": -32601, "message": f"amarchy doesn't do {method}"}})
+            return
+        if method == "session/update":
+            self.on_update((m.get("params") or {}).get("update") or {})
+
+    def on_update(self, u):
+        kind = u.get("sessionUpdate")
+        if self.replaying is not None and kind in ("user_message_chunk", "agent_message_chunk", "agent_thought_chunk",
+                                                   "tool_call", "tool_call_update", "plan"):
+            self.on_replay(u)
+            return
+        if kind == "agent_message_chunk":
+            text = (u.get("content") or {}).get("text") if isinstance(u.get("content"), dict) else None
+            if not isinstance(text, str) or not text:
+                return
+            with self.lock:
+                if self.question or not self.prompting:
+                    return      # agy writes its question out too (the card says it); or late, after Stop
+                self.text.append(text)
+                self.reply.append(text)
+                self.live["partial"] += text
+                self.live["thinking"] = False
+            self.out(text, newline=False)
+            self.changed()
+        elif kind == "agent_thought_chunk":
+            with self.lock:
+                was, self.live["thinking"] = self.live["thinking"], True
+            if not was:
+                self.changed()
+        elif kind == "tool_call":
+            self.on_tool_call(u)
+        elif kind == "tool_call_update":
+            self.on_tool_update(u)
+        elif kind == "plan":
+            entries = [e for e in u.get("entries") or [] if isinstance(e, dict)]
+            todos = [{"content": str(e.get("content") or ""), "status": e.get("status") if e.get("status") in
+                      ("pending", "in_progress", "completed") else "pending", "activeForm": str(e.get("content") or "")}
+                     for e in entries]
+            if todos:
+                self.flush_text()
+                tid = f"plan_{uuid.uuid4().hex[:12]}"
+                self.wrote([{"type": "tool_use", "id": tid, "name": "TodoWrite", "input": {"todos": todos}}])
+                self.record("user", {"role": "user", "content": [{"type": "tool_result", "tool_use_id": tid,
+                                                                    "content": "Todos have been modified successfully."}]})
+        elif kind == "session_info_update":
+            if isinstance(u.get("title"), str) and u["title"].strip():
+                self.agy_title = u["title"].strip()
+        elif kind == "usage_update":
+            with self.lock:
+                self.live["context"] = {"used": u.get("used"), "size": u.get("size")}
+            self.changed()
+        elif kind == "current_mode_update":
+            mode = {v: k for k, v in GEMINI_MODES.items() if k not in ("bypassPermissions", "dontAsk")}.get(u.get("currentModeId"))
+            with self.lock:
+                if mode and not (self.live["permission_mode"] in ("bypassPermissions", "dontAsk") and mode == "default"):
+                    self.set_mode(mode)
+            self.changed(True)
+        elif kind == "config_option_update":
+            self.took_options(u.get("configOptions"))
+        elif kind == "available_commands_update":
+            commands = [{"name": str(c.get("name")), "description": str(c.get("description") or ""),
+                         "argumentHint": str((c.get("input") or {}).get("hint") or "") if isinstance(c.get("input"), dict) else "",
+                         "builtin": True}
+                        for c in u.get("availableCommands") or [] if isinstance(c, dict) and c.get("name")]
+            self.write_told(commands=commands)
+
+    def on_tool_call(self, u):
+        cid = u.get("toolCallId") or f"call_{uuid.uuid4().hex[:12]}"
+        name, args = u.get("name") or "", u.get("rawInput") or u.get("args") or {}
+        self.flush_text()
+        with self.lock:
+            self.reply = []
+            self.live["thinking"] = False
+        if name == "ask_question":
+            questions = []
+            for q in (args.get("questions") or []) if isinstance(args, dict) else []:
+                if not isinstance(q, dict) or not q.get("question"):
+                    continue
+                opts = [o if isinstance(o, dict) else {"label": str(o)} for o in q.get("options") or []]
+                questions.append({"question": str(q["question"]), "header": str(q.get("header") or "")[:12],
+                                  "options": [{"label": str(o.get("label") or o.get("value") or ""),
+                                               "description": str(o.get("description") or "")} for o in opts],
+                                  "multiSelect": bool(q.get("is_multi_select") or q.get("multiSelect"))})
+            with self.lock:
+                self.question = {"id": cid, "questions": questions}
+                self.calls[cid] = {"name": "AskUserQuestion", "input": {"questions": questions}, "done": False}
+            self.wrote([{"type": "tool_use", "id": cid, "name": "AskUserQuestion", "input": {"questions": questions}}])
+            return
+        meta = args.get("ArtifactMetadata") if isinstance(args, dict) else None
+        if name in ("write_file", "write_to_file") and isinstance(meta, dict) and meta.get("RequestFeedback"):
+            # A plan for you to review (plan mode): asked for once its turn ends.
+            text = str(args.get("Content") or args.get("CodeContent") or "")
+            with self.lock:
+                self.plan = {"id": cid, "text": text}
+                self.calls[cid] = {"name": "ExitPlanMode", "input": {"plan": text}, "done": False, "silent": True}
+            self.wrote([{"type": "tool_use", "id": cid, "name": "ExitPlanMode", "input": {"plan": text}}])
+            return
+        tool, given = gemini_tool(name, args, u.get("title") or "")
+        with self.lock:
+            self.calls[cid] = {"name": tool, "input": given, "agy": name, "done": False}
+            self.live["activity"] = {"tool": tool, "input": given, "id": cid, "since": time.time()}
+        self.wrote([{"type": "tool_use", "id": cid, "name": tool, "input": given}])
+        self.out(f"  ⏺ {tool_line(tool, given)}"[:400], dim=True)
+        self.changed()
+        if u.get("status") in ("completed", "failed"):
+            self.on_tool_update(u)
+
+    def on_tool_update(self, u):
+        cid = u.get("toolCallId")
+        with self.lock:
+            call = self.calls.get(cid)
+        if not call or u.get("status") not in ("completed", "failed") or call.get("done"):
+            return
+        call["done"] = True
+        raw = u.get("rawOutput")
+        failed = u.get("status") == "failed" or (call["name"] == "Bash" and isinstance(raw, dict)
+                                                 and raw.get("exit_code") not in (0, None))
+        if call.get("silent"):
+            return      # the plan's: its answer is yours (answer)
+        text = gemini_result_text(u)
+        extra = {}
+        diff = next((c for c in u.get("content") or [] if isinstance(c, dict) and c.get("type") == "diff"), None)
+        if diff and isinstance(diff.get("newText"), str) and not failed:
+            path = diff.get("path") or call["input"].get("file_path") or ""
+            old = diff.get("oldText") if isinstance(diff.get("oldText"), str) else ""
+            extra["toolUseResult"] = {"filePath": path, "structuredPatch": gemini_patch(old, diff["newText"]),
+                                      "type": "update" if old else "create"}
+        self.record("user", {"role": "user", "content": [{"type": "tool_result", "tool_use_id": cid,
+                                                          "content": text[:200_000], **({"is_error": True} if failed else {})}]},
+                    **extra)
+        with self.lock:
+            act = self.live["activity"]
+            if act and act.get("id") == cid:
+                self.live["activity"] = None
+        if failed:
+            first = text.splitlines()[0][:160] if text else "failed"
+            self.out(f"    ✗ {first}", dim=True)
+        self.changed()
+
+    # ---- what agy asks
+
+    def on_permission(self, m):
+        params = m.get("params") or {}
+        call = params.get("toolCall") or {}
+        options = [o for o in params.get("options") or [] if isinstance(o, dict) and o.get("optionId")]
+        tool, given = gemini_tool(call.get("name") or "", call.get("rawInput") or call.get("args") or {}, call.get("title") or "")
+        cid = call.get("toolCallId")
+
+        def pick(kind):
+            return next((o["optionId"] for o in options if o.get("kind") == kind), None)
+
+        def settle(option, said=""):
+            if option:
+                self.rpc_send({"jsonrpc": "2.0", "id": m["id"], "result": {"outcome": {"outcome": "selected", "optionId": option}}})
+            else:
+                self.rpc_send({"jsonrpc": "2.0", "id": m["id"], "result": {"outcome": {"outcome": "cancelled"}}})
+            if said:
+                self.out(f"  ↳ {said}", dim=True)
+        refused = gemini_guard(tool, given)
+        if refused:
+            settle(pick("reject_once") or pick("reject_always"), "not allowed: " + refused[:120])
+            with self.lock:
+                self.after.append(f"(amarchy refused that: {refused})")
+            return
+        mode = self.live.get("permission_mode")
+        if mode == "bypassPermissions" or self.always(tool, given):
+            settle(pick("allow_once") or pick("allow_always"), "allowed")
+            return
+        if mode == "dontAsk":
+            settle(pick("reject_once") or pick("reject_always"), "not allowed (Don't ask)")
+            return
+        rid = f"acp-{m['id']}"
+        suggestions = []
+        if tool in ("Edit", "Write", "MultiEdit"):
+            suggestions = [{"type": "setMode", "mode": "acceptEdits", "destination": "session"}]
+        elif tool == "Bash" and given.get("command"):
+            suggestions = [{"type": "addRules", "rules": [{"toolName": "Bash", "ruleContent": given["command"]}],
+                            "behavior": "allow", "destination": "session"}]
+        elif tool in ("WebFetch", "WebSearch") or tool not in ("Read", "Glob", "Grep"):
+            suggestions = [{"type": "addRules", "rules": [{"toolName": tool}], "behavior": "allow", "destination": "session"}]
+        pending = {"request_id": rid, "tool": tool, "input": given, "description": call.get("title") or "",
+                   "suggestions": suggestions, "reason": None, "tool_use_id": cid, "at": time.time(), "answered": {}}
+        with self.lock:
+            self.asks[rid] = {"rpc": m["id"], "options": options}
+            self.live["pending"].append(pending)
+            if self.live["turn"]:
+                self.live["turn"]["asked"] = True
+        self.draw_request(pending)
+        self.set_state()
+        self.status_as(lambda: "waiting" if self.live["pending"] else None)
+        self.changed(True)
+
+    def drop_asks(self):
+        """agy's permission requests waiting on you, cancelled (its turn
+        stopped: ACP wants each answered so), their cards gone."""
+        with self.lock:
+            gone = [p for p in self.live["pending"] if "rpc" in self.asks.get(p["request_id"], {})]
+            for p in gone:
+                self.live["pending"].remove(p)
+                ask = self.asks.pop(p["request_id"])
+                self.rpc_send({"jsonrpc": "2.0", "id": ask["rpc"], "result": {"outcome": {"outcome": "cancelled"}}})
+        if gone:
+            self.set_state()
+            self.changed(True)
+
+    def always(self, tool, given):
+        """Whether you said always to allow this, in this conversation."""
+        for t, value in self.allowed:
+            if t == tool and (value is None or value == given.get("command")):
+                return True
+        return False
+
+    def ask_later(self, kind, tool, given):
+        """A question or a plan agy ended its turn on, as Claude's request is
+        (AskUserQuestion, ExitPlanMode): you answer it on its card, and the
+        answer is agy's next message."""
+        rid = f"{kind}-{uuid.uuid4().hex[:10]}"
+        pending = {"request_id": rid, "tool": tool, "input": given, "description": "", "suggestions": [],
+                   "reason": None, "tool_use_id": given.pop("_id", None), "at": time.time(), "answered": {}}
+        with self.lock:
+            self.asks[rid] = {"kind": kind, "tool_use_id": pending["tool_use_id"]}
+            self.live["pending"].append(pending)
+        self.draw_request(pending)
+        return pending
+
+    def answer(self, request_id, response):
+        """Settle one of the requests waiting on you (a permission, agy's question, its plan)."""
+        with self.lock:
+            pending = next((p for p in self.live["pending"] if p["request_id"] == request_id), None)
+            ask = self.asks.pop(request_id, None)
+            if not pending or not ask:
+                return {"ok": False, "error": "Gemini doesn't wait for that answer anymore", "gone": True}
+            self.live["pending"].remove(pending)
+        allow = response.get("behavior") == "allow"
+        why = response.get("message") if not allow else ""
+        if "rpc" in ask:
+            options = ask["options"]
+            rules = response.get("updatedPermissions") or []
+            kind = "allow_always" if allow and rules and any(o.get("kind") == "allow_always" for o in options) else \
+                "allow_once" if allow else "reject_once"
+            option = next((o["optionId"] for o in options if o.get("kind") == kind), None) or \
+                next((o["optionId"] for o in options if o.get("kind", "").startswith("allow" if allow else "reject")), None)
+            self.rpc_send({"jsonrpc": "2.0", "id": ask["rpc"], "result": {"outcome": {"outcome": "selected", "optionId": option}}
+                           if option else {"outcome": {"outcome": "cancelled"}}})
+            for rule in rules:
+                if rule.get("type") == "setMode" and rule.get("mode") in GEMINI_MODES:
+                    threading.Thread(target=self.control, args=({"subtype": "set_permission_mode", "mode": rule["mode"]},),
+                                     daemon=True).start()
+                    self.remember(mode=rule["mode"])
+                elif rule.get("type") == "addRules":
+                    for r in rule.get("rules") or []:
+                        if isinstance(r, dict) and r.get("toolName"):
+                            self.allowed.append((r["toolName"], r.get("ruleContent")))
+            if not allow:
+                said = why.split("The user said:\n", 1)[-1].strip() if why and "The user said:" in why else ""
+                if said:
+                    with self.lock:
+                        self.after.append(f"I didn't allow that ({pending['tool']}). Why: {said}")
+            self.out(f"  ↳ {'allowed' if allow else 'not allowed'}", dim=True)
+        elif ask["kind"] == "question":
+            answers = (response.get("updatedInput") or {}).get("answers") or {}
+            notes = (response.get("updatedInput") or {}).get("annotations") or {}
+            text = "\n".join(f"{q} → {a}" for q, a in answers.items())
+            self.record("user", {"role": "user", "content": [{"type": "tool_result", "tool_use_id": ask["tool_use_id"],
+                                                              "content": f"User has answered your questions: {text}"}]},
+                        toolUseResult={"answers": answers, **({"annotations": notes} if notes else {})})
+            extra = "".join(f"\n(My note on \"{q}\": {n.get('notes')})" for q, n in notes.items()
+                            if isinstance(n, dict) and n.get("notes"))
+            self.send_internal(f"My answers to your questions:\n{text}{extra}")
+        elif ask["kind"] == "plan":
+            rules = response.get("updatedPermissions") or []
+            mode = next((r.get("mode") for r in rules if r.get("type") == "setMode"), None)
+            if allow:
+                go = mode or self.live.get("before_plan") or "default"
+                self.record("user", {"role": "user", "content": [{"type": "tool_result", "tool_use_id": ask["tool_use_id"],
+                                                                  "content": "User has approved your plan. You can now start coding."}]})
+                self.control({"subtype": "set_permission_mode", "mode": go})
+                self.remember(mode=go)
+                self.send_internal("I approve the plan. Go ahead and implement it now.")
+            else:
+                said = why.split("The user said:\n", 1)[-1].strip() if why and "The user said:" in why else ""
+                self.record("user", {"role": "user", "content": [{"type": "tool_result", "tool_use_id": ask["tool_use_id"],
+                                                                  "content": f"The user doesn't want to proceed with this plan. {said}".strip(),
+                                                                  "is_error": True}]})
+                self.send_internal(f"Keep planning: don't start yet. What I'd change: {said}" if said else
+                                   "Keep planning: don't start yet.")
+        self.set_state()
+        self.changed(True)
+        return {"ok": True}
+
+    def send_internal(self, text):
+        """What amarchy tells agy on your behalf (your answers, a plan
+        approved): a prompt the chat doesn't show as a message of yours."""
+        message = {"uuid": str(uuid.uuid4()), "content": text, "at": time.time(), "elsewhere": False, "internal": True}
+        with self.lock:
+            busy = self.busy
+            if busy:
+                self.queue.insert(0, message)
+        if busy:
+            self.queue_changed()
+        else:
+            self.deliver(message)
+
+    def send(self, content, when="idle", uid=None):
+        """A message for agy. It takes one at a time: one while it works waits
+        for its turn's end (next: first in line; now: its turn stopped for it).
+        One while it waits on your answer to its question or its plan is that
+        answer, in your words."""
+        with self.lock:
+            later = [p for p in self.live["pending"] if self.asks.get(p["request_id"], {}).get("kind")]
+        for p in later:
+            ask = self.asks.pop(p["request_id"], None)
+            with self.lock:
+                if p in self.live["pending"]:
+                    self.live["pending"].remove(p)
+            if ask and ask.get("tool_use_id"):
+                self.record("user", {"role": "user", "content": [{"type": "tool_result", "tool_use_id": ask["tool_use_id"],
+                                                                  "content": "The user answered in their own words (next message)."}]})
+        if later:
+            self.set_state()
+        if when in ("next", "now") and self.busy:
+            uid = uid or str(uuid.uuid4())
+            if isinstance(content, str):
+                content = content.replace("\r\n", "\n").strip("\n")
+            elsewhere = sent_by_taken(self.sid, message_text(content), self.taken)
+            message = {"uuid": uid, "content": content, "at": time.time(), "elsewhere": elsewhere}
+            with self.lock:
+                if self.attached:
+                    message["content"] = [*self.attached, *([{"type": "text", "text": content}] if isinstance(content, str) else content)]
+                    self.attached = []
+                    self.save_attached()
+                self.queue.insert(0, message)
+            self.queue_changed()
+            if when == "now":
+                self.control({"subtype": "interrupt"})
+            return {"ok": True, "uuid": uid, "queued": True}
+        return super().send(content, "idle" if when in ("next", "now") else when, uid)
+
+    def deliver(self, message, priority=None):
+        """Agent's deliver, with what agy needs to know with it (internal:
+        amarchy's words, not yours; why you said no to what it did)."""
+        with self.lock:
+            self.sent_back = False
+            after, carry = ([], "") if message.get("internal") else (self.after, self.carry)
+            if not message.get("internal"):
+                self.after, self.carry = [], ""
+        if after or carry:
+            # Said to agy with your words, unseen in the chat (a reminder: user_item).
+            content = message["content"]
+            blocks = [{"type": "text", "text": content}] if isinstance(content, str) else list(content)
+            before = [{"type": "text", "text": f"<system-reminder>\n{carry}\n</system-reminder>"}] if carry else []
+            later = [{"type": "text", "text": "<system-reminder>\n" + "\n\n".join(after) + "\n</system-reminder>"}] if after else []
+            message = {**message, "content": [*before, *blocks, *later]}
+        if message.get("internal"):
+            with self.lock:
+                self.internal.add(message["uuid"])
+        super().deliver(message, None)
+
+    def prompt(self, o):
+        """One message to agy: a turn, until its answer (session/prompt ends with its turn)."""
+        content = (o.get("message") or {}).get("content")
+        uid = o.get("uuid") or str(uuid.uuid4())
+        with self.lock:
+            internal = uid in self.internal
+            self.internal.discard(uid)
+            gone = self.done.is_set() or self.claude.poll() is not None
+            if gone:
+                # agy exited (asleep, stopped): the message waits for the next one (run keeps the queue: send)
+                if not internal:
+                    self.queue.insert(0, {"uuid": uid, "content": content, "at": time.time(), "elsewhere": False})
+                self.busy = False
+        if gone:
+            return
+        blocks = [{"type": "text", "text": content}] if isinstance(content, str) else [b for b in content or [] if isinstance(b, dict)]
+        given = []
+        for b in blocks:
+            if b.get("type") == "text" and b.get("text"):
+                given.append({"type": "text", "text": b["text"]})
+            elif b.get("type") == "image":
+                src = b.get("source") or {}
+                if src.get("type") == "base64" and src.get("data"):
+                    given.append({"type": "image", "mimeType": src.get("media_type") or "image/png", "data": src["data"]})
+        if not given:
+            given = [{"type": "text", "text": "(nothing)"}]
+        if internal:
+            text = message_text(content)
+            if text.startswith(HOOK_FEEDBACK):
+                self.record("user", {"role": "user", "content": text}, isMeta=True)
+        else:
+            self.record("user", {"role": "user", "content": content}, promptId=uid)
+        self.log({"_sent": {"type": "user", "uuid": uid}})      # a turn under way (turn_record)
+        with self.lock:
+            self.busy = True
+            self.prompts += 1
+            self.turn_started(uid)
+            self.reply = []
+            self.question = self.plan = None
+            if not internal or not self.turn_at:
+                self.turn_at = time.time()
+        write_file(self.dir / "gemini-prompts", str(self.prompts))
+        self.set_state()
+        self.changed(True)
+        with self.lock:
+            self.prompting = True
+        r = self.rpc("session/prompt", {"sessionId": self.session_id, "prompt": given}, timeout=GEMINI_PROMPT_TIMEOUT)
+        with self.lock:
+            self.prompting = False
+        self.flush_text()
+        self.drop_asks()        # (none should wait once its turn has ended)
+        self.turn_end(r)
+
+    def turn_end(self, r):
+        """agy's turn has ended (its answer to the prompt): what it ended on
+        (a question, a plan) waits on you; a reply the reply format can't
+        show goes back to it once; else the turn is over (Agent.on_result)."""
+        result = r.get("result") if isinstance(r, dict) else None
+        stop = (result or {}).get("stopReason") if isinstance(result, dict) else None
+        error = (r.get("error") or {}).get("message") if isinstance(r, dict) and r.get("error") else None
+        cancelled = stop == "cancelled"
+        with self.lock:
+            question, plan = self.question, self.plan
+            self.question = self.plan = None
+            reply = "".join(self.reply).strip()
+            self.reply = []
+            usage = (result or {}).get("usage") if isinstance(result, dict) else None
+            if isinstance(usage, dict):
+                self.live["usage"] = usage
+            self.live["activity"] = None
+        if not cancelled and not error:
+            if question and question["questions"]:
+                self.ask_later("question", "AskUserQuestion", {"questions": question["questions"], "_id": question["id"]})
+            elif plan and plan["text"].strip():
+                self.ask_later("plan", "ExitPlanMode", {"plan": plan["text"], "_id": plan["id"]})
+            elif not self.sent_back:
+                back = self.checked(reply)
+                if back:
+                    with self.lock:
+                        self.sent_back = True
+                    self.deliver({"uuid": str(uuid.uuid4()), "content": f"{HOOK_FEEDBACK}\n{back}", "at": time.time(),
+                                  "elsewhere": False, "internal": True})
+                    return
+        if error:
+            self.out(f"  \033[31m{error}\033[0m", dim=False)
+            self.record("assistant", {"model": self.live.get("model") or "gemini", "id": f"msg_{uuid.uuid4().hex[:24]}",
+                                      "type": "message", "role": "assistant",
+                                      "content": [{"type": "text", "text": f"Gemini couldn't go on: {error}"}]},
+                        isApiErrorMessage=True)
+        took = int((time.time() - (self.turn_at or time.time())) * 1000)
+        o = {"type": "result", "subtype": "error_during_execution" if cancelled else "error" if error else "success",
+             "is_error": bool(error), "duration_ms": took, "num_turns": 1, "total_cost_usd": 0,
+             "stop_reason": stop, "session_id": self.session_id, "result": error or ""}
+        self.log(o)
+        with self.lock:
+            self.turn_at = 0.0
+            waiting = bool(self.live["pending"])
+        self.on_result(o)
+        if waiting:
+            self.status_as(lambda: "waiting" if self.live["pending"] else None)
+        if not self.live.get("title") and self.agy_title:
+            # (amarchy names a chat from your first message; agy's own name if that couldn't be done)
+            title = self.agy_title[:1] + self.agy_title[1:].lower()
+            self.set_title(title)
+            f = self.transcript_file()
+            if f:
+                write_file(self.dir / "title", json.dumps({"conversation": f.stem, "title": title}))
+        if self.started_format != format_version(session(self.sid) or self.s):
+            detach([ENTRY, "claude-reload", self.sid])
+
+    def checked(self, reply):
+        """What the reply format sends a turn's reply back for, as the Stop
+        hook does for Claude (quiet_stop, reply_fix): its words, or None. A
+        quiet one (NO_REPLY to a timer's message) is written down here."""
+        if not reply:
+            return None
+        s = session(self.sid) or self.s
+        self.flush_live()       # (quiet_stop reads the turn from live.json)
+        event = {"last_assistant_message": reply, "hook_event_name": "Stop"}
+        quiet = quiet_stop(s, event)
+        if quiet is True:
+            with self.lock:
+                self.live["quiet"] = True
+            return None
+        if quiet:
+            return quiet
+        return reply_fix(event, chat=is_agent(s))
+
+    def on_result(self, o):
+        quiet = self.live.pop("quiet", False)
+        super().on_result(o)
+        if quiet:
+            agent_status(self.sid, "idle", done=False)
+
+    def next_queued(self):
+        """agy is free: the oldest queued message goes in, with what you said
+        no to before (after) said with it."""
+        with self.lock:
+            if self.busy or self.live["pending"] or self.live["state"] == "starting":
+                return
+            if self.done.is_set() or self.claude.poll() is not None:
+                return      # agy is gone: run keeps what waits for the next one
+            if not self.queue and self.after:
+                # Why you said no, with nothing else to say: said on its own.
+                self.queue.append({"uuid": str(uuid.uuid4()), "content": "\n\n".join(self.after), "at": time.time(),
+                                   "elsewhere": False, "internal": True})
+                self.after = []
+            if not self.queue:
+                return
+            message = self.queue.pop(0)
+        self.queue_changed()
+        self.deliver(message)
+
+    def draw_request(self, p):
+        tool, given = p["tool"], p["input"]
+        if tool in ("AskUserQuestion", "ExitPlanMode"):
+            return super().draw_request(p)
+        self.out(f"\n  \033[1m? Gemini wants to use {tool_line(tool, given)}\033[0m")
+        self.out("  y: allow · a: always allow · n [why]: don't allow", dim=True)
+
+    # ---- the conversation
+
+    def start_session(self):
+        """agy's conversation: the chat's own, picked back up (session/resume:
+        no replay), brought up to date if it went on in agy's own terminal
+        since (session/load replays it: what's new is written down), or a new
+        one, which goes on from the old one's words if it's gone (a chat
+        moved from another machine, agy's files lost). None, or why not."""
+        meta = {"antigravity": {"systemPrompt": {"append": gemini_instructions(self.s)}}}
+        base = {"cwd": self.s["path"], "mcpServers": [], "_meta": meta}
+        conversation = conversation_id(self.sid)
+        had = transcript(self.s)
+        try:
+            self.prompts = int((self.dir / "gemini-prompts").read_text().strip() or 0)
+        except (OSError, ValueError):
+            self.prompts = 0
+        if conversation and agy_conversation_file(conversation).exists():
+            db = agy_conversation_file(conversation)
+            newer = had and db.stat().st_mtime > had.stat().st_mtime + 5
+            self.session_id = conversation
+            self.load_parent()
+            if newer:
+                self.replaying = {"seen": 0, "known": self.prompts, "buf": []}
+                r = self.rpc("session/load", {"sessionId": conversation, **base}, timeout=120)
+                self.replay_done, self.replaying = self.replaying, None
+            else:
+                r = self.rpc("session/resume", {"sessionId": conversation, **base}, timeout=60)
+            if "result" in r:
+                return self.started(r["result"])
+            self.out(f"  · agy couldn't pick the conversation up ({(r.get('error') or {}).get('message')}): a new one goes on from it",
+                     dim=True)
+        r = self.rpc("session/new", base, timeout=60)
+        if "result" not in r:
+            return (r.get("error") or {}).get("message") or "agy didn't start a conversation"
+        res = r["result"]
+        new = res.get("sessionId")
+        if not isinstance(new, str) or not re.fullmatch(r"[0-9a-f-]{36}", new):
+            return f"agy's conversation id isn't one amarchy can keep: {new!r}"
+        self.session_id = new
+        if had:
+            # What was said before, so it shows still, and agy goes on from it.
+            f = self.transcript_file()
+            try:
+                f.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(had, f)
+            except OSError:
+                pass
+            self.load_parent()
+            words = conversation_words(had)
+            if words:
+                self.carry = ("amarchy: agy lost this chat's conversation (it moved here from another machine, or "
+                              "agy's files went), so this is a new one. The conversation so far, for you to go on "
+                              "from:\n\n" + words)
+        self.prompts = 0
+        write_file(self.dir / "gemini-prompts", "0")
+        set_conversation_id(self.sid, new)
+        return self.started(res)
+
+    def started(self, res):
+        with self.lock:
+            self.live["conversation"] = self.session_id
+            self.available = (res.get("models") or {}).get("availableModels") or []
+        self.took_options(res.get("configOptions"))
+        current = (res.get("modes") or {}).get("currentModeId")
+        mode = {v: k for k, v in GEMINI_MODES.items() if k not in ("bypassPermissions", "dontAsk")}.get(current)
+        with self.lock:
+            self.set_mode(mode or "default")
+        return None
+
+    def on_replay(self, u):
+        """session/load's replay of the conversation: what's past the prompts
+        amarchy gave it (what you said in agy's own terminal, and its words)
+        is written down, as it happened."""
+        rp = self.replaying
+        kind = u.get("sessionUpdate")
+        if kind == "user_message_chunk":
+            text = (u.get("content") or {}).get("text") if isinstance(u.get("content"), dict) else ""
+            if rp["buf"] and rp["buf"][-1][0] == "user" and rp.get("in_user"):
+                rp["buf"][-1][1].append(text or "")
+            else:
+                rp["seen"] += 1
+                rp["in_user"] = True
+                if rp["seen"] > rp["known"]:
+                    rp["buf"].append(["user", [text or ""]])
+            return
+        rp["in_user"] = False
+        if rp["seen"] <= rp["known"]:
+            return
+        if kind == "agent_message_chunk":
+            text = (u.get("content") or {}).get("text") if isinstance(u.get("content"), dict) else ""
+            if rp["buf"] and rp["buf"][-1][0] == "text":
+                rp["buf"][-1][1].append(text or "")
+            else:
+                rp["buf"].append(["text", [text or ""]])
+        elif kind == "tool_call":
+            rp["buf"].append(["tool", u])
+
+    def write_replay(self):
+        rp, self.replay_done = self.replay_done, None
+        if not rp:
+            return
+        for kind, what in rp["buf"]:
+            if kind == "user":
+                self.record("user", {"role": "user", "content": "".join(what)})
+            elif kind == "text" and "".join(what).strip():
+                self.wrote([{"type": "text", "text": "".join(what)}])
+            elif kind == "tool":
+                tool, given = gemini_tool(what.get("name") or "", what.get("rawInput") or what.get("args") or {}, what.get("title") or "")
+                cid = what.get("toolCallId") or f"call_{uuid.uuid4().hex[:12]}"
+                self.wrote([{"type": "tool_use", "id": cid, "name": tool, "input": given}])
+                if what.get("status") in ("completed", "failed"):
+                    self.record("user", {"role": "user", "content": [{"type": "tool_result", "tool_use_id": cid,
+                                                                      "content": gemini_result_text(what)[:200_000],
+                                                                      **({"is_error": True} if what.get("status") == "failed" else {})}]})
+        self.prompts = rp["seen"]
+        write_file(self.dir / "gemini-prompts", str(self.prompts))
+
+    # ---- the whole of it
+
+    def run(self):
+        s = self.s
+        self.replaying = None
+        self.dir.mkdir(parents=True, exist_ok=True)
+        other = claim_driver(self.sid, "chat")
+        if other:
+            print(f"\n  \033[31mThis conversation is open somewhere else already (pid {other.get('pid')}, "
+                  f"the {other.get('engine')} engine).\033[0m\n", flush=True)
+            return 1
+        self.live["cut"] = live_cut(agent_live(self.sid))[-CUT_KEEP:]
+        path = Path(s["path"])
+        os.chdir(path)
+        os.environ["PWD"] = str(path)
+        prompt = s.pop("prompt", None)
+        if prompt is not None:
+            save_session(s)
+        sent = take(self.dir / "send")
+        first = [m for m in (prompt, sent) if m is not None and m.strip()]
+        if first:
+            agent_status(self.sid, "working")
+        if sys.stdin.isatty():
+            sh("stty", "sane", "-echoctl")
+            print("\033[H\033[2J\033[3J", end="")
+        print(f"\033]0;amarchy:{s['id']}\007", end="")
+        if transcript(s) and sys.stdout.isatty():
+            try:
+                width = os.get_terminal_size().columns
+            except OSError:
+                width = 100
+            self.out("\n".join(conversation_lines(s, width)))
+        self.out(f"\n  \033[1m{s['repo']} · {s['name']}\033[0m \033[2m· Gemini (Antigravity CLI) on amarchy's chat engine\033[0m\n")
+        agy = agy_path()
+        if not agy:
+            self.live.update(state="exited", error="The Antigravity CLI (agy) isn't installed on this machine")
+            self.flush_live()
+            self.out("  \033[31mGemini needs the Antigravity CLI (agy) on this machine: amarchy gemini install\033[0m")
+            if first:
+                write_file(self.dir / "send", "\n\n".join(first))
+            agent_status(self.sid, "idle", done=False)
+            return 1
+        gemini_settings_guard()
+        gemini_skill()
+        try:
+            self.claude = subprocess.Popen([agy, "acp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                           text=True, bufsize=1, env=gemini_env(s), cwd=path, start_new_session=True)
+        except OSError as e:
+            self.out(f"  \033[31mCouldn't start the Antigravity CLI: {e}\033[0m")
+            return 1
+        self.live["claude_pid"] = self.claude.pid
+        write_file(self.dir / "driver", json.dumps({"pid": os.getpid(), "claude_pid": self.claude.pid,
+                                                    "engine": "chat", "since": time.time()}))
+        self.flush_live()
+        self.name_soon(you_said(first[0]) if first else None)
+        for target in (self.read_claude, self.read_claude_err, self.serve, self.live_writer):
+            threading.Thread(target=target, daemon=True).start()
+        for sig in (signal.SIGTERM, signal.SIGHUP):
+            signal.signal(sig, lambda *_: threading.Thread(target=self.stop, daemon=True).start())
+        signal.signal(signal.SIGINT, lambda *_: threading.Thread(
+            target=lambda: self.busy and self.control({"subtype": "interrupt"}), daemon=True).start())
+        info = self.rpc("initialize", {"protocolVersion": 1, "clientCapabilities": {"fs": {"readTextFile": False,
+                                                                                             "writeTextFile": False},
+                                                                                      "terminal": False}}, timeout=60)
+        why = (info.get("error") or {}).get("message") if "error" in info else None
+        if not why:
+            agent = (info.get("result") or {}).get("agentInfo") or {}
+            self.live["version"] = agent.get("version")
+            why = self.start_session()
+        if why:
+            with self.lock:
+                self.live.update(state="idle", error=why)
+            self.out(f"  \033[31mGemini couldn't start: {why}\033[0m")
+            self.out("  (amarchy gemini says how agy signs in here)", dim=True)
+        else:
+            self.write_replay()
+            with self.lock:
+                self.live.update(state="idle", error=None)
+            self.restore()
+        clear_waking(self.sid)      # it's up (Claude's SessionStart hook says so for Claude: cmd_hook)
+        self.status_as(lambda: None if first or self.queue or self.busy else "idle", done=False)
+        self.changed(True)
+        if not why:
+            for text in first:
+                self.send(text)
+        elif first:
+            write_file(self.dir / "send", "\n\n".join(first))
+        (self.dir / "send-quiet").unlink(missing_ok=True)
+        self.next_queued()
+        if sys.stdin.isatty():
+            sys.stdout.write("\033[?2004h")
+            sys.stdout.flush()
+            threading.Thread(target=self.read_tty, daemon=True).start()
+        code = self.claude.wait()
+        self.done.set()
+        with self.lock:
+            for slot in self.rpc_waiting.values():
+                slot[0].set()
+        self.claude_ended(code)
+        with self.lock:
+            queued, self.queue = [m for m in self.queue if not m.get("internal")], []
+            self.attached = [b for m in queued if isinstance(m["content"], list)
+                             for b in m["content"] if b.get("type") == "image"] + self.attached
+            self.save_attached()
+            self.live["queue"] = []
+        text = "\n\n".join(t for t in (message_text(m["content"]).strip() for m in queued) if t)
+        if text:
+            write_file(self.dir / "send", text)
+        self.flush_live()
+        if asleep_since(self.sid) is None:
+            agent_status(self.sid, "idle", done=False)
+        try:
+            self.server.close()
+        except AttributeError:
+            pass
+        self.sock_path.unlink(missing_ok=True)
+        self.out(f"  · the Antigravity CLI exited ({code})", dim=True)
+        return 0
+
+    def restore(self):
+        """What you chose for this chat (chosen.json: the model, the thinking
+        level, the mode), as agy starts each conversation on its own defaults."""
+        try:
+            chosen = json.loads((self.dir / "chosen.json").read_text())
+        except (OSError, ValueError):
+            chosen = {}
+        chosen = chosen if isinstance(chosen, dict) else {}
+        model = chosen.get("model") if gemini_model(chosen.get("model")) else GEMINI_NEW_MODEL
+        if model != self.live.get("model"):
+            res = self.control({"subtype": "set_model", "model": model})
+            if res.get("subtype") != "success":
+                self.out(f"  · {res.get('error')}", dim=True)
+        if chosen.get("effort") in EFFORTS:
+            self.apply_level(chosen["effort"])
+        mode = chosen.get("mode") if chosen.get("mode") in GEMINI_MODES else None
+        if mode and mode != self.live.get("permission_mode"):
+            self.control({"subtype": "set_permission_mode", "mode": mode})
+        self.read_effort()
+
+
+def gemini_classic(s):
+    """Gemini's classic terminal: agy's own (its TUI) on the chat's
+    conversation, for what the chat can't do (signing in, /mcp, /config...).
+    What's said there is written into the chat when the chat engine picks the
+    conversation back up (GeminiAgent.start_session: session/load). agy runs
+    as this process's child, so the session's driver stays this one
+    (claude_driver knows it by its arguments)."""
+    sid = s["id"]
+    other = claim_driver(sid, "terminal")
+    if other:
+        print(f"\n  \033[31mThis conversation is open somewhere else already (pid {other.get('pid')}, "
+              f"the {other.get('engine')} engine).\033[0m\n", flush=True)
+        return 1
+    agy = agy_path()
+    if not agy:
+        print("\n  \033[31mGemini needs the Antigravity CLI (agy) on this machine: amarchy gemini install\033[0m\n", flush=True)
+        return 1
+    prompt = s.pop("prompt", None)
+    if prompt is not None:
+        save_session(s)
+    conversation = conversation_id(sid)
+    path = Path(s["path"])
+    os.chdir(path)
+    env = {**gemini_env(s), "PWD": str(path), "PATH": paste_path()}
+    argv = [agy, *(["--conversation", conversation] if conversation and agy_conversation_file(conversation).exists() else []),
+            *(["--model", chosen_model(sid)] if not conversation and gemini_model(chosen_model(sid)) else []),
+            *(["-i", prompt] if prompt and prompt.strip() else [])]
+    signal.signal(signal.SIGINT, signal.SIG_IGN)       # agy's own (Ctrl+C there is its)
+    try:
+        return subprocess.call(argv, env=env, cwd=path)
+    except OSError as e:
+        print(f"\n  \033[31mCouldn't start the Antigravity CLI: {e}\033[0m\n", flush=True)
+        return 1
+
+
+def gemini_composer(s, told_models=None):
+    """composer_info for a Gemini chat: agy's commands (its / menu), the
+    Gemini models, the model, thinking level and mode it's in."""
+    sid = s["id"]
+    try:
+        told = json.loads((claude_dir(sid) / "gemini.json").read_text())
+    except (OSError, ValueError):
+        told = {}
+    told = told if isinstance(told, dict) else {}
+    commands = [{"name": c["name"], "description": str(c.get("description") or ""), "argumentHint": c.get("argumentHint") or "",
+                 "aliases": [], "builtin": True, "where": ""}
+                for c in told.get("commands") or [] if isinstance(c, dict) and isinstance(c.get("name"), str)]
+    known = {c["name"] for c in commands}
+    commands += [c for c in skills_in(s["path"], "project") if c["name"] not in known]
+    live = agent_live(sid)
+    model, mode, effort = live.get("model") or "", live.get("permission_mode") or "", live.get("effort") or ""
+    up = agent_up(sid)
+    if not up:
+        try:
+            chosen = json.loads((claude_dir(sid) / "chosen.json").read_text())
+        except (OSError, ValueError):
+            chosen = {}
+        chosen = chosen if isinstance(chosen, dict) else {}
+        model = chosen.get("model") if gemini_model(chosen.get("model")) else model or GEMINI_NEW_MODEL
+        mode = chosen.get("mode") or mode
+        effort = chosen.get("effort") if chosen.get("effort") in EFFORTS else effort
+    models = [m for m in told.get("models") or [] if isinstance(m, dict) and gemini_model(m.get("value"))] or gemini_models()
+    return {"engine": engine(s), "harness": "gemini", "commands": commands, "models": models,
+            "model": model, "effort": effort, "mode": mode, "up": up if engine(s) == "chat" else None}
+
+
+def gemini_state():
+    """Gemini on this machine, for the app: whether a new chat can be one
+    (ready, else why not) and agy's version."""
+    ok, why = gemini_ready()
+    return {"ready": ok, "why": why, "installed": bool(agy_path())}
+
+
+GEMINI_MANIFEST = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/{platform}.json"
+
+
+def gemini_platform():
+    arch = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}.get(os.uname().machine)
+    if not arch or sys.platform != "linux":
+        return None
+    musl = any(Path(f"/lib/libc.musl-{m}.so.1").exists() for m in ("x86_64", "aarch64"))
+    return f"linux_{arch}{'_musl' if musl else ''}"
+
+
+def gemini_install(out=print):
+    """Install (or update) the Antigravity CLI as its own installer does
+    (antigravity.google/cli/install.sh): Google's release manifest for this
+    machine, the build it names, its sha512 checked, agy in ~/.local/bin.
+    None, or why not."""
+    import urllib.request
+    platform = gemini_platform()
+    if not platform:
+        return f"the Antigravity CLI has no build amarchy knows for {sys.platform} {os.uname().machine}"
+    try:
+        with urllib.request.urlopen(GEMINI_MANIFEST.format(platform=platform), timeout=30) as r:
+            manifest = json.loads(r.read())
+    except (OSError, ValueError) as e:
+        return f"couldn't read Google's release manifest: {e}"
+    url, want, version = manifest.get("url"), manifest.get("sha512"), manifest.get("version")
+    if not (isinstance(url, str) and url.startswith("https://") and isinstance(want, str) and len(want) == 128):
+        return "Google's release manifest doesn't say what to download"
+    out(f"Downloading the Antigravity CLI {version}…")
+    stage = Path(tempfile.mkdtemp(prefix="amarchy-agy-", dir=str(HOME / ".cache") if (HOME / ".cache").is_dir() else None))
+    try:
+        payload = stage / "payload"
+        h = hashlib.sha512()
+        with urllib.request.urlopen(url, timeout=600) as r, open(payload, "wb") as fh:
+            while True:
+                chunk = r.read(1 << 20)
+                if not chunk:
+                    break
+                h.update(chunk)
+                fh.write(chunk)
+        if h.hexdigest() != want:
+            return "the download doesn't match Google's checksum: nothing installed"
+        binary = payload
+        if ".tar.gz" in url:
+            import tarfile
+            with tarfile.open(payload) as tar:
+                member = tar.getmember("antigravity")
+                if not member.isfile():
+                    return "the download has no agy in it"
+                tar.extract(member, stage, filter="data")
+            binary = stage / "antigravity"
+        dest = HOME / ".local/bin/agy"
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        tmp = dest.with_name(".agy.amarchy-new")
+        shutil.copyfile(binary, tmp)
+        os.chmod(tmp, 0o755)
+        os.replace(tmp, dest)
+    except (OSError, KeyError) as e:
+        return f"couldn't install it: {e}"
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
+    out(f"Installed {dest} ({version}).")
+    gemini_skill()
+    return None
+
+
+def gemini_skill():
+    """The amarchy skill where agy reads skills (~/.gemini/skills), a link to
+    this checkout's, as install.sh makes Claude's. Never over one of yours."""
+    skill = Path(ENTRY).resolve().parent.parent / "skill"
+    link = HOME / ".gemini/skills/amarchy"
+    if not (skill / "SKILL.md").exists() or (link.exists() and not link.is_symlink()):
+        return
+    try:
+        if link.is_symlink() and Path(os.readlink(link)) == skill:
+            return
+        link.parent.mkdir(parents=True, exist_ok=True)
+        tmp = link.with_name(".amarchy.link")
+        tmp.unlink(missing_ok=True)
+        os.symlink(skill, tmp)
+        os.replace(tmp, link)
+    except OSError:
+        pass
+
+
+def gemini_check(out=print):
+    """Which Gemini models agy has here (`agy models`, signed in as `amarchy
+    gemini env` and agy's own sign-in say): saved for the new chat's picker
+    (gemini_models). None, or why not."""
+    agy = agy_path()
+    if not agy:
+        return "the Antigravity CLI (agy) isn't installed here: amarchy gemini install"
+    try:
+        r = subprocess.run([agy, "models"], capture_output=True, text=True, timeout=120, env=gemini_env(), cwd=str(HOME))
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return f"agy didn't answer: {e}"
+    rows = [line.split("\t", 1) for line in r.stdout.splitlines() if "\t" in line and gemini_model(line.split("\t", 1)[0].strip())]
+    if r.returncode != 0 or not rows:
+        why = gist(r.stderr or r.stdout) or f"agy models exited {r.returncode}"
+        return f"agy couldn't list your models ({why}). Sign it in: amarchy gemini says how"
+    names, available = {}, []
+    for mid, name in rows:
+        mid, name = mid.strip(), name.strip()
+        available.append({"modelId": mid, "name": name})
+        base, _, level = mid.rpartition("-")
+        if level in GEMINI_LEVELS and base:
+            names.setdefault(base, re.sub(r"\s*\([^)]*\)\s*$", "", name))
+        else:
+            names.setdefault(mid, name)
+    options = [{"value": v, "name": n} for v, n in names.items()]
+    models = gemini_models_from(options, available)
+    write_file(GEMINI_MODELS, json.dumps({"models": models, "at": time.time()}))
+    out("Gemini models here: " + ", ".join(m["displayName"] for m in models))
+    return None
+
+
+GEMINI_HELP = """amarchy gemini: chats on Gemini (Google's Antigravity CLI), beside Claude's.
+
+  amarchy gemini [--json]        how it stands here: agy installed, signed in, its models
+  amarchy gemini install         install or update the Antigravity CLI (agy) in ~/.local/bin
+  amarchy gemini check           ask agy which models you have (the new chat's picker lists them)
+  amarchy gemini env [KEY=VALUE...] [--unset KEY] [--clear]
+                                 what agy runs with (~/.config/amarchy/gemini.env), e.g. with
+                                 gcloud's sign-in (application-default) and a Google Cloud project:
+                                 AGY_ADC_AUTH=true GOOGLE_CLOUD_QUOTA_PROJECT=<project>; for a Gemini
+                                 API key: GEMINI_API_KEY, and agy's own "modelProvider": "gemini"
+                                 setting. agy passes these on to the commands it runs.
+
+The cleanest sign-in is agy's own: run agy once in a terminal and pick Google
+OAuth or Use a Google Cloud project (a link, then a code to paste back).
+
+A chat runs on Gemini when it's made with a Gemini model (the new chat's model
+picker, or amarchy new <project> --model gemini-4-neon)."""
+
+
+def cmd_gemini(args):
+    as_json = "--json" in args
+    args = [a for a in args if a != "--json"]
+    cmd = args[0] if args else "status"
+    if cmd in ("-h", "--help", "help"):
+        print(GEMINI_HELP)
+        return 0
+    if cmd == "install":
+        why = gemini_install()
+        if why:
+            return fail(why)
+        why = gemini_check()
+        if why:
+            print(f"Installed, but {why}")
+        return 0
+    if cmd == "check":
+        why = gemini_check()
+        return fail(why) if why else 0
+    if cmd == "env":
+        env = gemini_env_file()
+        rest = args[1:]
+        if "--clear" in rest:
+            env = {}
+            rest = [a for a in rest if a != "--clear"]
+        while "--unset" in rest:
+            i = rest.index("--unset")
+            if i + 1 >= len(rest):
+                return fail("--unset takes the variable's name")
+            env.pop(rest[i + 1], None)
+            rest = rest[:i] + rest[i + 2:]
+        for a in rest:
+            k, eq, v = a.partition("=")
+            if not eq or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", k):
+                return fail(f"KEY=VALUE, not {a!r}")
+            if k in API_CREDENTIALS:
+                return fail(f"{k} is Anthropic's: agy doesn't take it")
+            env[k] = v
+        if args[1:]:
+            GEMINI_ENV.parent.mkdir(parents=True, exist_ok=True)
+            write_file(GEMINI_ENV, "".join(f"{k}={v}\n" for k, v in env.items()))
+            os.chmod(GEMINI_ENV, 0o600)
+        for k, v in env.items():
+            secret = re.search(r"KEY|TOKEN|SECRET|PASSWORD", k)
+            print(f"{k}={'(set)' if secret else v}")
+        return 0
+    if cmd != "status":
+        print(GEMINI_HELP, file=sys.stderr)
+        return 1
+    agy = agy_path()
+    version = ""
+    if agy:
+        try:
+            version = subprocess.run([agy, "--version"], capture_output=True, text=True, timeout=20).stdout.strip()
+        except (OSError, subprocess.TimeoutExpired):
+            version = ""
+    ok, why = gemini_ready()
+    models = gemini_models()
+    state = {"ready": ok, "why": why, "agy": agy, "version": version, "env": sorted(gemini_env_file()),
+             "models": [m["value"] for m in models]}
+    if as_json:
+        print(json.dumps(state, indent=1))
+        return 0
+    if not agy:
+        print("Gemini: the Antigravity CLI (agy) isn't installed here. amarchy gemini install")
+        return 1
+    print(f"Gemini: agy {version} at {agy}")
+    print(f"  signs in with: {', '.join(state['env']) + ' (amarchy gemini env)' if state['env'] else 'its own sign-in (run agy once in a terminal)'}")
+    print(f"  models: {', '.join(m['displayName'] for m in models) if models else 'not known yet (amarchy gemini check)'}")
+    print("  ready: a new chat on a Gemini model runs on it" if ok else f"  not ready: {why}")
+    return 0 if ok else 1
+
+
+def conversation_words(f, limit=60_000):
+    """A conversation's words (yours and the agent's, its steps in a line
+    each), the latest that fit in limit characters: what a new conversation
+    of agy's goes on from."""
+    lines = []
+    for r in conversation_records(f):
+        if not isinstance(r, dict) or r.get("isSidechain") or r.get("isMeta"):
+            continue
+        content = (r.get("message") or {}).get("content") if isinstance(r.get("message"), dict) else None
+        blocks = [{"type": "text", "text": content}] if isinstance(content, str) else content or []
+        for b in blocks:
+            if not isinstance(b, dict):
+                continue
+            if b.get("type") == "text" and (b.get("text") or "").strip():
+                who = "User" if r.get("type") == "user" else "You"
+                lines.append(f"{who}: {b['text'].strip()}")
+            elif b.get("type") == "tool_use":
+                lines.append(f"(you used {tool_line(b.get('name'), b.get('input'))[:300]})")
+    text = "\n\n".join(lines)
+    return text[-limit:] if len(text) > limit else text
+
+
 def touch_classic(sid):
     """The app has Claude's classic terminal open on the session: keep it on
     the TUI (classic_viewed), for CLASSIC_HOLD seconds from now."""
@@ -29853,7 +31578,7 @@ def cmd_agent(args):
         s = session(args[0])
         if not s:
             return fail(f"no session {args[0]!r}")
-        return Agent(s).run()
+        return agent_class(s)(s).run()
     cmd, rest = args[0], args[1:]
     if not rest:
         print(usage("agent"), file=sys.stderr)
@@ -30013,6 +31738,7 @@ OPTIONS = {
     "claude": None, "asleep": None, "woke": None, "hook": None, "seen": None,
     "reap": None, "preview-exec": None, "previews-off": None, "shorten": None, "attach": None, "held": None,
     "paste": None, "agent": None, "claude-reload": None,
+    "gemini": ({"--json", "--unset", "--clear"}, {"--unset"}, set()),
 }
 HELP = ("-h", "--help")
 OLD_USAGE = {"order": "  amarchy order [opened|activity]       from before `amarchy group`: activity is "
@@ -30147,6 +31873,8 @@ def main(argv):
         return claude_reload(args[0], asked=args[1:] == ["--asked"])
     elif cmd == "agent":
         return cmd_agent(args)
+    elif cmd == "gemini":
+        return cmd_gemini(args)
     elif cmd == "app":
         return cmd_app(args)
     elif cmd == "send":

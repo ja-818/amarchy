@@ -72,6 +72,7 @@ fi
 # ---- end of a packaged amarchy
 bin_dir="$HOME/.local/bin"
 skill_link="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/amarchy"
+gemini_skill_link="$HOME/.gemini/skills/amarchy"     # the same skill for a chat on Gemini (agy reads ~/.gemini/skills)
 units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 state="${XDG_STATE_HOME:-$HOME/.local/state}/amarchy"
 sessions="$state/sessions"
@@ -218,11 +219,13 @@ if ((uninstall)); then
   done
   # Only our own link (to this checkout or the one installed): a skill of the
   # same name the user wrote stays.
-  if [[ -L $skill_link ]]; then
-    case $(readlink "$skill_link") in
-      "$repo/skill" | "${live:-$repo}/skill") rm -f "$skill_link" ;;
-    esac
-  fi
+  for link in "$skill_link" "$gemini_skill_link"; do
+    if [[ -L $link ]]; then
+      case $(readlink "$link") in
+        "$repo/skill" | "${live:-$repo}/skill") rm -f "$link" ;;
+      esac
+    fi
+  done
   # ---- Omarchy home (track C): its pieces of Omarchy, all of them.
   "$repo/omarchy/install.sh" --uninstall || say "Couldn't take away all of amarchy's pieces of Omarchy (omarchy/install.sh --uninstall)"
   # ---- end of Omarchy home
@@ -310,6 +313,16 @@ if [[ -e $skill_link && ! -L $skill_link ]]; then
 else
   mkdir -p "$(dirname "$skill_link")"
   ln -sfn "$repo/skill" "$skill_link"
+fi
+# And for a chat on Gemini (the Antigravity CLI reads its skills there too):
+# only where agy is, or has been, set up.
+if [[ -d $HOME/.gemini ]]; then
+  if [[ -e $gemini_skill_link && ! -L $gemini_skill_link ]]; then
+    say "Left $gemini_skill_link alone (not amarchy's link)."
+  else
+    mkdir -p "$(dirname "$gemini_skill_link")"
+    ln -sfn "$repo/skill" "$gemini_skill_link"
+  fi
 fi
 
 # ---- Omarchy home (track C): on an Omarchy desktop, the Ⓐ in the bar, the key

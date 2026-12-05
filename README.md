@@ -39,6 +39,9 @@ One board says which one needs you and what for. You answer with a tap.
   every merge.
 - **A chat for each piece of work.** Pick a project, type what you want, and Claude starts on it.
   Each chat has its own copy of the project, so ten chats can change ten things at once.
+- **Claude or Gemini, per chat.** Pick a Gemini model in New chat's model picker and that chat
+  runs on Gemini (Google's Antigravity CLI) instead of Claude Code: the same board, cards,
+  buttons and briefings. `amarchy gemini install` sets it up on a machine.
 - **Your phone buzzes when it matters.** A chat that needs you or is done notifies you (or a
   chime plays). Tap the notification and you land on the card.
 - **Talk instead of typing.** The mic by the box writes what you say into it. A speech model

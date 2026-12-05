@@ -1,0 +1,268 @@
+#!/usr/bin/env python3
+# A fake Antigravity CLI (agy) for the tests: `agy acp` speaks ACP (JSON-RPC
+# on stdio) as the real one does (its messages copied from agy 1.5.24's),
+# with answers scripted by what the prompt says; `agy models` lists models.
+# Its conversations live where agy keeps them ($HOME/.gemini/antigravity-cli/
+# conversations/<id>.db, here JSON: the prompts and replies), so resume and
+# load find them. What it was sent goes to $FAKE_AGY_LOG (one JSON a line).
+#
+#   prompt says        it does
+#   edit               writes notes.txt (asks to), then says Done
+#   run <cmd>          runs <cmd> (asks to)
+#   secret             reads a file in amarchy's secrets folder (asks to)
+#   ask                asks tabs or spaces (ask_question), and ends its turn
+#   plan it            (in plan mode) writes a plan for review, and ends its turn
+#   slow               a long command, until it's stopped (session/cancel)
+#   badformat          a reply without its goal block (once; then a good one)
+#   anything else      "Echo: <it>", with a goal block
+import json, os, sys, threading, time, uuid
+from pathlib import Path
+
+HOME = Path(os.environ.get("HOME", "/tmp"))
+CONV = HOME / ".gemini/antigravity-cli/conversations"
+LOG = os.environ.get("FAKE_AGY_LOG")
+MODELS = [("gemini-4-neon", "Gemini 4 Neon", ["low", "medium", "high", "xhigh"]),
+          ("gemini-4-carbon", "Gemini 4 Carbon", ["low", "medium", "high"]),
+          ("gemini-4-hydrogen", "Gemini 4 Hydrogen", ["low", "medium", "high", "xhigh"])]
+GOAL = '\n\n```goal state="done"\nTest the fake\n```'
+
+
+def log(o):
+    if LOG:
+        with open(LOG, "a") as f:
+            f.write(json.dumps(o) + "\n")
+
+
+if sys.argv[1:2] == ["models"]:
+    for mid, name, levels in MODELS:
+        for lv in levels:
+            print(f"{mid}-{lv}\t{name} ({lv.capitalize()})")
+    sys.exit(0)
+if sys.argv[1:2] == ["--version"]:
+    print("1.5.24-fake")
+    sys.exit(0)
+if sys.argv[1:2] != ["acp"]:
+    print("fake agy: only acp, models and --version", file=sys.stderr)
+    sys.exit(2)
+
+out_lock = threading.Lock()
+pending = {}        # our requests to the client: id -> [Event, result]
+next_id = [1000]
+cancelled = threading.Event()
+state = {}          # sessionId -> {model, level, mode, convo}
+
+
+def send(o):
+    with out_lock:
+        sys.stdout.write(json.dumps(o) + "\n")
+        sys.stdout.flush()
+
+
+def update(sid, u):
+    send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": u}})
+
+
+def ask_client(method, params):
+    next_id[0] += 1
+    i = next_id[0]
+    ev = threading.Event()
+    pending[i] = [ev, None]
+    send({"jsonrpc": "2.0", "id": i, "method": method, "params": params})
+    while not ev.wait(0.1):
+        if cancelled.is_set():
+            return None
+    return pending.pop(i)[1]
+
+
+def options(st):
+    lv = next(m[2] for m in MODELS if m[0] == st["model"])
+    return [{"id": "model", "name": "Model", "category": "model", "type": "select", "currentValue": st["model"],
+             "options": [{"value": m[0], "name": m[1]} for m in MODELS]},
+            {"id": "thought_level", "name": "Thinking Level", "category": "thought_level", "type": "select",
+             "currentValue": st["level"], "options": [{"value": x, "name": x.capitalize()} for x in lv]},
+            {"id": "mode", "name": "Mode", "category": "mode", "type": "select", "currentValue": st["mode"],
+             "options": [{"value": x, "name": x} for x in ("default", "accept-edits", "auto", "plan")]}]
+
+
+def session_result(sid, st):
+    return {"sessionId": sid,
+            "models": {"availableModels": [{"modelId": f"{m}-{lv}", "name": f"{n} ({lv})"} for m, n, lvs in MODELS for lv in lvs],
+                       "currentModelId": f"{st['model']}-{st['level']}"},
+            "modes": {"currentModeId": st["mode"], "availableModes": [{"id": x, "name": x} for x in ("default", "accept-edits", "auto", "plan")]},
+            "configOptions": options(st)}
+
+
+def save(sid):
+    CONV.mkdir(parents=True, exist_ok=True)
+    (CONV / f"{sid}.db").write_text(json.dumps(state[sid]["convo"]))
+
+
+def say(sid, text):
+    for i in range(0, len(text), 7):
+        update(sid, {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text[i:i + 7]}})
+    state[sid]["convo"].append({"agent": text})
+
+
+def tool(sid, name, args, kind, title, content=None, ask=True, output="ok"):
+    cid = f"call_{uuid.uuid4().int % 10**18}"
+    base = {"toolCallId": cid, "name": name, "args": args, "kind": kind, "title": title, "rawInput": args}
+    update(sid, {"sessionUpdate": "tool_call", **base, "status": "in_progress"})
+    if ask:
+        update(sid, {"sessionUpdate": "tool_call_update", **base, "status": "pending"})
+        r = ask_client("session/request_permission", {"sessionId": sid, "toolCall": {"sessionUpdate": "tool_call", **base,
+                                                       "status": "pending", **({"content": content} if content else {})},
+                                                       "options": [{"optionId": "allow", "name": "Allow", "kind": "allow_once"},
+                                                                   {"optionId": "deny", "name": "Deny", "kind": "reject_once"}]})
+        chosen = ((r or {}).get("outcome") or {}).get("optionId")
+        log({"permission": name, "chosen": chosen})
+        if chosen != "allow":
+            update(sid, {"sessionUpdate": "tool_call_update", **base, "status": "failed",
+                         "rawOutput": {"output": "The user denied this.", "exit_code": -1}})
+            return False
+    update(sid, {"sessionUpdate": "tool_call_update", **base, "status": "in_progress"})
+    update(sid, {"sessionUpdate": "tool_call_update", **base, "status": "completed",
+                 "rawOutput": {"output": output, "exit_code": 0}, **({"content": content} if content else {})})
+    state[sid]["convo"].append({"tool": name, "args": args})
+    return True
+
+
+def prompt(sid, blocks):
+    st = state[sid]
+    text = " ".join(b.get("text", "") for b in blocks if b.get("type") == "text")
+    images = [b for b in blocks if b.get("type") == "image"]
+    st["convo"].append({"user": text, "images": len(images)})
+    update(sid, {"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "thinking"}})
+    cwd = st["cwd"]
+    low = text.lower()
+    if images:
+        say(sid, f"I see {len(images)} image(s) ({images[0].get('mimeType')})." + GOAL)
+    elif "stop hook feedback" in low or "my answers" in low or "approve the plan" in low or "keep planning" in low:
+        say(sid, f"Got it: {text.splitlines()[0][:60]}" + GOAL)
+    elif low.startswith("edit"):
+        new = "alpha\nBETA\ngamma\n"
+        old = "alpha\nbeta\ngamma\n"
+        if tool(sid, "edit_file", {"Path": f"{cwd}/notes.txt", "Edits": [{"Target": "beta", "Replacement": "BETA"}]}, "edit",
+                "File notes.txt", content=[{"type": "diff", "path": f"{cwd}/notes.txt", "oldText": old, "newText": new}]):
+            say(sid, "Done." + GOAL)
+        else:
+            say(sid, "Okay, I won't." + GOAL)
+    elif low.startswith("run "):
+        cmd = text[4:].strip()
+        tool(sid, "run_command", {"CommandLine": cmd, "toolSummary": f"Run {cmd}"}, "execute", cmd, output=f"ran {cmd}")
+        say(sid, "Ran it." + GOAL)
+    elif low.startswith("secret"):
+        path = os.environ.get("FAKE_AGY_SECRET", "/nowhere/secret")
+        ok = tool(sid, "read_file", {"Path": path}, "read", "File secret")
+        say(sid, ("Read it." if ok else "Not allowed.") + GOAL)
+    elif low.startswith("ask"):
+        q = {"questions": [{"is_multi_select": False, "options": ["Spaces", "Tabs"], "question": "Tabs or spaces?"}]}
+        cid = f"call_{uuid.uuid4().int % 10**18}"
+        update(sid, {"sessionUpdate": "tool_call", "toolCallId": cid, "name": "ask_question", "args": q, "kind": "other",
+                     "title": "Run ask_question", "rawInput": q, "status": "in_progress"})
+        update(sid, {"sessionUpdate": "tool_call_update", "toolCallId": cid, "name": "ask_question", "status": "pending"})
+        say(sid, "\nTabs or spaces?\n- [1] Spaces\n- [2] Tabs\n")
+    elif low.startswith("plan it") and st["mode"] == "plan":
+        plan = "# Add hello.py\n\n1. Write hello.py\n2. Run it"
+        cid = f"call_{uuid.uuid4().int % 10**18}"
+        args = {"ArtifactMetadata": {"RequestFeedback": True, "Summary": "Plan", "UserFacing": True}, "Content": plan,
+                "Path": str(HOME / f".gemini/antigravity-cli/brain/{sid}/implementation_plan.md")}
+        update(sid, {"sessionUpdate": "tool_call", "toolCallId": cid, "name": "write_file", "args": args, "kind": "edit",
+                     "title": "File implementation_plan.md", "rawInput": args, "status": "in_progress"})
+        update(sid, {"sessionUpdate": "tool_call_update", "toolCallId": cid, "name": "write_file", "status": "completed",
+                     "rawOutput": {}, "content": [{"type": "diff", "path": args["Path"], "newText": plan}]})
+        say(sid, "I wrote the plan. Reply to approve it.")
+    elif low.startswith("slow"):
+        cid = f"call_{uuid.uuid4().int % 10**18}"
+        args = {"CommandLine": "sleep 600", "toolSummary": "Wait"}
+        update(sid, {"sessionUpdate": "tool_call", "toolCallId": cid, "name": "run_command", "args": args, "kind": "execute",
+                     "title": "sleep 600", "rawInput": args, "status": "in_progress"})
+        while not cancelled.wait(0.05):
+            pass
+        update(sid, {"sessionUpdate": "tool_call_update", "toolCallId": cid, "name": "run_command", "status": "failed",
+                     "rawOutput": {"output": "Command was terminated by signal or canceled.", "exit_code": -1}})
+    elif low.startswith("badformat") and not st.get("bad"):
+        st["bad"] = True
+        say(sid, "A reply with no goal block at all.")
+    else:
+        say(sid, f"Echo: {text[:200]}" + GOAL)
+    save(sid)
+    if cancelled.is_set():
+        return "cancelled"
+    return "end_turn"
+
+
+def serve(m):
+    method, params, i = m.get("method"), m.get("params") or {}, m.get("id")
+    log({"method": method, "params": params})
+
+    def reply(result=None, error=None):
+        send({"jsonrpc": "2.0", "id": i, **({"error": error} if error else {"result": result})})
+    if method == "initialize":
+        reply({"protocolVersion": 1, "agentInfo": {"name": "Antigravity ACP Server", "version": "1.5.24-fake"},
+               "agentCapabilities": {"loadSession": True, "sessionCapabilities": {"resume": {}, "load": {}}}})
+    elif method == "session/new":
+        sid = str(uuid.uuid4())
+        state[sid] = {"model": "gemini-4-carbon", "level": "medium", "mode": "default", "convo": [], "cwd": params.get("cwd"),
+                      "system": ((params.get("_meta") or {}).get("antigravity") or {}).get("systemPrompt", {}).get("append", "")}
+        save(sid)
+        reply(session_result(sid, state[sid]))
+    elif method in ("session/resume", "session/load"):
+        sid = params.get("sessionId")
+        f = CONV / f"{sid}.db"
+        if not f.exists():
+            return reply(error={"code": -32000, "message": f"conversation {sid} not found"})
+        state[sid] = {"model": "gemini-4-carbon", "level": "medium", "mode": "default", "convo": json.loads(f.read_text()),
+                      "cwd": params.get("cwd")}
+        if method == "session/load":
+            for e in state[sid]["convo"]:
+                if "user" in e:
+                    update(sid, {"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": e["user"]}})
+                elif "agent" in e:
+                    update(sid, {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": e["agent"]}})
+                elif "tool" in e:
+                    update(sid, {"sessionUpdate": "tool_call", "toolCallId": f"call_{uuid.uuid4().int % 10**9}", "name": e["tool"],
+                                 "args": e["args"], "rawInput": e["args"], "status": "completed", "title": e["tool"]})
+        reply(session_result(sid, state[sid]))
+    elif method == "session/set_config_option":
+        st = state[params["sessionId"]]
+        if params.get("configId") == "model":
+            st["model"] = params["value"]
+            lv = next(m[2] for m in MODELS if m[0] == st["model"])
+            st["level"] = st["level"] if st["level"] in lv else "medium"
+        elif params.get("configId") == "thought_level":
+            st["level"] = params["value"]
+        reply({"configOptions": options(st)})
+        update(params["sessionId"], {"sessionUpdate": "config_option_update", "configOptions": options(st)})
+    elif method == "session/set_mode":
+        st = state[params["sessionId"]]
+        st["mode"] = params["modeId"]
+        update(params["sessionId"], {"sessionUpdate": "current_mode_update", "currentModeId": st["mode"]})
+        reply({})
+    elif method == "session/prompt":
+        cancelled.clear()
+        sid = params["sessionId"]
+
+        def run():
+            stop = prompt(sid, params.get("prompt") or [])
+            reply({"stopReason": stop, "usage": {"inputTokens": 100, "outputTokens": 10, "totalTokens": 110}})
+        threading.Thread(target=run, daemon=True).start()
+    else:
+        reply(error={"code": -32601, "message": f"fake agy doesn't do {method}"})
+
+
+for line in sys.stdin:
+    try:
+        m = json.loads(line)
+    except ValueError:
+        continue
+    if "id" in m and "method" not in m:
+        slot = pending.get(m["id"])
+        if slot:
+            slot[1] = m.get("result")
+            slot[0].set()
+        continue
+    if m.get("method") == "session/cancel":
+        log({"method": "session/cancel"})
+        cancelled.set()
+        continue
+    threading.Thread(target=serve, args=(m,), daemon=True).start()

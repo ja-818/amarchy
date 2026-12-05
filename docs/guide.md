@@ -1140,6 +1140,58 @@ amarchy awake              # whether it's held now, and for how many chats
 amarchy awake off          # never hold it (on: again)
 ```
 
+## Chats on Gemini
+
+A chat can run on **Gemini** instead of Claude: Google's
+[Antigravity CLI](https://antigravity.google/docs/cli/reference/) (`agy`, the
+successor of Gemini CLI) does the work, and amarchy runs it the way it runs
+Claude Code. Everything else is the same chat: its card on the board, its
+briefings, its questions, permissions and plans as buttons, Stop, the queue,
+pictures, sleep, moves. Only its name changes ("Gemini wants to run a command").
+
+**Starting one.** In New chat, the model picker lists Gemini's models after
+Claude's once agy is set up on that machine (Gemini 4 Neon first). Pick one and
+the chat runs on Gemini for good: its model menu then offers Gemini's models
+only, as a conversation can't move between the two. From the CLI:
+`amarchy new <project> --model gemini-4-neon --prompt "..."`. The effort picker
+sets Gemini's thinking level (low, medium, high, extra high).
+
+**Setting it up on a machine.** `amarchy gemini install` installs `agy` (Google's
+own build, its checksum checked) in `~/.local/bin`, then `amarchy gemini check`
+asks it which models you have. agy signs in one of three ways:
+
+- **Its own sign-in** (the cleanest): run `agy` once in a terminal (a Gemini
+  chat's classic terminal will do) and pick Google OAuth (a Google AI Pro or
+  Ultra plan includes Gemini 4 Neon) or Use a Google Cloud project (that
+  project's credits pay, through Vertex AI). It shows a link: sign in on any
+  device and paste the code it gives you back. Nothing else to set.
+- **gcloud's sign-in** (Application Default Credentials, `gcloud auth
+  application-default login`) and a Google Cloud project:
+  `amarchy gemini env AGY_ADC_AUTH=true GOOGLE_CLOUD_QUOTA_PROJECT=<project>`.
+  agy reads only gcloud's own credentials file (not
+  `GOOGLE_APPLICATION_CREDENTIALS`), as your account. A Cloud project's credits
+  pay for Vertex AI, not for AI Studio keys.
+- **A Gemini API key** (paid tier for Neon): `"modelProvider": "gemini"` in
+  `~/.gemini/antigravity-cli/settings.json` and the key as `GEMINI_API_KEY`
+  (`amarchy gemini env GEMINI_API_KEY=...`, kept in a file only you can read).
+
+`amarchy gemini` says how it stands. Settings in the app has a Gemini line too.
+What `amarchy gemini env` sets reaches agy, and agy passes it on to the commands
+it runs: with `GOOGLE_CLOUD_QUOTA_PROJECT`, a Google client library in one of
+them (a dev server's) bills that project too. agy's own sign-in has no such
+side effect.
+
+**How it works.** A Gemini chat's broker speaks ACP (the Agent Client Protocol:
+`agy acp`) instead of Claude's stream-json: agy's permission requests become
+your cards (its Always allow lasts the conversation), its questions and its plans
+(plan mode) wait on you as Claude's do, and the reply format is its system
+prompt. Its conversation is written where Claude Code writes Claude's, in the
+same format, so the chat, search and moves read it as any other. agy keeps its
+own copy too: a chat that wakes picks it back up; one that went on in agy's own
+terminal (the chat's classic terminal, for agy's logins and settings) has what
+was said there added; one whose agy files are gone (moved from another machine)
+starts a new agy conversation that goes on from the old one's words.
+
 ## Claude knows it's in amarchy
 
 **Preview.** What a chat serves for you to look at (a dev server) is its
@@ -2093,7 +2145,8 @@ Sessions (chats):
 amarchy new <project> [name]          create a session (a name like wobbly-bakunin if omitted); prints its id
 amarchy new <project> [name] --prompt <text|->   the same, with the first thing its Claude is asked (- reads stdin)
 amarchy new <project> [name] --model <model>     on that model (opus, sonnet, haiku, a model id) instead of the
-                                      new chat's default (the app's new chat picks it; Opus until you do)
+                                      new chat's default (the app's new chat picks it; Opus until you do);
+                                      a Gemini model (gemini-4-neon...) makes it a chat on Gemini
 amarchy new <project> [name] --effort <effort>   thinking that hard (low, medium, high, xhigh, max, auto) instead
                                       of the new chat's (the app's new chat picks it, beside the model)
 amarchy new <project> [name] --agent <name>      one of your agents from its start, called that (the app's
@@ -2101,6 +2154,9 @@ amarchy new <project> [name] --agent <name>      one of your agents from its sta
 amarchy new <project> [name] --by <agent>        an agent's mission (from its own chat, by itself): shown under
                                       it, and it hears when the mission is done or completed
 amarchy send <id> <text|-> [--no-wait] [--timeout <minutes>]   a message for its Claude, once Claude is free
+amarchy gemini [--json]               chats on Gemini (Google's Antigravity CLI): how it stands on this machine
+amarchy gemini install | check        install or update agy / ask it which models you have
+amarchy gemini env [KEY=VALUE...] [--unset KEY] [--clear]   what agy signs in with (~/.config/amarchy/gemini.env)
 amarchy list [--compact]              sessions as JSON, in list order (task, age, agent, engine...)
 amarchy close [id] [--force]          close a session (the current one if no id); --force discards uncommitted changes
 amarchy close <machine>:<id> [--force]   the same for a chat on another machine of yours (or <id> --on <machine>)

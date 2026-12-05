@@ -111,12 +111,13 @@ class SessionTerminal {
     this.runBtn = h("button", { class: "control", type: "button", "aria-label": "Run the project", onclick: () => this.run() }, "Run");
     this.cmdsBtn = h("button", { class: "control", type: "button", "aria-label": "The project's commands",
                                  onclick: () => this.commands() }, "Commands…");
+    const who = agentWord(this.row());       // (a Gemini chat's: agy's own terminal)
     this.classicBtn = h("button", { class: "control", type: "button", onclick: () => this.classic() },
-                        this.phone ? "Claude's classic" : "Claude's classic terminal");
+                        this.phone ? `${who}'s classic` : `${who}'s classic terminal`);
     this.bar = h("div", { class: "term-bar" }, this.runBtn, this.cmdsBtn, h("span", { class: "term-gap" }), this.classicBtn);
     // Over Claude's classic terminal: what it is, and the way back.
     this.banner = h("div", { class: "term-banner", hidden: true },
-      h("div", { class: "text" }, h("b", {}, "Claude's classic terminal"),
+      h("div", { class: "text" }, h("b", {}, `${who}'s classic terminal`),
         h("span", {}, "The chat is the usual way. This is for what it can't do: logins, /config, an MCP login…")),
       h("div", { class: "actions" },
         h("button", { class: "control", type: "button", onclick: () => this.show("term") }, "Project terminal"),
@@ -178,7 +179,7 @@ class SessionTerminal {
   // capitals), or Claude's (a message, as you'd write one).
   lineWords() {
     const claude = this.shown === "claude";
-    this.field.placeholder = claude ? "Write to Claude" : "Type a command";
+    this.field.placeholder = claude ? `Write to ${agentWord(this.row())}` : "Type a command";
     this.field.setAttribute("autocapitalize", claude ? "sentences" : "off");
     this.field.setAttribute("autocorrect", claude ? "on" : "off");
     this.field.setAttribute("spellcheck", claude ? "true" : "false");
@@ -248,8 +249,8 @@ class SessionTerminal {
     const saved = "Saved in the project, its path typed";
     uiDropdown(this.addBtn, [
       ...this.pressItems(),
-      { icon: "image", label: phone ? "Photos" : "A picture", detail: claude ? "Into Claude's prompt" : saved, act: () => this.pick("photos") },
-      ...(phone ? [{ icon: "camera", label: "Take a photo", detail: claude ? "Into Claude's prompt" : saved, act: () => this.pick("camera") }] : []),
+      { icon: "image", label: phone ? "Photos" : "A picture", detail: claude ? `Into ${agentWord(this.row())}'s prompt` : saved, act: () => this.pick("photos") },
+      ...(phone ? [{ icon: "camera", label: "Take a photo", detail: claude ? `Into ${agentWord(this.row())}'s prompt` : saved, act: () => this.pick("camera") }] : []),
       { icon: "file", label: "A file", detail: saved, act: () => this.pick("files") },
     ], { label: "Add", key: "term-add" });
   }
@@ -291,7 +292,7 @@ class SessionTerminal {
       if (this.shown === "claude" && /^image\//.test(f.type) && !/svg/.test(f.type)) {
         let img = null;
         try { img = await claudeImage(f); } catch (e) { /* one the browser can't read (HEIC on a computer): a file then */ }
-        if (img && await p.pasteImage(img)) { toast("In Claude's prompt: it goes with what you send next"); continue; }
+        if (img && await p.pasteImage(img)) { toast(`In ${agentWord(this.row())}'s prompt: it goes with what you send next`); continue; }
         if (img) continue;      // it said why
       }
       const path = await this.upload(f);

@@ -612,6 +612,7 @@ function requestCard(chat, p, at = 0, count = 1) {
              keep: (why) => post({ choice: "deny", message: why || "Keep planning." }) };
   }
   const w = permissionWords(p.tool, p.input, p.description);
+  w.title = asAgent(w.title, chat.row);
   return { kind: "permission", id: p.request_id, tool: p.tool, input: p.input, ...w, reason: reasonWords(p.reason),
            diff: stepDiff(p.tool, p.input, null), at, count,
            always: alwaysChoices(p.suggestions).map((c) => ({ label: c.label, pick: () => post({ choice: "always", suggestions: c.picks }) })),
@@ -1384,7 +1385,7 @@ class Chat {
     this.row = opts.row || null;
     this.screen = null;
     this.live = null;
-    this.placeholder = "Message Claude";
+    this.placeholder = `Message ${agentWord(this.row)}`;
     this.view = { content: null, above: [], composer: true };
     // The conversation's items, in order (see keepItems).
     this.goal = null;           // what the chat is for, from its replies (keepItems)
@@ -1419,7 +1420,7 @@ class Chat {
   }
 
   // Who answers here: your assistant's or an agent's name, else Claude.
-  who() { return this.bubbles ? (this.row && this.row.assistant_name) || "Assistant" : "Claude"; }
+  who() { return this.bubbles ? (this.row && this.row.assistant_name) || "Assistant" : agentWord(this.row); }
 
   get engine() { return this.row && this.row.engine === "chat" ? "chat" : "terminal"; }
 
@@ -1522,7 +1523,7 @@ class Chat {
     this.attachBtn = uiComposerButton("attach", "Add a photo or a file", icon("plus"), () => this.toggleMenu("add"), { "aria-haspopup": "menu" });
     this.micBtn = uiComposerButton("mic", "Dictate (hold, or tap and tap again)", glyph("mic"), null, { hidden: true });
     this.sendBtn = uiComposerButton("send", "Send", glyph("send"), () => this.send());
-    this.stopBtn = uiComposerButton("stop", "Stop Claude", glyph("stop"), () => this.stop(), { title: "Stop Claude (Esc)" });
+    this.stopBtn = uiComposerButton("stop", `Stop ${this.who()}`, glyph("stop"), () => this.stop(), { title: `Stop ${this.who()} (Esc)` });
     // What you say, into the box (dictate.js).
     this.talk = new Dictate({ field: this.input, button: this.micBtn,
                               changed: () => this.typed(),
@@ -1629,6 +1630,7 @@ class Chat {
       session: (e) => {
         const working = this.working();
         this.row = rowIn(JSON.parse(e.data));
+        this.named();
         this.lookAgain();
         if (this.opts.onSession) this.opts.onSession(this.row);
         this.renderDock();
@@ -1659,6 +1661,15 @@ class Chat {
 
   // Made an agent (or your assistant), or not one any more, while it's open:
   // drawn again the other way (bubbles or a working chat's).
+  // What the chat calls its agent where it was drawn before its row came
+  // (a Gemini chat's Stop says Gemini).
+  named() {
+    if (!this.stopBtn || this.bubbles) return;
+    const w = this.who();
+    this.stopBtn.setAttribute("aria-label", `Stop ${w}`);
+    this.stopBtn.title = `Stop ${w} (Esc)`;
+  }
+
   lookAgain() {
     const b = isAgent(this.row);
     if (b === this.bubbles) return;
@@ -2099,7 +2110,7 @@ class Chat {
       this.emptyEl = d.items.length ? null
         : this.bubbles ? h("div", { class: "chat-empty" }, avatar(this.row, "big"), h("div", { class: "big" }, `Say hi to ${this.who()}`),
             h("div", {}, "Write below, or hold the mic and say it."))
-        : h("div", { class: "chat-empty" }, h("div", { class: "big" }, "What should Claude do?"),
+        : h("div", { class: "chat-empty" }, h("div", { class: "big" }, `What should ${this.who()} do?`),
             h("div", {}, "Write it below, or hold the mic and say it."));
       if (this.emptyEl) this.conv.prepend(this.emptyEl);
     } else if (d.items.length && this.emptyEl) {
@@ -2495,7 +2506,7 @@ class Chat {
     } else if (it.kind === "command") {
       where.append(h("div", { class: "msg command" }, h("span", { class: "chip" }, it.text)));
     } else if (it.kind === "note") {
-      const text = it.text === "Interrupted" ? "You stopped Claude" : it.text;
+      const text = it.text === "Interrupted" ? `You stopped ${this.who()}` : it.text;
       const long = text.split("\n").length > 3 || text.length > 240;
       where.append(long ? h("details", { class: "msg note long" }, h("summary", {}, cut(text.split("\n")[0], 70)), h("pre", {}, text))
                         : h("div", { class: "msg note" }, text));
@@ -2852,7 +2863,7 @@ class Chat {
     const failed = step.result && step.result.error;
     // Waiting for your answer, it's the card in the dock: here once answered.
     return h("div", { class: "asked", hidden: !step.result },
-      h("div", { class: "asked-head" }, icon("question"), h("span", {}, "Claude asked")),
+      h("div", { class: "asked-head" }, icon("question"), h("span", {}, `${this.who()} asked`)),
       ...qs.map((q) => h("div", { class: "asked-q" }, h("div", { class: "q" }, q.question || ""),
         answers[q.question] ? h("div", { class: "a" }, h("span", { class: "you" }, "You:"), ` ${answers[q.question]}`,
                                 notes[q.question] ? h("div", { class: "note" }, notes[q.question]) : null)
@@ -2865,7 +2876,7 @@ class Chat {
     const r = step.result;
     const doc = h("div", { class: "plan-doc", html: md(step.input.plan || "") });
     const el = h("div", { class: "planned" },
-      h("div", { class: "planned-head" }, icon("plan"), h("span", {}, "Claude's plan")), doc);
+      h("div", { class: "planned-head" }, icon("plan"), h("span", {}, `${this.who()}'s plan`)), doc);
     const more = h("button", { class: "plan-more", type: "button", onclick: () => { el.classList.add("open"); more.remove(); } },
                    "Show the whole plan");
     el.append(more);
@@ -2925,7 +2936,7 @@ class Chat {
   activity(live) {
     if (!this.working()) return null;
     if (live) {
-      if (live.state === "starting") return { text: "Starting Claude…" };
+      if (live.state === "starting") return { text: `Starting ${this.who()}…` };
       if (Array.isArray(live.pending) && live.pending.length) return null;     // the card asks
       if (this.stream && !this.stream.done) return null;                        // its words are coming in
       const since = live.working_since ? live.working_since * 1000 : null;
@@ -3189,11 +3200,11 @@ class Chat {
     else if (now && now.card) kids.push(this.card(now.card));
     else if (now && now.note) kids.push(h("div", { class: "dock-note" }, now.note));
     else if (now && now.exited && this.engine !== "chat") {
-      kids.push(this.cardShell("question", "Claude stopped", "Start it again to go on where you left off.",
+      kids.push(this.cardShell("question", `${this.who()} stopped`, "Start it again to go on where you left off.",
         h("div", { class: "card-actions" }, h("button", { class: "cta primary", type: "button",
-          onclick: () => this.post("keys", { keys: ["Enter"] }).catch((e) => toast(e.message)) }, "Start Claude again"))));
+          onclick: () => this.post("keys", { keys: ["Enter"] }).catch((e) => toast(e.message)) }, `Start ${this.who()} again`))));
     } else if (this.view.composer) {
-      if (now && now.exited) kids.push(h("div", { class: "dock-note" }, "Claude stopped. Send a message to start it again."));
+      if (now && now.exited) kids.push(h("div", { class: "dock-note" }, `${this.who()} stopped. Send a message to start it again.`));
       // Its last turn was cut off (the machine ran out of memory), or what it
       // waited on in the background stopped with its Claude (row.cut): it says
       // so, asleep or not (what you send wakes it all the same).
@@ -3205,7 +3216,7 @@ class Chat {
       else if (sleep === "asleep") kids.push(h("div", { class: "dock-note" }, glyph("asleep", "sleep"),
         h("span", {}, "Asleep to save memory. Send something to wake it."),
         h("button", { class: "text-btn", type: "button", onclick: () => wakeSession(this.row) }, "Wake")));
-      else if (sleep === "waking") kids.push(h("div", { class: "dock-note" }, glyph("asleep", "sleep waking"), h("span", {}, "Waking Claude…")));
+      else if (sleep === "waking") kids.push(h("div", { class: "dock-note" }, glyph("asleep", "sleep waking"), h("span", {}, `Waking ${this.who()}…`)));
       if (move) kids.push(uiMoveNote(this.row, { dock: true }));
       kids.push(this.queueEl, this.box);
     }
@@ -3345,7 +3356,7 @@ class Chat {
       const c = r.response && r.response.content;
       return Array.isArray(c) ? c : [{ type: "text", text: typeof c === "string" ? c : q.text || "" }];
     } catch (e) {
-      toast(/no such message/i.test(e.message) ? "It went to Claude already" : e.message);
+      toast(/no such message/i.test(e.message) ? `It went to ${this.who()} already` : e.message);
       return null;
     }
   }
@@ -3497,7 +3508,7 @@ class Chat {
       if (qs.every((q) => q.question in d.answers)) d.at = qs.length;
       this.drafts.set(m.id, d);
     }
-    const card = this.cardShell("question", "Claude asks", null);
+    const card = this.cardShell("question", `${this.who()} asks`, null);
     const keyed = () => lastInput.keys && card.contains(document.activeElement);
     const go = (at) => {
       const keys = keyed() || document.activeElement === card;
@@ -3528,7 +3539,7 @@ class Chat {
     const draw = () => {
       card.querySelectorAll(":scope > :not(.card-head)").forEach((el) => el.remove());
       const head = card.querySelector(".card-head");
-      head.querySelector(".title").textContent = qs.length > 1 ? "Claude asks" : qs[0].header || "Claude asks";
+      head.querySelector(".title").textContent = qs.length > 1 ? `${this.who()} asks` : qs[0].header || `${this.who()} asks`;
       head.querySelector(".count") && head.querySelector(".count").remove();
       if (qs.length > 1) head.append(h("span", { class: "count" }, d.at < qs.length ? `${d.at + 1} of ${qs.length}` : "Look them over"));
       // A tab for each question: answered ones ticked, any one a tap away.
@@ -3605,7 +3616,7 @@ class Chat {
         showPreview((q.options || []).find((x) => x.label === d.on[q.question]) || (q.options || []).find((x) => x.preview));
         card.append(h("div", { class: "preview-pair" }, opts, shown));      // beside each other where there's room
         // A note with your choice (Claude gets it with the answer).
-        const note = h("textarea", { class: "field note", rows: 1, placeholder: "Add a note for Claude (optional)",
+        const note = h("textarea", { class: "field note", rows: 1, placeholder: `Add a note for ${this.who()} (optional)`,
                                      "aria-label": "A note with your answer" });
         note.value = d.notes[q.question] || "";
         note.addEventListener("input", () => { d.notes[q.question] = note.value; });
@@ -3653,7 +3664,7 @@ class Chat {
   // as its screen asks it, each option picked by its keys.
   questionPicks(m) {
     const q = m.questions[0] || {};
-    const card = this.cardShell("question", q.header || "Claude asks", null);
+    const card = this.cardShell("question", q.header || `${this.who()} asks`, null);
     if (m.total > 1) card.querySelector(".card-head").append(h("span", { class: "count" }, `${m.index + 1} of ${m.total}`));
     card.append(h("div", { class: "question" }, q.question || ""));
     const opts = h("div", { class: "opts" });
@@ -3687,7 +3698,7 @@ class Chat {
       card.append(more);
     }
     if (m.reason) card.append(h("div", { class: "card-note" }, m.reason));
-    const no = this.writeField(card, "Tell Claude why, or what to do instead (optional)", "Don't allow", (why) => m.deny(why));
+    const no = this.writeField(card, `Tell ${this.who()} why, or what to do instead (optional)`, "Don't allow", (why) => m.deny(why));
     no.box.querySelector(".cta").classList.replace("primary", "danger");
     const actions = h("div", { class: "card-actions stack" });
     const allow = h("button", { class: "cta primary opt", type: "button", onclick: () => this.act(card, m.allow, allow) }, "Allow");
@@ -3705,8 +3716,8 @@ class Chat {
   // mode Claude planned from, named), approving in another mode, and Keep
   // planning with what to change.
   planAsk(m) {
-    const card = this.cardShell("plan", "Claude's plan is ready",
-                                m.plan ? "Read it, then say whether Claude should start." : "Say whether Claude should start on it.");
+    const card = this.cardShell("plan", `${this.who()}'s plan is ready`,
+                                m.plan ? `Read it, then say whether ${this.who()} should start.` : `Say whether ${this.who()} should start on it.`);
     if (m.plan) {
       const doc = h("div", { class: "plan-doc", html: md(m.plan) });
       const big = h("button", { class: "text-btn plan-grow", type: "button", "aria-expanded": "false", onclick: () => {
@@ -3746,7 +3757,7 @@ class Chat {
   // are, the one its cursor is on lit.
   choiceCard(m) {
     const lines = String(m.question || "").split("\n");
-    const card = this.cardShell("choice", lines[0] || "Claude asks", lines.slice(1).join("\n") || null);
+    const card = this.cardShell("choice", lines[0] || `${this.who()} asks`, lines.slice(1).join("\n") || null);
     const opts = h("div", { class: "opts" });
     m.options.forEach((o, n) => {
       if (o.write) {
@@ -3904,7 +3915,7 @@ class Chat {
       // Its machine out of reach: kept on this one, sent once it's back. Says so, with Cancel.
       if (r && r.waits) return this.outWaits(out, r.waits, text, tray);
       this.settleOutbox();      // (the conversation may have it already)
-      if (r && r.waking) toast("Waking Claude with it…");
+      if (r && r.waking) toast(`Waking ${this.who()} with it…`);
       if (r && r.queued) this.outDone(out);       // in the broker's queue now: the queue shows it
       // Should the conversation never say it (a classic terminal's answer to a dialog), it goes anyway.
       setTimeout(() => this.outDone(out), 30000);
@@ -4062,9 +4073,9 @@ class Chat {
     if (!up()) {
       // Asleep: woken, and the pictures go in once its prompt is back.
       if (sleepOf(this.row) === "asleep" || (this.screen && this.screen.asleep)) wakeSession(this.row);
-      toast("Waking Claude to give it the pictures…");
+      toast(`Waking ${this.who()} to give it the pictures…`);
       for (let i = 0; i < 60 && !up() && !this.closed; i++) await new Promise((ok) => setTimeout(ok, 500));
-      if (!up()) throw new Error("Claude's terminal isn't running: start it, then send the pictures again");
+      if (!up()) throw new Error(`${this.who()}'s terminal isn't running: start it, then send the pictures again`);
       await new Promise((ok) => setTimeout(ok, 2000));      // its prompt drawn
     }
     for (const im of images) {
@@ -4265,13 +4276,13 @@ class Chat {
     if (sig === this.pillsSig) return;
     this.pillsSig = sig;
     this.modelPill.replaceChildren(h("span", { class: "k" }, modelName(s.model, s.models) || "Default model"), icon("chevron", "chev"));
-    this.modelPill.title = "Which Claude answers";
+    this.modelPill.title = agentWord(this.row) === "Gemini" ? "Which Gemini answers" : "Which Claude answers";
     // How hard it thinks: its own pill, on the chat engine, for a model that takes an effort.
     this.effortPill.hidden = this.engine !== "chat" || !effortsOf(modelOf(s.model, s.models)).length;
     this.effortPill.replaceChildren(h("span", { class: "k" }, effortName(s.effort) || "Effort"), icon("chevron", "chev"));
-    this.effortPill.title = s.effort ? `How hard Claude thinks: ${EFFORT_WORDS[s.effort].about.toLowerCase()}` : "How hard Claude thinks";
-    this.modePill.replaceChildren(icon("shield"), h("span", { class: "k" }, mode || "How Claude asks"), icon("chevron", "chev"));
-    this.modePill.title = s.mode ? modeWords(s.mode).about || "" : "How Claude asks before it changes things";
+    this.effortPill.title = s.effort ? `How hard ${this.who()} thinks: ${EFFORT_WORDS[s.effort].about.toLowerCase()}` : `How hard ${this.who()} thinks`;
+    this.modePill.replaceChildren(icon("shield"), h("span", { class: "k" }, mode || `How ${this.who()} asks`), icon("chevron", "chev"));
+    this.modePill.title = s.mode ? modeWords(s.mode, this.row).about || "" : `How ${this.who()} asks before it changes things`;
     this.modePill.classList.toggle("off", this.engine !== "chat");
     for (const [p, n] of [[this.modelPill, "model"], [this.effortPill, "effort"], [this.modePill, "mode"]])
       p.setAttribute("aria-expanded", String(!!this.menu && this.menu.name === n));
@@ -4283,7 +4294,7 @@ class Chat {
       // For this chat only (set_model): not the classic terminal's /model,
       // which makes it the default of every new session too.
       const r = await this.post("model", { model: m.value });
-      toast(r.later ? `${m.displayName} once Claude wakes` : `Now on ${m.displayName}`);
+      toast(r.later ? `${m.displayName} once ${this.who()} wakes` : `Now on ${m.displayName}`);
       if (this.info) this.info.model = m.value;
       if (this.live && this.engine === "chat") this.live.model = m.resolvedModel || m.value;
       this.drawPills();
@@ -4294,10 +4305,10 @@ class Chat {
 
   async setEffort(effort) {
     this.closeMenu(true);
-    const words = effort === "auto" ? "Claude's own effort for the model" : `${effortName(effort)} effort`;
+    const words = effort === "auto" ? `${this.who()}'s own effort for the model` : `${effortName(effort)} effort`;
     try {
       const r = await this.post("effort", { effort });
-      toast(r.later ? `${words} once Claude wakes` : `Now on ${words}`);
+      toast(r.later ? `${words} once ${this.who()} wakes` : `Now on ${words}`);
       // What Claude thinks at now (auto: the model's own, which the server knows).
       const now = (r.response && r.response.effort) || (effort === "auto" ? "" : effort);
       if (now && this.info) this.info.effort = now;
@@ -4313,7 +4324,7 @@ class Chat {
     this.closeMenu(true);
     try {
       const r = await this.post("mode", { mode });
-      toast(r.later ? `${modeWords(mode).label} once Claude wakes` : modeWords(mode).label);
+      toast(r.later ? `${modeWords(mode).label} once ${this.who()} wakes` : modeWords(mode).label);
       if (this.info) this.info.mode = mode;
       if (this.live) this.live.permission_mode = mode;
       this.drawPills();
@@ -4370,35 +4381,35 @@ class Chat {
     if (m.name === "add") {
       const phone = matchMedia("(pointer: coarse)").matches;
       kids = [
-        item({ icon: "image", label: phone ? "Photos" : "A picture", detail: "Claude sees it", act: () => this.pick("photos") }),
+        item({ icon: "image", label: phone ? "Photos" : "A picture", detail: `${this.who()} sees it`, act: () => this.pick("photos") }),
         phone ? item({ icon: "camera", label: "Take a photo", act: () => this.pick("camera") }) : null,
-        item({ icon: "file", label: "A file", detail: "Saved in the project, for Claude to read", act: () => this.pick("files") }),
+        item({ icon: "file", label: "A file", detail: `Saved in the project, for ${this.who()} to read`, act: () => this.pick("files") }),
         h("div", { class: "cm-note" }, phone ? "You can paste a picture into the box too." : "You can paste a picture into the box, or drop files on the chat."),
       ];
     } else if (m.name === "model") {
       const s = this.settings();
       const current = modelOf(s.model, s.models);
-      const main = s.models.filter((x) => !/^claude-/.test(x.value));
+      const main = s.models.filter(mainModel);
       const list = m.all || !main.length ? s.models : main;
       const chat = this.engine === "chat";
       kids = [head("Model"), ...list.map((x) => item({ label: x.displayName || x.value, detail: x.description, disabled: !chat,
                                                          on: current && current.value === x.value, act: () => this.setModel(x) }))];
       if (list !== s.models) kids.push(item({ label: "Other versions…", act: () => { m.all = true; this.drawMenu(); menuFocus(this.menuEl); } }));
-      if (!chat) kids.push(h("div", { class: "cm-note" }, "Claude's classic terminal changes this itself. Here you change it for this chat only."));
+      if (!chat) kids.push(h("div", { class: "cm-note" }, `${this.who()}'s classic terminal changes this itself. Here you change it for this chat only.`));
     } else if (m.name === "effort") {
       const s = this.settings();
-      kids = [head("How hard Claude thinks"),
+      kids = [head(`How hard ${this.who()} thinks`),
               ...effortsOf(modelOf(s.model, s.models)).map((e) => item({ label: EFFORT_WORDS[e].label, detail: EFFORT_WORDS[e].about,
                                                                           on: s.effort === e, act: () => this.setEffort(e) })),
-              item({ label: EFFORT_WORDS.auto.label, detail: EFFORT_WORDS.auto.about, act: () => this.setEffort("auto") })];
+              item({ label: EFFORT_WORDS.auto.label, detail: asAgent(EFFORT_WORDS.auto.about, this.row), act: () => this.setEffort("auto") })];
     } else if (m.name === "mode") {
       const now = this.settings().mode;
       const modes = ["default", "acceptEdits", "plan", "auto", ...(["default", "acceptEdits", "plan", "auto"].includes(now) || !now ? [] : [now])];
       const chat = this.engine === "chat";
-      kids = [head("How Claude asks"),
-              ...modes.map((k) => item({ label: modeWords(k).label, detail: modeWords(k).about, on: k === now, disabled: !chat,
+      kids = [head(`How ${this.who()} asks`),
+              ...modes.map((k) => item({ label: modeWords(k).label, detail: modeWords(k, this.row).about, on: k === now, disabled: !chat,
                                          act: () => this.setMode(k) }))];
-      if (!chat) kids.push(h("div", { class: "cm-note" }, "Claude's classic terminal changes this itself. Here you change it for this chat only."));
+      if (!chat) kids.push(h("div", { class: "cm-note" }, `${this.who()}'s classic terminal changes this itself. Here you change it for this chat only.`));
     } else if (m.name === "slash") {
       kids = this.slashItems(item, head);
     }
@@ -4423,7 +4434,12 @@ class Chat {
     const info = this.info || {};
     const seen = new Set();
     const out = [];
-    for (const c of CORE_COMMANDS) { seen.add(c.name); out.push({ ...c, core: true }); }
+    const gemini = agentWord(this.row) === "Gemini";
+    for (const c of CORE_COMMANDS) {
+      if (gemini && c.claude) continue;       // Claude Code's own: agy has none of them
+      seen.add(c.name);
+      out.push({ ...c, label: asAgent(c.label, this.row), about: asAgent(c.about, this.row), core: true });
+    }
     for (const c of info.commands || []) {
       if (seen.has(c.name) || HIDDEN_COMMANDS.has(c.name) || /^__/.test(c.name)) continue;
       seen.add(c.name);
@@ -4599,14 +4615,14 @@ const UPLOAD_MAX = 50_000_000;      // bytes of a file you upload
 // first. run: sent as soon as it's picked; menu: opens the composer's own.
 const CORE_COMMANDS = [
   { name: "compact", label: "Compact the conversation", about: "Claude sums up what's been said, to make room for more", run: true },
-  { name: "clear", label: "Start fresh", about: "A new conversation (this one stays saved)", run: true },
-  { name: "context", label: "How full is the conversation?", about: "What fills Claude's memory of this chat", run: true },
+  { name: "clear", label: "Start fresh", about: "A new conversation (this one stays saved)", run: true, claude: true },
+  { name: "context", label: "How full is the conversation?", about: "What fills Claude's memory of this chat", run: true, claude: true },
   { name: "model", label: "Change the model", about: "Which Claude answers", menu: "model" },
   { name: "mode", label: "Change how Claude asks", about: "Before changes, never, or plan first", menu: "mode" },
   { name: "effort", label: "How hard Claude thinks", about: "More is slower, and better at hard things", argHelp: "low, medium, high, xhigh or max",
     chatMenu: "effort" },
-  { name: "usage", label: "How much of your plan is used", about: "This chat's and this week's share of your Claude plan", run: true },
-  { name: "init", label: "Write notes about this project", about: "Claude studies the project and writes a CLAUDE.md for itself", run: true },
+  { name: "usage", label: "How much of your plan is used", about: "This chat's and this week's share of your Claude plan", run: true, claude: true },
+  { name: "init", label: "Write notes about this project", about: "Claude studies the project and writes a CLAUDE.md for itself", run: true, claude: true },
 ];
 
 // Claude Code's own that need its terminal (menus, logins, its screen) or
@@ -4626,6 +4642,13 @@ const FALLBACK_MODELS = [
   { value: "haiku", displayName: "Haiku", description: "Fastest for quick answers" },
 ];
 
+// Whether a model is one of the menu's first ones: Claude's aliases (opus,
+// sonnet...: each its latest, the dated claude-* ids under "Other versions…")
+// and Gemini's main ones (Gemini 4: agy's others under it too).
+function mainModel(x) {
+  return x.harness === "gemini" ? x.main !== false : !/^claude-/.test(x.value);
+}
+
 // A model as the menu has it, for an id or alias Claude says it's on.
 function modelOf(id, models) {
   if (!id) return null;
@@ -4640,7 +4663,14 @@ function modelName(id, models) {
   if (m && m.value === "default") return "Default";
   if (m) return m.displayName || m.value;
   const r = String(id || "").match(/^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(\[1m\])?$/i);
-  return r ? `${r[1][0].toUpperCase()}${r[1].slice(1)} ${r[2]}${r[3] ? `.${r[3]}` : ""}${r[4] ? " (1M)" : ""}` : String(id || "");
+  if (r) return `${r[1][0].toUpperCase()}${r[1].slice(1)} ${r[2]}${r[3] ? `.${r[3]}` : ""}${r[4] ? " (1M)" : ""}`;
+  return geminiName(id) || String(id || "");
+}
+
+// "gemini-4-neon": "Gemini 4 Neon" (agy's models, when the menu hasn't them).
+function geminiName(id) {
+  const g = String(id || "").match(/^gemini-([\d.]+)-([a-z][\w-]*)$/i);
+  return g ? `Gemini ${g[1]} ${g[2].split("-").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ")}` : "";
 }
 
 // How hard Claude thinks (Claude Code's effort), in words: beside the
@@ -4666,8 +4696,9 @@ function effortsOf(m) {
 }
 
 // A mode in words (MODE_WORDS, shared with the plan card).
-function modeWords(k) {
-  return MODE_WORDS[k] || { label: k || "", about: "" };
+function modeWords(k, row) {
+  const w = MODE_WORDS[k] || { label: k || "", about: "" };
+  return row ? { ...w, about: asAgent(w.about, row) } : w;     // (a Gemini chat's: Gemini asks…)
 }
 
 // A skill's description, short: its first sentence, without "(user)" and

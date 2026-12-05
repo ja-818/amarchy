@@ -876,7 +876,14 @@ function avatar(s, cls) {
 function isAgent(s) { return !!s && (s.assistant === "main" || s.assistant === "agent"); }
 
 // What a chat's box says before you type: your assistant or an agent by its name.
-function composerPlaceholder(s) { return isAgent(s) ? `Message ${s.assistant_name || "Assistant"}` : "Message Claude"; }
+function composerPlaceholder(s) { return isAgent(s) ? `Message ${s.assistant_name || "Assistant"}` : `Message ${agentWord(s)}`; }
+// Which coding agent a chat runs on (its row's harness, bin/amarchy "Gemini"): what the chat calls it.
+function agentWord(s) { return s && s.harness === "gemini" ? "Gemini" : "Claude"; }
+// Words written about Claude, said of the chat's own agent (a Gemini chat's say Gemini).
+function asAgent(text, s) {
+  const w = agentWord(s);
+  return w === "Claude" || typeof text !== "string" ? text : text.replace(/\bClaude Code\b/g, w).replace(/\bClaude\b/g, w);
+}
 
 // Over an open chat, on the phone as on a computer: one row of boxes of
 // one height, neutral: Back (‹); its project (or your assistant's

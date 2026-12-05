@@ -491,3 +491,26 @@ the mode and model chosen before.
 - Drafts: the chat engine has no prompt box; a draft kept from a TUI
   session's sleep stays for the TUI, and the TUI's unsent prompt isn't
   carried over by a switch.
+
+## A chat on Gemini: `agy acp`
+
+A chat made with a Gemini model runs Google's Antigravity CLI instead
+(`GeminiAgent`, beside `Agent`), over ACP, the Agent Client Protocol (JSON-RPC on
+stdio), as agy 1.5.24 speaks it. What amarchy uses of it:
+
+| amarchy needs | ACP (agy) |
+| --- | --- |
+| start, wake | `initialize`; `session/new`, or `session/resume` (no replay) on the chat's conversation; `session/load` (it replays) when agy's own terminal went on with it |
+| the reply format | `_meta.antigravity.systemPrompt.append` on new, resume and load |
+| a message, a turn | `session/prompt` (text and image blocks): it answers when the turn ends (`stopReason`) |
+| what it writes, does | `session/update`: `agent_message_chunk`, `agent_thought_chunk`, `tool_call` / `tool_call_update` (`rawInput`, `rawOutput`, a `diff` for edits), `plan`, `usage_update`, `session_info_update` |
+| a permission | agy's request `session/request_permission` (Allow / Deny options): a card; Always is the broker's, for the conversation |
+| its question | `ask_question` ends its turn: a question card, the answer its next message |
+| its plan (plan mode) | a `write_file` with `ArtifactMetadata.RequestFeedback`, then its turn ends: a plan card |
+| Stop | `session/cancel` (the prompt ends `cancelled`) |
+| model, thinking, mode | `session/set_config_option` (`model`, `thought_level`), `session/set_mode` (`default`, `accept-edits`, `auto`, `plan`); agy starts each conversation on its own defaults, so the broker sets them again |
+
+Its tool calls are written into the chat's transcript as Claude Code's
+(`run_command` as Bash, `edit_file` as Edit, `read_file` as Read, `update_steps`
+as TodoWrite...), so the app draws them as it always has. `test/gemini-chat.py`
+checks all of it against `test/fake-agy` (ACP as agy speaks it, answers scripted).

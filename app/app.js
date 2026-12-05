@@ -1411,7 +1411,7 @@ class SessionView {
     const terminals = h("div", { class: "menu" },
       ...(this.mode === "terminal" ? [item(false, "Back to the chat", () => this.setMode("chat"))] : []),
       item(shownTerm, "Open terminal", () => this.setMode("terminal", "term")),
-      ...(classicOk ? [item(shownClassic, "Open Claude's classic terminal", () => this.setMode("terminal", "classic"))] : []),
+      ...(classicOk ? [item(shownClassic, `Open ${agentWord(row)}'s classic terminal`, () => this.setMode("terminal", "classic"))] : []),
       ...(ghosttyCan(row) ? [item(false, `Open in Ghostty on ${ghosttyWhere()}`, () => ghosttyOpen({ ...row, id: this.id }))] : []));
     const agent = isAgent(row);
     sheet(sheetHead(title(row), where(row)),
@@ -1958,7 +1958,7 @@ function newChat({ wide = false, started = null, starting = null, failed = null 
   const projectPick = h("button", { class: "pick project", type: "button", "aria-label": "Project: where Claude works on it", "aria-haspopup": "menu",
                                     onclick: () => pickProject() }, glyph("project", "project"), projectLabel, glyph("down"));
   const modelLabel = h("b", { class: "name" });
-  const modelPick = h("button", { class: "pick model", type: "button", "aria-label": "Model: which Claude answers", "aria-haspopup": "menu",
+  const modelPick = h("button", { class: "pick model", type: "button", "aria-label": "Model: which model answers", "aria-haspopup": "menu",
                                   onclick: () => pickModel() }, h("span", { class: "in" }, "on"), modelLabel, glyph("down"));
   const effortLabel = h("b", { class: "name" });
   const effortPick = h("button", { class: "pick effort", type: "button", "aria-label": "Effort: how hard Claude thinks", "aria-haspopup": "menu",
@@ -2097,14 +2097,24 @@ function newChat({ wide = false, started = null, starting = null, failed = null 
     whereNote.hidden = !clones;
     whereNote.textContent = clones ? `cloned on ${where.label} first` : "";
     modelLabel.textContent = modelName(model(), models()) || model();
-    modelPick.title = "Which Claude answers: every new chat starts on it, until you pick another";
+    modelPick.title = "Which model answers: every new chat starts on it, until you pick another";
     effortPick.hidden = !effortsOf(modelOf(model(), models())).length;
     effortLabel.textContent = effortName(effort()) || "Auto";
-    effortPick.title = "How hard Claude thinks: every new chat starts on it, until you pick another";
+    effortPick.title = `How hard ${modelAgent()} thinks: every new chat starts on it, until you pick another`;
     buttons();
   };
-  // The models Claude said there are (the newest Claude's), else the short list.
-  const models = () => (app.view && app.view.models && app.view.models.length ? app.view.models : FALLBACK_MODELS);
+  // The models Claude said there are (the newest Claude's), else the short
+  // list; then Gemini's, when agy is set up here (bin/amarchy "Gemini").
+  const models = () => {
+    const all = (app.view && app.view.models) || [];
+    const claude = all.filter((x) => x.harness !== "gemini");
+    return [...(claude.length ? claude : FALLBACK_MODELS), ...all.filter((x) => x.harness === "gemini")];
+  };
+  // Who answers on the model picked: Gemini for a Gemini model, else Claude.
+  const modelAgent = () => {
+    const m = modelOf(model(), models());
+    return (m && m.harness === "gemini") || /^gemini-/.test(model()) ? "Gemini" : "Claude";
+  };
   const model = () => (app.view && app.view.new_model) || "opus";
   // How hard it thinks: the one picked for new chats, else the model's own
   // (auto: as Claude was last seen on it), else unknown ("").
@@ -2122,7 +2132,7 @@ function newChat({ wide = false, started = null, starting = null, failed = null 
     if (e === was) return;
     try {
       await api("/api/new/effort", { effort: e });
-      toast(e === "auto" ? "New chats think as Claude picks for the model" : `New chats think at ${effortName(e)}`);
+      toast(e === "auto" ? `New chats think as ${modelAgent()} picks for the model` : `New chats think at ${effortName(e)}`);
     } catch (err) {
       if (app.view) app.view.new_effort = was;
       update();
@@ -2147,18 +2157,18 @@ function newChat({ wide = false, started = null, starting = null, failed = null 
   // The main ones (opus, sonnet...: each its latest), the dated versions under "Other versions…".
   const pickModel = () => {
     const list = models(), on = modelOf(model(), list);
-    const main = list.filter((x) => !/^claude-/.test(x.value));
+    const main = list.filter(mainModel);
     const others = list.filter((x) => !main.includes(x));
     const row = (x) => ({ label: x.displayName || x.value, detail: x.description || "", icon: on && on.value === x.value ? "check" : "",
                           act: () => setModel(x) });
-    if (app.desk) return picker({ title: "Which Claude answers? New chats start on it", placeholder: "Model", items: [
+    if (app.desk) return picker({ title: "Which model answers? New chats start on it", placeholder: "Model", items: [
       ...(main.length ? main : list).map(row),
       ...(main.length && others.length ? [{ label: "Other versions…", always: true, group: () => ({ title: "Other versions", items: others.map(row) }) }] : [])] });
     const item = (x) => h("button", { class: `menu-item${on && on.value === x.value ? " on" : ""}`, onclick: () => { closeSheets(); setModel(x); } },
       h("span", { class: "label" }, x.displayName || x.value, x.description ? h("small", {}, x.description) : null),
       on && on.value === x.value ? glyph("check", "val") : null);
     const rest = h("div", { class: "menu", hidden: true }, ...others.map(item));
-    sheet(sheetHead("Model", "Which Claude answers: new chats start on it"),
+    sheet(sheetHead("Model", "Which model answers: new chats start on it"),
       h("div", { class: "menu" }, ...(main.length ? main : list).map(item)),
       main.length && others.length ? h("button", { class: "control wide", onclick: (e) => { rest.hidden = false; e.currentTarget.remove(); } }, "Other versions…") : null,
       main.length && others.length ? rest : null);
@@ -2167,10 +2177,11 @@ function newChat({ wide = false, started = null, starting = null, failed = null 
   const pickEffort = () => {
     const levels = [...effortsOf(modelOf(model(), models())), "auto"];
     const now = newEffort();
-    if (app.desk) return picker({ title: "How hard Claude thinks? New chats start on it", placeholder: "Effort",
-      items: levels.map((e) => ({ label: EFFORT_WORDS[e].label, detail: EFFORT_WORDS[e].about, icon: now === e ? "check" : "", on: now === e,
+    if (app.desk) return picker({ title: `How hard ${modelAgent()} thinks? New chats start on it`, placeholder: "Effort",
+      items: levels.map((e) => ({ label: EFFORT_WORDS[e].label, detail: e === "auto" ? `What ${modelAgent()} picks for the model` : EFFORT_WORDS[e].about,
+                                  icon: now === e ? "check" : "", on: now === e,
                                   act: () => setEffort(e) })) });
-    sheet(sheetHead("Effort", "How hard Claude thinks: new chats start on it"),
+    sheet(sheetHead("Effort", `How hard ${modelAgent()} thinks: new chats start on it`),
       h("div", { class: "menu" }, ...levels.map((e) => h("button", { class: `menu-item${now === e ? " on" : ""}`, onclick: () => { closeSheets(); setEffort(e); } },
         h("span", { class: "label" }, EFFORT_WORDS[e].label, h("small", {}, EFFORT_WORDS[e].about)),
         now === e ? glyph("check", "val") : null))));
@@ -2616,6 +2627,16 @@ function suggestSettings(draw) {
 
 // The chat engine's check (the protocol test) failed on this Claude Code:
 // said once, in Settings, only then.
+// Gemini beside Claude (bin/amarchy "Gemini"): whether a new chat can be on it here.
+function geminiSettings() {
+  const g = (app.view && app.view.gemini) || {};
+  const host = (machineOf("").label) || (app.view && app.view.hostname) || "this machine";
+  return [h("div", { class: "section" }, "Gemini"),
+    h("p", {}, g.ready ? `Ready on ${host}. Pick a Gemini model in a new chat's model picker: that chat runs on Gemini (Google's Antigravity CLI) instead of Claude.`
+      : g.installed ? `Installed on ${host}, not ready yet: ${g.why}.`
+      : `Not set up on ${host}. For chats on Gemini too, run amarchy gemini install there, then sign it in (amarchy gemini says how).`)];
+}
+
 function engineSettings() {
   const problem = app.view && app.view.engine_problem;
   return problem ? [h("p", { class: "note" }, `Amarchy's check of the chat with this Claude Code failed: ${problem}.`)] : [];
@@ -2723,7 +2744,7 @@ async function openSettings({ at = "" } = {}) {
     kids.push(...sleepSettings(draw));
     kids.push(...dictationSettings(draw));
     kids.push(...suggestSettings(draw));
-    kids.push(...engineSettings());
+    kids.push(...engineSettings(), ...geminiSettings());
     kids.push(...todaySettings());      // today.js
     kids.push(...terminalSettings(draw), ...secretsSettings(), ...automationsSettings());     // terminal.js, secrets.js, automations.js
     const look = (app.view && app.view.look) || {};
