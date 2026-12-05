@@ -143,6 +143,7 @@ const CHAT_ICONS = {
   shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
+  video: '<rect x="3" y="5" width="13" height="14" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   ticks: '<path d="M2 12.5l4 4L15 7.5M10.5 15.5l1 1L21 7.5"/>',
   tick: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
@@ -1146,13 +1147,29 @@ function placeSig(el) {
   return `${el.tagName}|${words.slice(0, 80)}`;
 }
 
+// A video a block shows (a file block's), from the server: its first frame
+// (#t: Safari draws none before it plays), muted, its controls, no taller
+// than a picture is shown. The desktop app that can't play media
+// (desktop/src/sound.rs): a link, your browser plays it.
+function artVideo(url) {
+  if (window.amarchyDesktopMedia && !window.amarchyDesktopMedia.sounds) {
+    return h("a", { class: "art-btn art-video-open", href: url, target: "_blank", rel: "noopener", onclick: (e) => e.stopPropagation() }, "Open the video");
+  }
+  const v = h("video", { class: "art-video", src: `${url}#t=0.1`, controls: true, muted: true, playsinline: true, preload: "metadata",
+    onclick: (e) => e.stopPropagation() });
+  v.muted = true;
+  v.addEventListener("error", () => v.replaceWith(h("p", { class: "art-note" }, "Can't show this video here")));
+  return v;
+}
+
 // A block's parts, wherever it's drawn (a reply's: Chat.artifactParts; a
 // board's card: boards.js): its icon, title, the line under it, its quick
 // action, what it shows open and the actions there; look: its class, when
 // it's not its kind's (a message's channels share one). chat: the chat it's
 // in (a session block's id is one on its machine); mediaUrl(src): where its
-// pictures come from.
-function blockParts(a, { chat = "", mediaUrl = (src) => src } = {}) {
+// pictures come from; postText: a post's text as a board's card has it (the
+// text you edit in place there: boards.js), in place of the one drawn.
+function blockParts(a, { chat = "", mediaUrl = (src) => src, postText = null } = {}) {
   const str = (x) => (typeof x === "string" ? x.trim() : "");
   const at = a.attrs || {}, body = str(a.body), title = str(at.title);
   const copy = (text, label = "Copy") => {
@@ -1194,6 +1211,33 @@ function blockParts(a, { chat = "", mediaUrl = (src) => src } = {}) {
       b.remove();
       if (group && !group.querySelector(".art-btn")) group.remove();
     });
+    return b;
+  };
+  // A video saved, to attach in X (xpostSaveVideo: a phone's share sheet,
+  // else a download); name: what it does, num: its number alone, when it
+  // shows only that (one of several).
+  const saveVideo = (url, file, name, num = "") => {
+    const label = num || name;
+    let busy = false;
+    const b = h("button", { class: `art-btn${num ? " num" : ""}`, type: "button", "data-name": name, title: name, "aria-label": name, onclick: (e) => {
+      e.stopPropagation();
+      if (busy) return;
+      busy = true;
+      b.textContent = num ? "…" : "Saving…";
+      const done = (words) => {
+        b.textContent = num ? "✓" : words;
+        setTimeout(() => { b.textContent = label; busy = false; }, 1500);
+      };
+      xpostSaveVideo(url, file).then((how) => {
+        if (how === "cancelled") { b.textContent = label; busy = false; }
+        else done(how === "shared" ? "Shared" : "Saved");
+        if (how === "downloaded" && window.amarchyDesktop) toast(`${file}: in your Downloads`);
+      }, (err) => {
+        b.textContent = label;
+        busy = false;
+        if (b.isConnected) toast(err && err.again ? err.message : `Can't save the video here: ${err && err.message ? err.message : "try again"}`);
+      });
+    } }, label);
     return b;
   };
   const open = (href, label, primary) => {
@@ -1288,33 +1332,41 @@ function blockParts(a, { chat = "", mediaUrl = (src) => src } = {}) {
     }
     case "file": {
       // A picture: shown (from the server: a file in your home or /tmp), a tap away from full screen.
-      const where = str(at.path), pic = /\.(png|jpe?g|gif|webp|avif|heic)$/i.test(where);
+      // A video: its player (muted, its controls), and Save video to attach it somewhere (X).
+      const where = str(at.path), pic = /\.(png|jpe?g|gif|webp|avif|heic)$/i.test(where), vid = XPOST_VIDEO.test(where);
       let shot = null;
       if (pic) {
         shot = uiShot({ src: mediaUrl(where), alt: baseName(where), cls: "art-shot" });
         shot.querySelector("img").addEventListener("error", () => shot.remove());
-      }
-      return { icon: pic ? "image" : "file", title: title || baseName(where) || "File", sub: where, quick: copy(where, "Copy path"),
-        body: [shot, body ? pre(body) : null], actions: [] };
+      } else if (vid) shot = artVideo(mediaUrl(where));
+      return { icon: pic ? "image" : vid ? "video" : "file", title: title || baseName(where) || "File", sub: where, quick: copy(where, "Copy path"),
+        body: [shot, body ? pre(body) : null], actions: vid ? [saveVideo(mediaUrl(where), baseName(where), "Save video")] : [] };
     }
     case "xpost": {
       // The post as X will show it (xpost.js); under it, how X counts it and its draft's id,
-      // and what posting it by hand takes: Copy text (its exact text), Copy image (each picture).
-      const v = xpostView(a, mediaUrl);
+      // and what posting it by hand takes: Copy text (its exact text), Copy image (each picture),
+      // Save video (each video). On a board's card its text is the one you edit there (postText).
+      const v = xpostView(a, mediaUrl, { text: postText ? postText() : null });
       const handle = str(at.handle).replace(/^@/, ""), reply = xpostRef(at.reply_to), quote = xpostRef(at.quote);
       const who = (ref) => (ref.user ? `@${ref.user}` : "a post");
-      const text = String(a.body || ""), pics = v.pictures;
+      const text = String(a.body || ""), pics = v.pictures, vids = v.videos;
+      const words = xpostCountWords(v.count);
       return { icon: "xlogo", title: title || (reply ? "Reply on X" : quote ? "Quote on X" : "Post on X"),
         sub: [handle ? `@${handle}` : "", reply ? `to ${who(reply)}` : quote ? `quoting ${who(quote)}` : ""].filter(Boolean).join(" · "), quick: null,
         body: [v.card, h("div", { class: "xpost-foot" },
-          h("span", { class: `xpost-count${v.over ? " over" : ""}`, title: v.over ? `${v.over} over what X takes` : "As X counts it" }, `${v.count}/${XPOST_LIMIT}`),
+          h("span", { class: `xpost-count${words.long ? " long" : ""}${words.over ? " over" : ""}`, title: words.title }, words.text),
           str(at.id) ? h("span", { class: "xpost-id" }, str(at.id)) : null,
           h("span", { class: "xpost-copies" }, text.trim() ? copy(text, "Copy text") : null,
             // (Several: "Copy image" and a number for each, its place in the grid, a video's counted.)
             pics.length > 1 ? h("span", { class: "xpost-copy-images", role: "group", "aria-label": "Copy image" },
               h("span", { class: "xpost-copy-label", "aria-hidden": "true" }, "Copy image"),
               ...pics.map((p, i) => copyPicture(pics, i, `Copy image ${p.at + 1}`, String(p.at + 1))))
-              : pics.length ? copyPicture(pics, 0, "Copy image") : null))],
+              : pics.length ? copyPicture(pics, 0, "Copy image") : null,
+            // (A video can't be copied: saved, to attach. Several: a number for each, its place in the grid.)
+            vids.length > 1 ? h("span", { class: "xpost-copy-images", role: "group", "aria-label": "Save video" },
+              h("span", { class: "xpost-copy-label", "aria-hidden": "true" }, "Save video"),
+              ...vids.map((x) => saveVideo(x.url, baseName(x.src.split(/[?#]/)[0]) || "video.mp4", `Save video ${x.at + 1}`, String(x.at + 1))))
+              : vids.length ? saveVideo(vids[0].url, baseName(vids[0].src.split(/[?#]/)[0]) || "video.mp4", "Save video") : null))],
         actions: [] };
     }
     default:

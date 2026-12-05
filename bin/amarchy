@@ -9924,8 +9924,7 @@ def look_stamp(look=None):
 
 GROUND_LIGHT = 0.46     # how much of the wallpaper a light theme's ground covers at most (app.css --ground-alpha): Julian's pick, 2026-12-04
 CHART_LIGHT = ("#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948")
-XPOST_LIGHT = {"bg": "#ffffff", "text": "#0f1419", "muted": "#536471", "border": "#cfd9de", "link": "#1d9bf0", "fill": "#cfd9de",
-               "over": "rgba(244, 33, 46, 0.16)"}      # X's (ui.css --xpost-*: its dark)
+XPOST_LIGHT = {"bg": "#ffffff", "text": "#0f1419", "muted": "#536471", "border": "#cfd9de", "link": "#1d9bf0", "fill": "#cfd9de"}      # X's (ui.css --xpost-*: its dark)
 
 
 def app_theme_css():

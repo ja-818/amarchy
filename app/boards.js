@@ -14,10 +14,11 @@
 // draws: chat.js blockParts), its note, its links, its thread (what you
 // said, what the agent answered, what was done), then its buttons (its
 // column's and its own: a message to its agent, a column to move it to,
-// words asked of you first), Comment, Edit (its text in place, X's count
-// live for a post: past 280 a warning, Premium takes it) and its menu (Move
-// to, Take down). What you do goes after a few seconds of Undo (todayUndo),
-// as a task's always has; what you write never waits.
+// words asked of you first), Comment, Edit (its text in place: a post's
+// right there in the post, a tap in it and you write, X's count live; any
+// other's in a box with its title) and its menu (Move to, Rename, Take
+// down). What you do goes after a few seconds of Undo (todayUndo), as a
+// task's always has; what you write never waits.
 
 "use strict";
 
@@ -28,7 +29,9 @@ const boardsUI = {
   loading: new Map(),   // key -> its fetch under way
   failed: new Map(),    // key -> {why, rev, at}: it couldn't be read (asked again when it changes, or in a while)
   col: new Map(),       // key -> the column a narrow screen shows
-  edit: null,           // {key, card, title, body}: the card you edit, as you've written it so far
+  edit: null,           // {key, card, title, body}: the card you edit (not a post: its box, boardsEditor), as you've written it so far
+  posts: new Map(),     // "<board key>|<card id>" -> a post's text edited in place (boardsPostText): {state, field, was, base, ...}
+  rename: new Set(),    // cards whose Rename box is open (a post's: its title, apart from its text)
   talk: new Map(),      // card id -> what you're writing in its comment box (open while it's here)
   ask: null,            // {card, n}: a button that asks you first, its box open
   threads: new Set(),   // cards whose whole thread you opened
@@ -367,6 +370,7 @@ function boardsCard(b, c, { list = false } = {}) {
   const who = boardsAgent(b, c);
   const name = c.agent_name || who.assistant_name || "your agent";
   const editing = boardsUI.edit && boardsUI.edit.card === c.id && boardsUI.edit.key === b.key;
+  const post = boardsPostOf(b, c);      // a post edited in place: its state (its text's box kept as it is)
   const links = (c.links || []).map((l, i) => h("a", { class: `tbtn task-link${i === 0 ? " primary" : ""}`, href: l.url, target: "_blank", rel: "noopener",
     title: l.url, onclick: (e) => { e.stopPropagation(); if (typeof openLink === "function") { e.preventDefault(); openLink(l.url); } } }, glyph("preview"), l.label));
   const buttons = (c.buttons || []).map((x, i) => {
@@ -377,15 +381,18 @@ function boardsCard(b, c, { list = false } = {}) {
   });
   const legacy = !!b.legacy;
   const canEdit = !legacy && boardsEditable(c);
+  const inPlace = canEdit && boardsInPlace(c);
   const more = legacy ? null : uiTool("more", "More", (e) => boardsMenu(b, c, e.currentTarget), { cls: "bcard-tool bcard-more", extra: { "aria-haspopup": "menu" } });
   // Its tools, icons after its buttons, together (on their row, else the next).
   const tools = legacy ? [] : [
-    uiTool("comment", `Comment for ${name}`, () => boardsTalkOpen(b, c), { cls: `bcard-tool bcard-comment${boardsUI.talk.has(c.id) ? " on" : ""}`, title: `Comment: tell ${name} (c)` }),
-    canEdit ? uiTool("edit", "Edit", () => boardsEditOpen(b, c), { cls: "bcard-tool bcard-edit-btn", title: "Edit it (e)" }) : null, more].filter(Boolean);
+    uiTool("comment", `Comment for ${name}`, () => boardsTalkOpen(b, c), { cls: `bcard-tool bcard-comment${boardsUI.talk.has(c.id) ? " on" : ""}`, title: `Comment: tell ${name}` }),
+    inPlace ? uiTool("edit", "Edit its text", () => boardsPostFocus(b, c), { cls: `bcard-tool bcard-edit-btn${post && post.state !== "saved" ? " on" : ""}`, title: "Edit its text: or tap in it" })
+      : canEdit ? uiTool("edit", "Edit", () => boardsEditOpen(b, c), { cls: "bcard-tool bcard-edit-btn", title: "Edit it" }) : null, more].filter(Boolean);
   const actions = editing ? [] : [...links, ...buttons, tools.length ? h("span", { class: "bcard-tools" }, ...tools) : null];
   const body = editing ? [boardsEditor(b, c)] : [
     c.block ? boardsBlock(b, c) : null,
     c.note ? h("div", { class: `tcard-text bcard-note${c.block ? " muted" : ""}`, html: c.block ? inline(c.note) : md(c.note) }) : null,
+    boardsRenameBox(b, c),
     boardsThread(b, c, list),
     boardsAskBox(b, c),
     boardsTalkBox(b, c)];
@@ -396,7 +403,8 @@ function boardsCard(b, c, { list = false } = {}) {
   card.dataset.card = c.id;
   card.dataset.board = b.key;
   if (c.block) card.classList.add(`bcard-${c.block.kind}`);
-  card.todayData = JSON.stringify([b.key, c, list, multi, editing, boardsUI.threads.has(c.id), boardsUI.talk.has(c.id),
+  card.todayData = JSON.stringify([b.key, c, list, multi, editing, post ? [post.state, post.why, post.state === "saved" ? post.body : ""] : null,
+    boardsUI.rename.has(c.id), boardsUI.threads.has(c.id), boardsUI.talk.has(c.id),
     boardsUI.ask && boardsUI.ask.card === c.id ? boardsUI.ask.n : null, boardsSaying(c).length,
     boardsPillWords(b, c), who.picture, who.repo]);
   return card;
@@ -424,14 +432,28 @@ function boardsEditable(c) {
   return shape === "text" || shape === "code" || shape === "todos" || shape === "fields";
 }
 
+// Whether a card's text is edited where it's drawn (a post's, in the post:
+// boardsPostText), not in Edit's box.
+function boardsInPlace(c) {
+  return !!(c.block && c.block.kind === "xpost");
+}
+
 // A card's block, open, drawn as a reply draws it (chat.js blockParts): a
-// post as X shows it, with Copy text and Copy image under it.
+// post as X shows it, with Copy text, Copy image and Save video under it;
+// its text the one you edit, right there (boardsPostText), the bar for that
+// under the post (boardsPostBar).
 function boardsBlock(b, c) {
   const blk = c.block || {};
   const shape = ((BLOCKS.get(blk.kind) || {}).body || {}).shape || "text";
-  const a = { kind: blk.kind, attrs: blk.attrs || {}, body: blk.body || "", ...blockBody(shape, blk.body || "") };
+  const inPlace = !b.legacy && boardsEditable(c) && boardsInPlace(c);
+  const post = inPlace ? boardsPostOf(b, c) : null;
+  // (Edited in place: what you wrote, until the board has it.)
+  const text = post ? (post.state === "saved" ? post.body : post.field.value) : blk.body || "";
+  const a = { kind: blk.kind, attrs: blk.attrs || {}, body: text, ...blockBody(shape, text) };
   const chat = chatKeyOf(b.machine || "", c.agent || b.lead);
-  const v = blockParts(a, { chat, mediaUrl: (src) => chatPath(chat, `/media?src=${encodeURIComponent(src)}`) });
+  const v = blockParts(a, { chat, mediaUrl: (src) => chatPath(chat, `/media?src=${encodeURIComponent(src)}`),
+    postText: inPlace ? () => boardsPostText(b, c) : null });
+  if (inPlace) v.body.splice(1, 0, boardsPostBar(b, c));
   const head = a.kind === "xpost" ? null : h("div", { class: "art-head" },
     h("div", { class: "art-toggle static" }, h("span", { class: "art-ic" }, icon(v.icon)),
       h("span", { class: "art-text" }, h("span", { class: "art-title" }, v.title), v.sub ? h("span", { class: "art-sub" }, v.sub) : null)),
@@ -663,8 +685,32 @@ function boardsMenu(b, c, anchor) {
   const items = b.columns.filter((col) => col.name !== c.column).map((col) => ({
     label: `Move to ${col.name}`, detail: col.approval ? "You approve it, as it is now" : col.done ? "Done" : "", icon: col.done ? "check" : "next",
     act: () => boardsMove(b, c, col.name) }));
+  // (A post's title, apart from its text: that's edited in the post itself.)
+  if (boardsEditable(c) && boardsInPlace(c)) items.push({ label: "Rename it", detail: "Its title on the board", icon: "edit", act: () => boardsRenameOpen(b, c) });
   items.push({ label: "Take it down", detail: "Off the board (its agent isn't told)", icon: "close", tone: "late", act: () => boardsRemove(b, c) });
   uiDropdown(anchor, items, { label: "Card", key: `card:${c.id}` });
+}
+
+// Rename: a post's title, in a box under it (its text is edited in the post).
+function boardsRenameOpen(b, c) {
+  boardsUI.rename.add(c.id);
+  boardsRedraw();
+  boardsFocusBox(`rename:${c.id}`);
+}
+
+function boardsRenameBox(b, c) {
+  if (!boardsUI.rename.has(c.id) || b.legacy) return null;
+  const id = `rename:${c.id}`;
+  const close = () => { boardsUI.rename.delete(c.id); boardsBoxGone(id); boardsRedraw(); };
+  return boardsBox(id, { placeholder: "Its title", label: "Its title", value: c.title || "", sendLabel: "Rename",
+    send: async (text) => {
+      const title = String(text || "").trim();
+      if (!title || title === c.title) return close();
+      try {
+        await api(machinePath(b.key, "/api/boards/edit"), { board: b.id, card: c.id, base: c.sha256, title });
+        close();
+      } catch (err) { toast(err.message); }
+    }, cancel: close });
 }
 
 function boardsMove(b, c, column) {
@@ -688,9 +734,9 @@ function boardsRemove(b, c) {
   }, back, TODAY_UNDO_CLOSE, { hide: true });
 }
 
-// Edit: its title and its text, in place; for a post, X's count as you
-// type (past 280, a warning: Premium takes it). Saved, its approval goes
-// (the board's check may refuse it, in its words).
+// Edit (a card that isn't a post: a post's text is edited in the post,
+// boardsPostText): its title and its text, in a box in its place. Saved,
+// its approval goes (the board's check may refuse it, in its words).
 function boardsEditOpen(b, c) {
   boardsUI.edit = { key: b.key, card: c.id, title: c.title, body: c.block ? c.block.body || "" : c.note || "", base: c.sha256 };
   boardsRedraw();
@@ -705,14 +751,15 @@ function boardsEditor(b, c) {
   const post = c.block && c.block.kind === "xpost";
   const title = h("input", { class: "bedit-title", type: "text", value: e.title, maxlength: "200", "aria-label": "Its title",
     oninput: () => { e.title = title.value; } });
-  const text = h("textarea", { class: "bedit-text", "aria-label": post ? "The post" : "Its text", rows: 4 });
+  const text = h("textarea", { class: "bedit-text", "aria-label": post ? "The post" : "Its text", rows: 4, spellcheck: post ? "false" : null });
   text.value = e.body;
   const count = post ? h("span", { class: "bedit-count", role: "status" }) : null;
   const paint = () => {
     if (!count) return;
-    const n = xpostCount(text.value);
-    count.textContent = n > XPOST_LIMIT ? `${n}/${XPOST_LIMIT} · over: X Premium takes it` : `${n}/${XPOST_LIMIT}`;
-    count.classList.toggle("over", n > XPOST_LIMIT);
+    const w = xpostCountWords(xpostCount(text.value));
+    count.textContent = w.text;
+    count.title = w.title;
+    count.classList.toggle("over", w.over);
   };
   text.addEventListener("input", () => { e.body = text.value; paint(); uiFitField(text, { max: Math.round(window.innerHeight * 0.6), extra: 2 }); });
   const cancel = () => { boardsUI.edit = null; boardsRedraw(); };
@@ -751,6 +798,217 @@ async function boardsEditSave(b, c) {
     boardsRedraw();
   }
 }
+
+// ---- a post's text, edited where it is
+//
+// On a card, a post's text is the post as X shows it, and you write in it
+// right there, no Edit first: a tap (a click) in it puts the caret where you
+// tapped, and it's a box with the text as written (a link as you wrote it,
+// not shortened), in the same type and place; X's count under the post as
+// you type. Saved when you're done: you leave it (a tap elsewhere, Done,
+// ⌘/Ctrl+Enter, the app going to the background), with Edit's rules (the
+// board's check first, in its words; an edit takes its approval back, and
+// the card goes back where it was). Esc puts it back as it was. No spelling
+// marks in it. The box is kept as it is across redraws (its caret, what
+// you typed), and while you type there the board isn't drawn again under
+// you (boardsTyping): the keyboard stays up on a phone. Refused (the check,
+// or its agent changed it meanwhile), what you wrote stays, with why, and
+// Save again or Put it back.
+
+function boardsPostKey(b, c) { return `${b.key}|${c.id}`; }
+
+// Its edit in place, if there's one: once saved, and the board has it, gone.
+function boardsPostOf(b, c) {
+  const e = boardsUI.posts.get(boardsPostKey(b, c));
+  if (e && e.state === "saved" && c.sha256 !== e.base) { boardsUI.posts.delete(boardsPostKey(b, c)); return null; }
+  return e || null;
+}
+
+// What's in the text's place on its card: the box, being edited (or saved,
+// or refused); else the text as X shows it, a tap away from the box.
+function boardsPostText(b, c) {
+  const e = boardsPostOf(b, c);
+  if (e && e.state !== "saved") {
+    e.field.readOnly = e.state === "saving";
+    requestAnimationFrame(() => { if (e.field.isConnected) uiFitField(e.field); });
+    return e.field;
+  }
+  const text = e ? e.body : (c.block && c.block.body) || "";
+  const el = text ? xpostText(text) : h("div", { class: "xpost-text", dir: "auto" });
+  el.classList.add("xpost-editable");
+  Object.assign(el, { tabIndex: 0 });
+  el.setAttribute("role", "textbox");
+  el.setAttribute("aria-multiline", "true");
+  el.setAttribute("aria-label", "The post: tap in it to edit it");
+  el.dataset.empty = "Write the post";
+  let touched = 0;
+  const start = (at) => boardsPostStart(b, c, el, at);
+  el.addEventListener("pointerdown", () => { touched = Date.now(); });
+  // (Not the browser's focus on a press, nor its selection: the box comes on the click, its caret there.)
+  el.addEventListener("mousedown", (ev) => { if (!ev.metaKey && !ev.ctrlKey) ev.preventDefault(); });
+  // A tap in it, on a link too, is the caret there (with ⌘/Ctrl a link opens).
+  el.addEventListener("click", (ev) => {
+    if ((ev.metaKey || ev.ctrlKey) && ev.target.closest("a")) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    start(xpostTextAt(el, ev.clientX, ev.clientY));
+  }, true);
+  // Come to with the keys (Tab): the caret at its end.
+  el.addEventListener("focus", () => { if (Date.now() - touched > 800) start(null); });
+  el.boardsStart = start;
+  return el;
+}
+
+// Writing in it: the box in the text's place, the caret at at (the end if null).
+function boardsPostStart(b, c, el, at) {
+  const k = boardsPostKey(b, c);
+  const had = boardsPostOf(b, c);
+  if (had && had.state !== "saved") return boardsPostFocusField(had, at);
+  const was = had ? had.body : (c.block && c.block.body) || "";
+  const field = h("textarea", { class: "xpost-text xpost-edit", dir: "auto", rows: 1, spellcheck: "false", autocomplete: "off",
+    "aria-label": "The post", placeholder: "Write the post" });
+  field.value = was;
+  const e = { key: b.key, board: b.id, card: c.id, state: "editing", was, base: had ? had.sha : c.sha256, field, why: "", approved: !!c.approved };
+  boardsUI.posts.set(k, e);
+  const count = () => {
+    const at = field.closest(".art-body");
+    const el = at && at.querySelector(".xpost-count");
+    if (!el) return;
+    const w = xpostCountWords(xpostCount(field.value));
+    el.textContent = w.text;
+    el.title = w.title;
+    el.classList.toggle("long", w.long);
+    el.classList.toggle("over", w.over);
+  };
+  field.addEventListener("input", () => { uiFitField(field); count(); });
+  field.addEventListener("keydown", (ev) => {
+    ev.stopPropagation();       // (the board's keys are for the cards, not what you type)
+    if (ev.isComposing) return;
+    if (ev.key === "Escape") { ev.preventDefault(); boardsPostUndo(e); }
+    else if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); boardsPostDone(e); }
+  });
+  // Back in it after it was refused: writing it again (left, it's saved again).
+  field.addEventListener("focus", () => {
+    if (boardsUI.posts.get(k) !== e || e.state !== "failed") return;
+    e.state = "editing";
+    e.why = "";
+    const bar = field.closest(".art-body") && field.closest(".art-body").querySelector(".bpost-bar");
+    if (bar) bar.replaceWith(boardsPostBar(b, c));
+  });
+  // Left (not for a moment: a redraw, the window left and back), saved.
+  field.addEventListener("blur", () => setTimeout(() => {
+    if (boardsUI.posts.get(k) !== e || e.state !== "editing" || document.activeElement === field) return;
+    boardsPostSave(e);
+  }, 0));
+  el.replaceWith(field);
+  // Its bar under the post, and the card as it is now (drawn again only once you're done).
+  const bar = field.closest(".art-body") && field.closest(".art-body").querySelector(".bpost-bar");
+  if (bar) bar.replaceWith(boardsPostBar(b, c));
+  const tool = field.closest(".tcard") && field.closest(".tcard").querySelector(".bcard-edit-btn");
+  if (tool) tool.classList.add("on");
+  boardsPostFocusField(e, at);
+}
+
+function boardsPostFocusField(e, at) {
+  const f = e.field;
+  if (!f.isConnected) return;
+  f.focus({ preventScroll: true });
+  uiFitField(f);
+  const n = at === null || at === undefined ? f.value.length : Math.max(0, Math.min(at, f.value.length));
+  try { f.setSelectionRange(n, n); } catch (err) { /* not a box that has one */ }
+  // (Tapped: it's where you tapped, in sight. The pencil: its end brought into sight.)
+  if (at === null || at === undefined) uiReveal(f, { scroller: boardsScroller(f) });
+}
+
+// The pencil on a post's card: its text, the caret at its end.
+function boardsPostFocus(b, c) {
+  const e = boardsPostOf(b, c);
+  if (e && e.state !== "saved") return boardsPostFocusField(e, null);
+  const el = [...document.querySelectorAll(`.tcard[data-card="${CSS.escape(c.id)}"][data-board="${CSS.escape(b.key)}"] .xpost-editable`)].find((x) => x.offsetParent);
+  if (el) el.boardsStart(null);
+}
+
+// Under the post while you write in it: when it's saved, Done; saving; or
+// why it was refused, with Save (again) and Put it back.
+function boardsPostBar(b, c) {
+  const e = boardsPostOf(b, c);
+  const bar = h("div", { class: "bpost-bar", role: "status" });
+  if (!e || e.state === "saved") { bar.hidden = true; return bar; }
+  // (Its buttons keep the box in focus: pressing one isn't leaving it.)
+  const keep = (btn) => { btn.addEventListener("mousedown", (ev) => ev.preventDefault()); return btn; };
+  if (e.state === "saving") bar.append(h("span", { class: "bpost-say" }, "Saving…"));
+  else if (e.state === "failed") {
+    bar.classList.add("bad");
+    bar.append(h("span", { class: "bpost-say" }, e.why || "It wasn't saved"), h("span", { class: "bedit-gap" }),
+      keep(uiButton("Put it back", () => boardsPostUndo(e), false, "quiet bpost-undo")), keep(uiButton("Save", () => boardsPostSave(e), true, "bpost-save")));
+  } else {
+    // (The same words on a phone and a computer; Esc's key, as every key, only where there are keys.)
+    bar.append(h("span", { class: "bpost-say" }, ["Saved when you leave it", e.approved ? "it takes your approval back" : ""].filter(Boolean).join(" · ")),
+      h("kbd", { class: "ui-key", title: "Esc puts it back" }, "Esc"),
+      h("span", { class: "bedit-gap" }), keep(uiButton("Done", () => boardsPostDone(e), true, "bpost-done")));
+  }
+  return bar;
+}
+
+// Done (its button, ⌘/Ctrl+Enter): saved, the keyboard down.
+function boardsPostDone(e) {
+  boardsPostSave(e);
+  e.field.blur();
+}
+
+// Esc, Put it back: as it was, nothing saved.
+function boardsPostUndo(e) {
+  const k = `${e.key}|${e.card}`;
+  if (boardsUI.posts.get(k) !== e || e.state === "saving") return;
+  boardsUI.posts.delete(k);
+  e.state = "gone";
+  e.field.blur();
+  boardsRedraw();
+}
+
+async function boardsPostSave(e) {
+  const k = `${e.key}|${e.card}`;
+  if (boardsUI.posts.get(k) !== e || (e.state !== "editing" && e.state !== "failed")) return;
+  const body = e.field.value.replace(/\r\n/g, "\n");
+  const trimmed = body.replace(/\s+$/, "");
+  if (trimmed === e.was.replace(/\s+$/, "")) {       // nothing changed: as it was
+    boardsUI.posts.delete(k);
+    e.state = "gone";
+    return boardsRedraw();
+  }
+  e.state = "saving";
+  e.why = "";
+  e.body = trimmed;
+  boardsRedraw();
+  try {
+    const r = await api(machinePath(e.key, "/api/boards/edit"), { board: e.board, card: e.card, base: e.base, body }, { keepalive: true });
+    e.state = "saved";
+    e.sha = r.sha256 || "";
+    toast(e.approved ? "Saved: not approved any more" : "Saved");
+  } catch (err) {
+    e.state = "failed";
+    e.why = err.message;
+    toast(err.message);
+  }
+  boardsRedraw();
+}
+
+// Whether you're writing a post's text in box (then it isn't drawn again under you).
+function boardsTyping(box) {
+  const a = document.activeElement;
+  if (!a || !a.classList || !a.classList.contains("xpost-edit") || !box.contains(a)) return false;
+  for (const e of boardsUI.posts.values()) if (e.field === a && e.state === "editing") return true;
+  return false;
+}
+
+// The app going to the background (a phone's app switched, the window
+// hidden) with a post's text changed and not saved: saved now.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "hidden") return;
+  for (const e of [...boardsUI.posts.values()]) {
+    if (e.state === "editing" && e.field.value.replace(/\s+$/, "") !== e.was.replace(/\s+$/, "")) boardsPostSave(e);
+  }
+});
 
 // What a search finds on your boards: the cards that have all its words
 // (their title, text, note, agent), of the boards in the view and the ones
@@ -846,6 +1104,7 @@ class BoardPane {
 
   draw() {
     if (!this.id || !this.el.isConnected) return;
+    if (boardsTyping(this.box)) { this.key = null; return; }       // (a post's text being written: drawn once you're done)
     const v = app.view, s = rowOf(this.id);
     const bs = s ? boardsOf(s) : [];
     for (const b of bs) if (!b.loops) boardsFetch(b);       // every card of yours, not the first three the list has

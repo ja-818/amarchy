@@ -3,7 +3,9 @@
 // post is approved by seeing it: the avatar, the name and @handle, the text
 // with its links, @mentions and #tags in X's blue, its pictures in X's grid,
 // "Replying to", a quoted post's frame, the action row (only drawn: nothing
-// here goes to X), and the count X keeps.
+// here goes to X), and the count X keeps. Past X's 280 nothing is marked
+// (you're on Premium, which takes up to 25,000): the count says it, quietly,
+// with what the feed does then (Show more).
 //
 // The look follows X's web timeline and Vercel's react-tweet (MIT,
 // github.com/vercel/react-tweet), which copies X's embed: sizes, spacing and
@@ -16,7 +18,8 @@
 
 "use strict";
 
-const XPOST_LIMIT = 280;        // X's weighted characters in a post (not Premium)
+const XPOST_LIMIT = 280;        // X's weighted characters in a post (not Premium): past it, the feed shows Show more
+const XPOST_PREMIUM = 25000;    // ...and on Premium, what a post takes at most
 const XPOST_URL = 23;           // every link counts this much, whatever its length (t.co)
 
 const XPOST_GTLD = [
@@ -224,25 +227,33 @@ function xpostWeight(cp) {
 }
 
 // How X weighs a text (parseTweet): a link 23, an emoji 2, every other
-// character its weight. {count, cut: where it goes past 280 (its UTF-16
-// index; its length when it doesn't), where parseTweet's valid range ends}.
+// character its weight. {count}.
 function xpostWeigh(t) {
   const at = new Map();
   for (const u of xpostUrls(t)) at.set(u.start, { end: u.end, w: XPOST_URL });
   for (const m of t.matchAll(XPOST_RE.emoji)) if (!at.has(m.index)) at.set(m.index, { end: m.index + m[0].length, w: 2 });
-  let count = 0, cut = t.length;
+  let count = 0;
   for (let i = 0; i < t.length;) {
     const e = at.get(i), cp = t.codePointAt(i);
     count += e ? e.w : xpostWeight(cp);
-    if (count > XPOST_LIMIT && cut === t.length) cut = i;
     i = e ? e.end : i + (cp > 0xffff ? 2 : 1);
   }
-  return { count, cut };
+  return { count };
 }
 
 // How long X counts a post: its text normalized (NFC) first, as X does.
 function xpostCount(text) {
   return xpostWeigh(String(text || "").normalize("NFC")).count;
+}
+
+// The count as it's said under a post (and as you edit one on a board):
+// n/280; past 280 a quiet word of what X does then, nothing red (Premium
+// takes it); past Premium's 25,000, too long for X at all. {text, title,
+// long: past 280, over: past Premium}.
+function xpostCountWords(n) {
+  if (n > XPOST_PREMIUM) return { text: `${n}/${XPOST_PREMIUM} · too long for X`, title: `${n - XPOST_PREMIUM} over the most X takes, even on Premium`, long: true, over: true };
+  if (n > XPOST_LIMIT) return { text: `${n}/${XPOST_LIMIT} · Show more in the feed`, title: "Over 280: X shows its first 280 in the feed and Show more (fine on Premium)", long: true, over: false };
+  return { text: `${n}/${XPOST_LIMIT}`, title: "As X counts it", long: false, over: false };
 }
 
 // A post's address on X: {user, id} (user "" for x.com/i/status/...).
@@ -275,10 +286,11 @@ const XPOST_VIDEO = /\.(mp4|m4v|mov|webm)(?:[?#].*)?$/i;
 
 // The post (a: the block, read by replyParts), as X shows it; media(src): the
 // address to load a picture from (a path here or an https URL, through the
-// server). {card, count, over: by how much it's over X's limit, pictures: its
-// pictures in order, not its videos ([{src, url, img, at}]: img, the one
-// drawn; at, its place in the grid, from 0)}.
-function xpostView(a, media) {
+// server); text: a node in its text's place (a board's card: the text you
+// edit there, boards.js). {card, count, over: by how much it's over X's 280,
+// pictures: its pictures in order ([{src, url, img, at}]: img, the one drawn;
+// at, its place in the grid, from 0), videos: its videos ([{src, url, at}])}.
+function xpostView(a, media, { text: textNode } = {}) {
   const at = a.attrs || {};
   const text = String(a.body || "");
   const handle = String(at.handle || "").trim().replace(/^@/, "") || "you";
@@ -297,25 +309,8 @@ function xpostView(a, media) {
     avatar.prepend(img);
   }
 
-  // The text: as written (its newlines kept), what X links in its blue.
-  // Past X's 280, highlighted from where it goes over, as X's composer does.
-  const body = h("div", { class: "xpost-text", dir: "auto" });
-  // (A text that isn't NFC already is counted as X would, but not marked.)
-  const nfc = text.normalize("NFC"), weighed = xpostWeigh(nfc), cut = nfc === text ? weighed.cut : text.length;
-  const put = (el, a, b) => {
-    if (b <= a) return;
-    if (cut >= b) el.append(text.slice(a, b));
-    else if (cut <= a) el.append(h("span", { class: "xpost-over" }, text.slice(a, b)));
-    else { el.append(text.slice(a, cut)); el.append(h("span", { class: "xpost-over" }, text.slice(cut, b))); }
-  };
-  let from = 0;
-  for (const e of xpostEntities(text)) {
-    put(body, from, e.start);
-    body.append(h("a", { class: `xpost-link${e.start >= cut ? " xpost-over" : ""}`, href: e.href, target: "_blank", rel: "noopener noreferrer",
-      onclick: (ev) => ev.stopPropagation() }, e.kind === "url" ? xpostShortUrl(e.url) : e.text));
-    from = e.end;
-  }
-  put(body, from, text.length);
+  const weighed = xpostWeigh(text.normalize("NFC"));
+  const videos = [];
 
   const head = h("div", { class: "xpost-head" },
     h("span", { class: "xpost-name", title: name }, name),
@@ -328,8 +323,8 @@ function xpostView(a, media) {
       reply ? h("div", { class: "xpost-replying" }, "Replying to ", reply.user
         ? h("a", { class: "xpost-link", href: `https://x.com/${reply.user}`, target: "_blank", rel: "noopener noreferrer" }, `@${reply.user}`)
         : h("a", { class: "xpost-link", href: reply.url, target: "_blank", rel: "noopener noreferrer" }, "a post")) : null,
-      text ? body : null,
-      items.length ? xpostMedia(items, media, pictures) : null,
+      textNode || (text ? xpostText(text) : null),
+      items.length ? xpostMedia(items, media, pictures, videos) : null,
       quote ? h("a", { class: "xpost-quote", href: quote.url, target: "_blank", rel: "noopener noreferrer", onclick: (ev) => ev.stopPropagation() },
         h("span", { class: "xpost-quote-head" }, h("span", { class: "xpost-quote-avatar" }, xpostIcon("logo")),
           h("span", { class: "xpost-name" }, quote.user ? `@${quote.user}` : "A post"), h("span", { class: "xpost-handle" }, "· quoted")),
@@ -337,15 +332,64 @@ function xpostView(a, media) {
       h("div", { class: "xpost-actions", "aria-hidden": "true" },
         xpostIcon("reply"), xpostIcon("repost"), xpostIcon("like"), xpostIcon("views"),
         h("span", { class: "xpost-end" }, xpostIcon("bookmark"), xpostIcon("share")))));
-  return { card, count: weighed.count, over: Math.max(0, weighed.count - XPOST_LIMIT), pictures };
+  return { card, count: weighed.count, over: Math.max(0, weighed.count - XPOST_LIMIT), pictures, videos };
+}
+
+// A post's text as X shows it: as written (its newlines kept), what X links
+// in its blue (a long link shortened, as X shows it). Each part knows where
+// it is in the text (el.xpostParts: [{node, start, end, url}]), so a tap in
+// it is a place in the text (xpostTextAt).
+function xpostText(text) {
+  const body = h("div", { class: "xpost-text", dir: "auto" });
+  const parts = [];
+  const put = (a, b) => {
+    if (b <= a) return;
+    const node = document.createTextNode(text.slice(a, b));
+    body.append(node);
+    parts.push({ node, start: a, end: b, url: false });
+  };
+  let from = 0;
+  for (const e of xpostEntities(text)) {
+    put(from, e.start);
+    const link = h("a", { class: "xpost-link", href: e.href, target: "_blank", rel: "noopener noreferrer",
+      onclick: (ev) => ev.stopPropagation() }, e.kind === "url" ? xpostShortUrl(e.url) : e.text);
+    body.append(link);
+    parts.push({ node: link, start: e.start, end: e.end, url: e.kind === "url" });
+    from = e.end;
+  }
+  put(from, text.length);
+  body.xpostParts = parts;
+  return body;
+}
+
+// Where in its text (an offset) a point on a post's text is (x, y on the
+// screen): its length when it's past the end, null when it's not on it.
+function xpostTextAt(el, x, y) {
+  let node = null, off = 0;
+  if (document.caretPositionFromPoint) {
+    const p = document.caretPositionFromPoint(x, y);
+    if (p) { node = p.offsetNode; off = p.offset; }
+  } else if (document.caretRangeFromPoint) {
+    const r = document.caretRangeFromPoint(x, y);
+    if (r) { node = r.startContainer; off = r.startOffset; }
+  }
+  const parts = el.xpostParts || [];
+  const end = parts.length ? parts[parts.length - 1].end : 0;
+  if (!node || !el.contains(node)) return null;
+  if (node === el) return off < parts.length ? parts[off].start : end;
+  const part = parts.find((p) => p.node === node || p.node.contains(node));
+  if (!part) return end;
+  // (A link shown shortened: a place in it is its start, or its end past its middle.)
+  if (part.url) return off * 2 < (part.node.textContent || "").length ? part.start : part.end;
+  return Math.min(part.start + off, part.end);
 }
 
 // Its pictures and videos, in X's grid: one at its own shape (no taller
 // than 4:5), two side by side, three with the first tall, four in a square;
 // 16:9 in all, 2px apart, its corners round. A tap on a picture shows them
-// full screen (uiPhoto); a video plays where it is. pictures: the pictures
-// drawn go there ([{src, url, img, at}]).
-function xpostMedia(items, media, pictures = []) {
+// full screen (uiPhoto); a video plays where it is. pictures, videos: the
+// pictures and videos drawn go there ([{src, url, img, at}], [{src, url, at}]).
+function xpostMedia(items, media, pictures = [], videos = []) {
   const box = h("div", { class: `xpost-media n${items.length}` });
   const shots = items.filter((x) => !XPOST_VIDEO.test(x)).map((x) => ({ src: media(x), label: "" }));
   const shape = (w, ht) => Math.min(Math.max(ht / w, 0.25), 1.25);
@@ -357,6 +401,7 @@ function xpostMedia(items, media, pictures = []) {
   };
   items.forEach((src, at) => {
     const url = media(src);
+    if (XPOST_VIDEO.test(src)) videos.push({ src, url, at });
     if (XPOST_VIDEO.test(src) && window.amarchyDesktopMedia && !window.amarchyDesktopMedia.sounds) {
       // The desktop app on a computer without GStreamer's audio output: its
       // page loads no media (one would end it: desktop/src/sound.rs), so a
@@ -432,6 +477,49 @@ async function xpostCopyImage(url) {
     const blob = await png;         // the picture's own failure, when it's that
     await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
   }
+}
+
+// ---- a post's video, saved (Save video, under the post and under a
+// file block's video: chat.js)
+//
+// No browser puts a video on the clipboard (only text and pictures), so a
+// video is saved instead, to attach in X: on a phone, its share sheet with
+// the file in it (Save Video puts it in Photos, where X's composer finds it;
+// or X itself, straight); elsewhere a download (a browser's Downloads; the
+// desktop app's, ~/Downloads). The share sheet must open within the tap,
+// and a video takes a moment to fetch: when it's too late for this tap, it's
+// fetched and kept, and the next tap opens it at once (error.again).
+// Resolves "shared", "downloaded" or "cancelled".
+const XPOST_KEPT = new Map();       // address -> its File, fetched for the share sheet (the last few)
+
+async function xpostSaveVideo(url, name) {
+  const phone = matchMedia("(pointer: coarse)").matches;
+  if (phone && navigator.share && navigator.canShare) {
+    let file = XPOST_KEPT.get(url);
+    if (!file) {
+      const r = await fetch(url, { credentials: "same-origin" });
+      if (!r.ok) throw new Error("the video isn't there");
+      const blob = await r.blob();
+      file = new File([blob], name, { type: blob.type || "video/mp4" });
+      XPOST_KEPT.set(url, file);
+      while (XPOST_KEPT.size > 3) XPOST_KEPT.delete(XPOST_KEPT.keys().next().value);
+    }
+    if (navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file] });
+        return "shared";
+      } catch (e) {
+        if (e && e.name === "AbortError") return "cancelled";
+        if (e && e.name === "NotAllowedError") throw Object.assign(new Error("Got it: tap again to save it"), { again: true });
+        throw e;
+      }
+    }
+  }
+  const a = h("a", { href: url, download: name, hidden: true });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  return "downloaded";
 }
 
 // A picture (its address here) as a PNG: itself when it's one (by what the

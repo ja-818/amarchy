@@ -228,7 +228,8 @@ the places Claude put them:
   `link` (folded to its row: Copy and Open; its address a tap away), `event` (Add to Google Calendar, Map), `todos`, `fields`,
   `chart`, `contact`
   (Call, WhatsApp, Email), `place` (Map, Call, Website), `session` (Open the
-  chat), `file` (its path; a picture shown, a tap from full screen), `xpost`
+  chat), `file` (its path; a picture shown, a tap from full screen; a video
+  played in place, muted with its controls, and Save video), `xpost`
   (a post as X will show it, below). Each is a row (its kind, name, quick action) with
   all of it open under it; a tap folds it. Links open only on the web, mail,
   a call, a text message or a chat of yours. Any other fence is code, with
@@ -304,11 +305,17 @@ the places Claude put them:
   $cashtags in X's blue (twitter-text's rules; a link shortened as X does),
   the action row only drawn; X's dark colors, or its light ones on a light
   theme (`--xpost-*`, ui.css; theme.css). Under it the count X keeps
-  (twitter-text's parseTweet: a link 23, an emoji 2, CJK 2), red past 280,
-  the part past it marked as X's composer marks it. Beside it what posting
-  it by hand takes, two taps: **Copy text** and **Copy image** (several
-  pictures: "Copy image" and a number for each, its place in the grid; none
-  for a video, nor for a picture that can't be shown). Copy image puts the
+  (twitter-text's parseTweet: a link 23, an emoji 2, CJK 2); past 280 it
+  says so quietly ("Show more in the feed": Julian is on Premium, which
+  takes 25,000), nothing red, nothing marked in the text. Beside it what
+  posting it by hand takes, two taps: **Copy text** and **Copy image**
+  (several pictures: "Copy image" and a number for each, its place in the
+  grid; none for a video, nor for a picture that can't be shown), and **Save
+  video** for a video, which no browser puts on a clipboard (xpostSaveVideo:
+  a phone's share sheet with the file, Save Video to Photos or X itself; a
+  second tap when the fetch took the first one's moment; else a download).
+  On a board's card its text is edited right in the post (boards.js
+  boardsPostText). Copy image puts the
   picture itself on the clipboard (xpostCopyImage, xpost.js): a PNG, the one
   kind every browser takes (a JPEG or WebP drawn to one, at most 4096 on its
   long side, what an iPhone's canvas takes), asked for in the tap itself

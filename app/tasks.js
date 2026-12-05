@@ -619,6 +619,7 @@ function lit(text, words) {
 function boardSearchDraw() {
   const v = app.view;
   if (!v || !board.query) return;
+  if (typeof boardsTyping === "function" && boardsTyping(board.box)) return;      // (a post's text being written on a card found: drawn once you're done)
   const words = board.query.toLowerCase().split(/\s+/).filter(Boolean);
   const named = (s) => { const n = [s.task, s.claude_title, s.repo, s.name, s.assistant_name].join(" ").toLowerCase(); return words.every((w) => n.includes(w)); };
   // The host's answer for what you typed, else the one before (still in

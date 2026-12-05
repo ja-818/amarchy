@@ -21,12 +21,16 @@
 // the home's place (#/b/posts; its head: Back, its agent, Message
 // Fireship): its columns side by side wide, one at a time on the phone
 // (tabs, a swipe). On a card there: Comment; the approved one Approved ✓;
-// Edit in place with X's count live (past 280 a warning) and the approval
-// gone once saved, the card back in review; Discard asking why first, the
-// reason in the message; a card you add in For review (its box), Fireship
-// told. Back: his chat again (on a computer his boards still beside it).
-// There again: Edit (saved, the board's check passes it now, nothing
-// sent), Approve (approved by you of its exact text), Discard asking why.
+// its post's text edited right in the post (a tap in it, the caret there,
+// no spelling marks, X's count live: past 280 said quietly, nothing red),
+// Done, and the approval gone, the card back in review; Discard asking why
+// first, the reason in the message; a card you add in For review (its
+// box), Fireship told. Back: his chat again (on a computer his boards
+// still beside it). There again: the pencil (the caret at the text's end),
+// Esc putting it back, the board drawn again as you type not drawn under
+// you, the board's check refusing what you wrote (kept, Put it back), a tap
+// elsewhere saving it (nothing sent), Approve (approved by you of its exact
+// text), Discard asking why.
 // The home again: what's left, a line each, Boards 3 on his row; Boards
 // there, his chat with them beside it. #/b/posts (a card's notification)
 // opens the board; Esc does nothing there; Back (Ctrl+Alt+← on a computer)
@@ -144,6 +148,28 @@ function loadPlaywright() {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(page, fn, arg, ms = 8000) {
   try { await page.waitForFunction(fn, arg, { timeout: ms }); return true; } catch (e) { return false; }
+}
+
+// A tap (a click, wide) in a card's post text, at a word (its letter at: the caret goes before it).
+async function tapText(p, layout, sel, word, at) {
+  const pt = await p.evaluate(({ sel, word, at }) => {
+    const t = document.querySelector(`${sel} .xpost-editable`);
+    if (!t) return null;
+    const walk = document.createTreeWalker(t, NodeFilter.SHOW_TEXT);
+    for (let n; (n = walk.nextNode());) {
+      const i = n.data.indexOf(word);
+      if (i < 0) continue;
+      const r = document.createRange();
+      r.setStart(n, i + at);
+      r.setEnd(n, i + at + 1);
+      r.startContainer.parentElement.scrollIntoView({ block: "center" });
+      const b = r.getBoundingClientRect();
+      return { x: b.left + 1, y: b.top + b.height / 2 };
+    }
+    return null;
+  }, { sel, word, at });
+  if (!pt) throw new Error(`no "${word}" in ${sel}'s post`);
+  if (layout === "phone") await p.touchscreen.tap(pt.x, pt.y); else await p.mouse.click(pt.x, pt.y);
 }
 
 const LAYOUTS = {
@@ -464,20 +490,43 @@ async function run(browser, base, layout) {
   check(where, await until(p, (sel) => /Approved ✓/.test((document.querySelector(`${sel} .tpill`) || {}).textContent || "")
     && document.querySelector(sel).closest(".ui-kanban-col").dataset.col === "Ready to post", card("fs-012")), "the post approved beside the chat: in Ready to post, Approved ✓");
 
-  // Edit in place: X's count as you type; saved, the approval goes.
-  await p.click(`${card("fs-012")} .bcard-edit-btn`);
-  check(where, await until(p, (sel) => !!document.querySelector(`${sel} .bedit-text`), card("fs-012")), "Edit: its title and its text, in place");
-  check(where, await p.evaluate((sel) => /Saving it takes your approval back/.test(document.querySelector(sel).textContent), card("fs-012")), "it says saving takes the approval back");
-  await p.fill(`${card("fs-012")} .bedit-text`, "x".repeat(290));
-  check(where, await p.evaluate((sel) => { const c = document.querySelector(`${sel} .bedit-count`); return c.classList.contains("over") && /290\/280/.test(c.textContent) && /Premium/.test(c.textContent); }, card("fs-012")),
-    "past 280: X's count, a warning (Premium takes it)");
-  await p.fill(`${card("fs-012")} .bedit-text`, "Stop babysitting agents. Manage them.");
-  check(where, await p.evaluate((sel) => document.querySelector(`${sel} .bedit-count`).textContent === "37/280", card("fs-012")), "X's count, live");
-  await p.click(`${card("fs-012")} .bedit-save`);
+  // Its text edited in place, right in the post: a tap in it, the caret
+  // there; X's count as you type (past 280 said quietly, nothing red, no
+  // spelling marks); Done, saved: the approval goes.
+  check(where, await p.evaluate((sel) => { const t = document.querySelector(`${sel} .xpost-text`);
+    return !!t && t.classList.contains("xpost-editable") && t.getAttribute("role") === "textbox" && !document.querySelector(`${sel} .bedit, ${sel} textarea`); }, card("fs-012")),
+    "a post's text is the one you edit: no Edit box first");
+  await tapText(p, layout, card("fs-012"), "babysitting", 4);
+  const at = await p.evaluate((sel) => { const f = document.activeElement;
+    return { box: f.matches(`${sel} textarea.xpost-edit`), caret: f.selectionStart, spell: f.spellcheck, value: f.value,
+      bar: (document.querySelector(`${sel} .bpost-bar:not([hidden])`) || {}).textContent || "", thread: !!document.querySelector(`${sel} .ui-thread`) && document.querySelector(`${sel} .ui-thread`).textContent }; }, card("fs-012"));
+  check(where, at.box && at.caret === REVISED.indexOf("babysitting") + 4 && at.value === REVISED,
+    `a tap in it: the box in its place, the caret where you tapped (${at.caret}, want ${REVISED.indexOf("babysitting") + 4})`);
+  check(where, at.spell === false, "no spelling marks in it (spellcheck off)");
+  check(where, /^Saved when you leave it · it takes your approval back(Esc)?Done$/.test(at.bar) && /Done/.test(at.bar),
+    `under the post, the same words on both: saved when you leave it, it takes the approval back, Done (${at.bar})`);
+  await p.evaluate((sel) => document.querySelector(sel).scrollIntoView({ block: "start" }), card("fs-012"));
+  await p.screenshot({ path: path.join(SHOTS, `${where}-post-editing.png`), fullPage: false });
+  await p.keyboard.type("XY");
+  check(where, await p.evaluate((sel) => document.activeElement.value, card("fs-012")) === REVISED.slice(0, REVISED.indexOf("babysitting") + 4) + "XY" + REVISED.slice(REVISED.indexOf("babysitting") + 4),
+    "what you type goes where you tapped");
+  await p.fill(`${card("fs-012")} .xpost-edit`, "x".repeat(290));
+  const long = await p.evaluate((sel) => { const c = document.querySelector(`${sel} .xpost-count`);
+    return { text: c.textContent, over: c.classList.contains("over"), color: getComputedStyle(c).color, muted: getComputedStyle(document.querySelector(`${sel} .xpost-foot`)).color,
+      marked: document.querySelectorAll(".xpost-over").length }; }, card("fs-012"));
+  check(where, long.text === "290/280 · Show more in the feed" && !long.over && long.color === long.muted && !long.marked,
+    `past 280: X's count and what the feed does, quietly, nothing red (${JSON.stringify(long)})`);
+  await p.fill(`${card("fs-012")} .xpost-edit`, "Stop babysitting agents. Manage them.");
+  check(where, await p.evaluate((sel) => document.querySelector(`${sel} .xpost-count`).textContent === "37/280", card("fs-012")), "X's count, live");
+  await p.click(`${card("fs-012")} .bpost-done`);
   for (let i = 0; i < 50 && show("fs-012").column !== "For review"; i++) await sleep(200);
   const edited = show("fs-012");
   check(where, edited.block && edited.block.body === "Stop babysitting agents. Manage them." && edited.column === "For review" && !edited.approval,
-    `saved: its text, not approved any more, back in For review (${JSON.stringify({ body: edited.block && edited.block.body, column: edited.column, approval: edited.approval })})`);
+    `Done: saved, not approved any more, back in For review (${JSON.stringify({ body: edited.block && edited.block.body, column: edited.column, approval: edited.approval })})`);
+  if (layout === "phone") await p.click('.ui-kanban-tabs [data-tab="For review"]');
+  check(where, await until(p, (sel) => !!document.querySelector(sel) && !document.querySelector(`${sel} .xpost-edit`)
+    && (document.querySelector(`${sel} .xpost-text`) || {}).textContent === "Stop babysitting agents. Manage them.", card("fs-012")),
+    "the post as X shows it again, its new text");
   check(where, cli(["board", "approved", "posts", "fs-012"]).rc === 1, "amarchy board approved: not any more");
   check(where, sentNow().length === sent0 + 2, "an edit sends nothing: the agent finds it on the card");
   const log = JSON.parse(cli(["board", "log", "posts", "--json"]).out || "[]");
@@ -549,22 +598,68 @@ async function run(browser, base, layout) {
     `beside the chat: the edited post back, the one you added; not the discarded one (${await p.evaluate((pane) => [...document.querySelectorAll(`${pane} .tsec[data-board="posts"] .tcard.k-bcard .tcard-title`)].map((t) => t.textContent).sort().join("|"), PANE)})`);
   check(where, await until(p, COUNTS, { pane: PANE, want: { pane: "4", bar: "5", tab: "5" } }), `4 for you there, Boards 5, the Agents tab 5 (${JSON.stringify(await counts())})`);
 
-  // Edit, beside the chat: X's count live; saved, nothing sent, the board's
-  // check passes it now.
+  // Its text in place, beside the chat: the pencil, the caret at its end;
+  // Esc puts it back; the board's check refusing what you wrote, in its
+  // words, your words kept (Put it back); a tap elsewhere saves it, nothing
+  // sent. The board drawn again while you type (its agent revised another
+  // card) isn't drawn under you: the box, the keys and your words stay.
+  const BEFORE = (show("fs-014").block || {}).body;
   const EDITED = "Your agents keep boards now.\nComment on a card, and the agent revises it.";
   await p.click(`${inPane("fs-014")} .bcard-edit-btn`);
-  check(where, await until(p, (sel) => !!document.querySelector(`${sel} .bedit-text`) && document.activeElement === document.querySelector(`${sel} .bedit-text`), inPane("fs-014")),
-    "Edit beside the chat: its text in place, the keys in it");
-  await p.fill(`${inPane("fs-014")} .bedit-text`, EDITED);
-  check(where, await p.evaluate(({ sel, n }) => (document.querySelector(`${sel} .bedit-count`) || {}).textContent === `${n}/280`, { sel: inPane("fs-014"), n: EDITED.length }),
+  check(where, await until(p, (sel) => { const f = document.activeElement; return f.matches(`${sel} textarea.xpost-edit`) && f.selectionStart === f.value.length; }, inPane("fs-014")),
+    "the pencil beside the chat: the post's text, the caret at its end");
+  await p.keyboard.type(" more");
+  await p.keyboard.press("Escape");
+  check(where, await until(p, ({ sel, was }) => !document.querySelector(`${sel} .xpost-edit`) && (document.querySelector(`${sel} .xpost-text`) || {}).textContent === was,
+    { sel: inPane("fs-014"), was: BEFORE }), "Esc: put back as it was");
+  check(where, (show("fs-014").block || {}).body === BEFORE, "nothing saved");
+  await tapText(p, layout, inPane("fs-014"), "boards", 0);
+  check(where, await until(p, (sel) => document.activeElement.matches(`${sel} textarea.xpost-edit`), inPane("fs-014")), "a tap in it: the box again");
+  await p.fill(`${inPane("fs-014")} .xpost-edit`, "BANNED words get caught.");
+  const rev0 = await p.evaluate(() => (boardsUI.got.get("posts") || {}).rev);
+  cli(["board", "comment", "posts", "fs-013", "On it: shorter."]);
+  for (let i = 0; i < 40 && await p.evaluate((r) => (boardsUI.got.get("posts") || {}).rev === r, rev0); i++) await sleep(250);
+  await sleep(600);
+  check(where, await p.evaluate((sel) => { const f = document.activeElement; return f.matches(`${sel} textarea.xpost-edit`) && f.value === "BANNED words get caught."; }, inPane("fs-014")),
+    "the board changed while you type: not drawn under you, the keys and your words where they were");
+  await p.click(`${PANE} .tsec-head`);
+  check(where, await until(p, (sel) => /Lint: BANNED is a banned word/.test((document.querySelector(`${sel} .bpost-bar.bad`) || {}).textContent || "")
+    && (document.querySelector(`${sel} .xpost-edit`) || {}).value === "BANNED words get caught.", inPane("fs-014")),
+    "left: the board's check refuses it, in its words; what you wrote stays");
+  await p.evaluate((sel) => document.querySelector(`${sel} .bpost-bar`).scrollIntoView({ block: "center" }), inPane("fs-014"));
+  await p.screenshot({ path: path.join(SHOTS, `${where}-post-refused.png`), fullPage: false });
+  check(where, (show("fs-014").block || {}).body === BEFORE, "not saved");
+  await p.click(`${inPane("fs-014")} .bpost-undo`);
+  check(where, await until(p, ({ sel, was }) => !document.querySelector(`${sel} .xpost-edit`) && (document.querySelector(`${sel} .xpost-text`) || {}).textContent === was,
+    { sel: inPane("fs-014"), was: BEFORE }), "Put it back: as it was");
+  await tapText(p, layout, inPane("fs-014"), "boards", 0);
+  await p.fill(`${inPane("fs-014")} .xpost-edit`, "BANNED again.");
+  await p.click(`${PANE} .tsec-head`);
+  check(where, await until(p, (sel) => !!document.querySelector(`${sel} .bpost-bar.bad`), inPane("fs-014")), "refused again");
+  await p.click(`${inPane("fs-014")} .xpost-edit`);
+  check(where, await until(p, (sel) => document.activeElement.matches(`${sel} .xpost-edit`) && !document.querySelector(`${sel} .bpost-bar.bad`)
+    && /Done/.test((document.querySelector(`${sel} .bpost-bar`) || {}).textContent || ""), inPane("fs-014")), "back in it: writing it again (Done, not why)");
+  await p.fill(`${inPane("fs-014")} .xpost-edit`, EDITED);
+  check(where, await p.evaluate(({ sel, n }) => (document.querySelector(`${sel} .xpost-count`) || {}).textContent === `${n}/280`, { sel: inPane("fs-014"), n: EDITED.length }),
     `X's count, live (${EDITED.length}/280)`);
-  await p.click(`${inPane("fs-014")} .bedit-save`);
+  await p.click(`${PANE} .tsec-head`);
   for (let i = 0; i < 50 && (show("fs-014").block || {}).body !== EDITED; i++) await sleep(200);
   const edited2 = show("fs-014");
-  check(where, edited2.block && edited2.block.body === EDITED && edited2.column === "For review", `saved: its text, in For review (${JSON.stringify({ body: edited2.block && edited2.block.body, column: edited2.column })})`);
-  check(where, await until(p, (sel) => !document.querySelector(`${sel} .bedit-text`) && /the agent revises it/.test((document.querySelector(`${sel} .xpost`) || {}).textContent || ""), inPane("fs-014")),
-    "and the card shows it, the editor gone");
+  check(where, edited2.block && edited2.block.body === EDITED && edited2.column === "For review", `a tap elsewhere: saved, in For review (${JSON.stringify({ body: edited2.block && edited2.block.body, column: edited2.column })})`);
+  check(where, await until(p, (sel) => !document.querySelector(`${sel} .xpost-edit`) && /the agent revises it/.test((document.querySelector(`${sel} .xpost`) || {}).textContent || ""), inPane("fs-014")),
+    "and the card shows it, as X shows it");
   check(where, sentNow().length === sent0 + 4, "an edit sends nothing");
+  // Rename it (its menu): a post's title, apart from its text.
+  await p.click(`${inPane("fs-014")} .bcard-more`);
+  await p.click(".ui-dropdown .ui-drop-row >> text=Rename it");
+  check(where, await until(p, (sel) => { const f = document.querySelector(`${sel} .bbox textarea`); return !!f && document.activeElement === f && f.value === "Boards: comment on a post"; }, inPane("fs-014")),
+    "Rename it, from its menu: a box with its title, the keys in it");
+  await p.fill(`${inPane("fs-014")} .bbox textarea`, "Boards: the agent revises");
+  await p.click(`${inPane("fs-014")} .bbox .cbtn.send`);
+  for (let i = 0; i < 50 && show("fs-014").title !== "Boards: the agent revises"; i++) await sleep(200);
+  check(where, show("fs-014").title === "Boards: the agent revises" && (show("fs-014").block || {}).body === EDITED, "renamed: its title, its text as it was");
+  check(where, await until(p, (sel) => (document.querySelector(`${sel} .tcard-title`) || {}).textContent === "Boards: the agent revises" && !document.querySelector(`${sel} .bbox`), inPane("fs-014")),
+    "the card says it, the box gone");
 
   // Approve, beside the chat: it goes; approved by you, of its exact text
   // (the board's check let it through).

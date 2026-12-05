@@ -178,7 +178,9 @@ A chat is a conversation, and it works the same on the phone and in a browser.
   is something: Claude's questions as buttons, a draft, a link (a post for X shows
   the way X will show it, with X's count, **Copy text** and **Copy image**: posting
   it by hand is two taps, then paste each in X; several pictures: a number for
-  each). **Content**:
+  each; a video can't be copied, so **Save video**: on a phone the share sheet,
+  **Save Video** puts it in Photos for X, on a computer a download; a file block's
+  video plays in place, with **Save video** too). **Content**:
   everything else, each idea folded under a heading that says its point (tap one to
   open it, **Open all** for every one). A chat you open shows its latest message,
   every time: the top of Claude's last reply (that Briefing) when it's longer
@@ -1781,10 +1783,10 @@ move it, or add a card for the agent to help you get done.
   where you opened it from: the home, or the agent's chat (with its board beside
   it, as you left it).
 - **A card**: its title, its block as a reply draws it (a post as X shows it, with
-  **Copy text** and **Copy image**; an email, a list, any block), its note, its
-  links, its thread (what you said, what the agent answered, what was done), then its
-  buttons, **Comment** (the bubble), **Edit** (the pencil) and its menu (**Move
-  to**, **Take it down**). Keys: `1`–`4` its buttons, `c` comment, `e` edit.
+  **Copy text**, **Copy image** and **Save video**; an email, a list, any block), its
+  note, its links, its thread (what you said, what the agent answered, what was done),
+  then its buttons, **Comment** (the bubble), **Edit** (the pencil) and its menu
+  (**Move to**, **Rename it** for a post, **Take it down**). Keys: `1`–`4` its buttons.
 - **Comment**: what you write goes to the card's agent as your own message, naming
   the card (`About “<card>” (board posts, card fs-12): …`), and stays on the card's
   thread. Its answer comes there too, and the card lights up, **Answered** or
@@ -1794,9 +1796,15 @@ move it, or add a card for the agent to help you get done.
   moves the card, asks you for a word first (**Discard** asks why, and the reason
   goes with it), or does only that (quiet). Pressed, the card ticks and goes, with
   **Undo** for a few seconds.
-- **Edit**: its title and its text in place; for a post, X's count as you type (past
-  280, a warning: Premium takes it). Saved, nothing is sent: the agent finds it on the
-  card and in the log.
+- **A post's text is edited right in the post**, no Edit first: tap (click) in it and
+  the caret is where you tapped; type. X's count shows live under it; past 280 it says
+  so quietly ("Show more in the feed": Premium takes it), nothing marked red, and no
+  spelling marks. It's saved when you're done: tap elsewhere, **Done**, or
+  `Ctrl+Enter`; `Esc` puts it back. The pencil puts the caret at its end. Refused (the
+  board's check, or the agent changed it meanwhile), what you wrote stays, with why:
+  **Save** again or **Put it back**. **Rename it** (its menu) changes its title.
+- **Edit** (any other card): its title and its text, in a box in its place.
+  Saved, nothing is sent: the agent finds it on the card and in the log.
 - **Approving is yours alone.** A column can need your approval (**Ready to post**): a
   card gets there only by your hand (a button, or **Move to**), never an agent's. Its
   approval says who (your Tailscale login), when, and the sha256 of exactly what it

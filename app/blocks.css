@@ -81,6 +81,9 @@
 .art-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .art-shot { align-self: flex-start; max-width: 100%; }
 .art-shot img { width: auto; height: auto; max-width: 100%; max-height: 320px; }
+/* A file block's video: its own shape, no taller than a picture is shown, its controls. */
+.art-video { display: block; align-self: flex-start; max-width: 100%; max-height: 320px; border-radius: var(--radius-item); background: #000; }
+.art-video-open { align-self: flex-start; }
 .art-note { font-size: var(--caption); color: var(--text-muted); }
 .art-field { display: flex; gap: 8px; font-size: var(--caption); overflow-wrap: anywhere; }
 .art-field .k { flex: none; min-width: 4.5em; color: var(--text-muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; font-size: 11px; padding-top: 1px; }
@@ -212,7 +215,22 @@
 .xpost-replying { margin-top: 2px; color: var(--xpost-muted); overflow-wrap: anywhere; }
 .xpost-text { white-space: pre-wrap; overflow-wrap: break-word; word-break: break-word; }
 .xpost-replying + .xpost-text { margin-top: 4px; }
-.xpost-over { background: var(--xpost-over); border-radius: 2px; }
+/* On a board's card the text is the one you edit, right there (boards.js
+   boardsPostText): at rest the post as X shows it, a caret where you tap;
+   then a box with the text as written, in the same type and place, lit by
+   X's blue (a border, never a fill). A phone's is 16px (iOS zooms into a
+   box with less). */
+.xpost-text.xpost-editable { cursor: text; border-radius: 4px; }
+.xpost-text.xpost-editable:focus-visible, .xpost-edit:focus { outline: 1px solid var(--xpost-link); outline-offset: 2px; }
+@media (hover: hover) { .xpost-text.xpost-editable:hover { outline: 1px solid var(--xpost-border); outline-offset: 2px; } }
+.xpost-text.xpost-editable:empty::before { content: attr(data-empty); color: var(--xpost-muted); }
+.xpost-edit {
+  display: block; width: 100%; min-height: 20px; margin: 0; padding: 0; border: 0; border-radius: 4px; resize: none; overflow: hidden;
+  font: inherit; line-height: inherit; letter-spacing: inherit; color: inherit; background: transparent; caret-color: var(--xpost-link);
+  -webkit-appearance: none; appearance: none;
+}
+.xpost-edit::placeholder { color: var(--xpost-muted); }
+@media (pointer: coarse) { .xpost-edit { font-size: 16px; line-height: 21px; } }
 .chat .msg.claude .xpost a.xpost-link, .xpost a.xpost-link { color: var(--xpost-link); text-decoration: none; }
 @media (hover: hover) { .chat .msg.claude .xpost a.xpost-link:hover { text-decoration: underline; } }
 /* Its pictures and videos: X's grid, 2px apart, its corners round. */
@@ -258,9 +276,9 @@
 .xpost-end { display: flex; gap: 12px; }
 /* Under it: X's count and the draft's id; at the end, Copy text and Copy image (each picture), what posting it by hand takes. */
 .xpost-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; max-width: 600px; font-size: var(--caption); color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.xpost-count.over { color: var(--danger); font-weight: 700; }
+.xpost-count.over { color: var(--danger); font-weight: 700; }       /* (past 280 it's only said, quietly: past Premium's 25,000, X won't take it) */
 .xpost-id { font-size: 11px; letter-spacing: 0.03em; }
-.xpost-copies { flex: 1 0 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.xpost-copies { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
 /* Several pictures: "Copy image" and a round number for each (its place in the grid). */
 .xpost-copy-images { display: flex; align-items: center; gap: 6px; }
 .xpost-copy-label { margin: 0 2px 0 6px; font-weight: 700; color: var(--text-muted); white-space: nowrap; }

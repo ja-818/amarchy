@@ -6,16 +6,20 @@
 // this machine in X's grid (one at its shape, two side by side, three with
 // the first tall, four in a square), a video that plays, a picture that
 // can't be shown said so, "Replying to @user", a quoted post's frame, the
-// action row (only drawn). Under it the count X keeps (red past 280), the
-// draft's id, Copy text, which copies the exact text, and Copy image (with
-// several pictures, "Copy image" and a number for each, its place in the
-// grid: none for a video, nor for one that can't be shown), which puts the
-// picture itself on the clipboard as a PNG
+// action row (only drawn). Under it the count X keeps (past 280 said
+// quietly, "Show more in the feed": nothing red, nothing marked in the
+// text), the draft's id, Copy text, which copies the exact text, Save video
+// (a download on a computer, the share sheet on a phone: a second tap when
+// the first was too late for it), and Copy image (with several pictures,
+// "Copy image" and a number for each, its place in the grid: none for a
+// video, nor for one that can't be shown), which puts the picture itself on
+// the clipboard as a PNG
 // (read back off the real clipboard: a PNG as it is, a JPEG or a WebP drawn
 // to one, one too big made 4096 on its long side), asked for in the tap
 // itself; a GIF, or a browser that won't, says so and shows it full screen,
 // to hold and save. A tap on a picture shows it full screen. A file block's
-// picture shows too. The server serves only pictures and videos, from your
+// picture shows too, and its video plays (muted, its controls) with Save
+// video under it. The server serves only pictures and videos, from your
 // home or /tmp. On a phone and on a wide screen, with screenshots; then the
 // copies again in WebKit (Safari's engine), on a phone, when it's there.
 //
@@ -139,6 +143,10 @@ const LAYOUTS = {
 };
 
 const failures = [];
+async function until(page, fn, arg, ms = 8000) {
+  try { await page.waitForFunction(fn, arg, { timeout: ms }); return true; } catch (e) { return false; }
+}
+
 function check(where, ok, what) {
   console.log(`  ${ok ? "ok  " : "FAIL"} ${where}: ${what}`);
   if (!ok) failures.push(`${where}: ${what}`);
@@ -177,6 +185,7 @@ function reply(m, video) {
     "The screenshot for fs-007",
     "```",
     "",
+    ...(video ? [`\`\`\`file path="${m}/clip.mp4"`, "The demo for fs-010", "```", ""] : []),
     "```choices question=\"Post fs-007?\"",
     "- Post it | Post fs-007 exactly as drafted",
     "- Edit | Edit fs-007: ",
@@ -426,19 +435,18 @@ async function run(browser, base, layout, home, video) {
     check(where, b.count === "136/280", `a link counts 23, an emoji 2 (${b.count})`);
     check(where, b.replying === "Replying to @vercel" && b.title === "Reply on X" && b.sub === "@ja818_ · to @vercel", `a reply: "Replying to @vercel" (${b.replying} | ${b.title} | ${b.sub})`);
     check(where, a.title === "Post on X" && a.sub === "@ja818_" && a.id === "fs-007", `its row and its id under it (${a.title} | ${a.sub} | ${a.id})`);
-    const pics = video ? ["Copy image 1", "Copy image 4"] : ["Copy image 1", "Copy image 2", "Copy image 4"];
+    const pics = video ? ["Copy image 1", "Copy image 4", "Save video"] : ["Copy image 1", "Copy image 2", "Copy image 4"];
     check(where, JSON.stringify(p.map((x) => x.copies)) === JSON.stringify([["Copy text", "Copy image"], ["Copy text", "Copy image 1", "Copy image 2"],
       ["Copy text", "Copy image 1", "Copy image 2", "Copy image 3"], ["Copy text", ...pics]]),
-      `Copy text, and Copy image for each picture by its place (none for a video, nor one that can't be shown) (${JSON.stringify(p.map((x) => x.copies))})`);
+      `Copy text, Copy image for each picture by its place (none for a video, nor one that can't be shown), Save video for a video (${JSON.stringify(p.map((x) => x.copies))})`);
     check(where, a.shown === "Copy text Copy image" && b.shown === "Copy text Copy image 1 2" && c.shown === "Copy text Copy image 1 2 3",
       `one picture: Copy image; several: Copy image and a number for each (${[a.shown, b.shown, c.shown].join(" | ")})`);
     check(where, p.every((x) => x.footInside), "the buttons under it fit the page");
     check(where, c.quote && c.quote.href === "https://x.com/rauchg/status/1817981617478787443" && /@rauchg/.test(c.quote.text) && /x\.com\/rauchg\/status\/…/.test(c.quote.text) && c.title === "Quote on X",
       `a quote: its frame, who and its address (${JSON.stringify(c.quote)})`);
-    check(where, c.over && c.count === "308/280" && c.countColor !== a.countColor, `over 280: the count in red (${c.count} ${c.countColor})`);
-    const fits = await page.evaluate((t) => xpostCount(t), c.textRaw.slice(0, c.textRaw.length - c.past.length));
-    check(where, !a.past && c.past.length > 0 && c.textRaw.endsWith(c.past) && fits <= 280 && fits > 270,
-      `what goes past 280 is marked, as X's composer marks it (${JSON.stringify(c.past)}, ${fits} before it)`);
+    check(where, !c.over && c.count === "308/280 · Show more in the feed" && c.countColor === a.countColor,
+      `over 280: the count says so quietly, what the feed does then, not in red (${c.count} ${c.countColor})`);
+    check(where, p.every((x) => !x.past) && c.text === c.textRaw && /日本語$/.test(c.textRaw), "nothing in the text marked past 280 (Premium takes it)");
     check(where, c.headOneLine && a.headOneLine, "a long name stays on one line, cut short");
     check(where, p.every((x) => x.actions === 6 && x.more), `the action row: reply, repost, like, views, bookmark, share; ⋯ at the top (${p.map((x) => x.actions)})`);
     // The grid.
@@ -458,11 +466,22 @@ async function run(browser, base, layout, home, video) {
     check(where, overflow <= 1, `no sideways scroll (${overflow}px)`);
     const file = await page.evaluate(() => { const i = document.querySelector(".msg.claude .art-file .art-shot img"); return i ? `${i.naturalWidth}x${i.naturalHeight}` : null; });
     check(where, file === "800x450", `a file block's picture is shown too (${file})`);
+    if (video) {
+      await page.evaluate(() => { for (const a of document.querySelectorAll(".msg.claude .art-file:not(.open) .art-toggle")) a.click(); });
+      const fv = await page.waitForFunction(() => { const v = document.querySelector(".msg.claude .art-file video.art-video");
+        return v && v.readyState >= 1 && { w: v.videoWidth, muted: v.muted, controls: v.controls, inline: v.playsInline,
+          save: [...v.closest(".art-file").querySelectorAll(".art-actions .art-btn")].map((b) => b.textContent) }; }, null, { timeout: 8000 }).then((h) => h.jsonValue()).catch(() => null);
+      check(where, fv && fv.w === 640 && fv.muted && fv.controls && fv.inline && JSON.stringify(fv.save) === '["Save video"]',
+        `a file block's video plays there: muted, its controls, Save video under it (${JSON.stringify(fv)})`);
+      await page.evaluate(() => document.querySelector(".msg.claude .art-file video.art-video").closest(".art-file").scrollIntoView({ block: "center" }));
+      await shot(`${dark ? "dark" : "light"}-file-video`);
+    }
     const missing = await page.evaluate(() => document.querySelectorAll(".msg.claude .art-xpost")[3].querySelector(".xpost-missing")?.textContent);
     check(where, missing === "Can't show missing.png", `what can't be shown, by name (${missing})`);
     const toFoot = (n) => page.evaluate((n) => document.querySelectorAll(".msg.claude .art-xpost")[n].querySelector(".xpost-foot").scrollIntoView({ block: "center" }), n);
     await toFoot(0); await shot(`${dark ? "dark" : "light"}-foot`);
     await toFoot(2); await shot(`${dark ? "dark" : "light"}-foot-three`);
+    await toFoot(3); await shot(`${dark ? "dark" : "light"}-foot-four`);
     await toCard(0); await shot(`${dark ? "dark" : "light"}-post`);
     await toCard(1); await shot(`${dark ? "dark" : "light"}-reply`);
     await toCard(2); await shot(`${dark ? "dark" : "light"}-quote`);
@@ -475,6 +494,34 @@ async function run(browser, base, layout, home, video) {
   await page.waitForTimeout(100);
   check(layout, (await page.evaluate(() => window.__copied)) === POST, "Copy text copies the exact text");
   await page.evaluate(() => { window.copyText = window.__copyText; });
+  // Save video: to attach in X. A computer: a download, the file as it is.
+  // A phone: its share sheet with the file (Save Video, or X itself); the
+  // first tap too late for it (a video takes a moment to fetch), the next
+  // opens it at once.
+  if (video) {
+    const saveBtn = () => page.evaluate(() => [...document.querySelectorAll(".msg.claude .art-xpost")[3].querySelectorAll(".xpost-foot .art-btn")].find((b) => b.dataset.name === "Save video").click());
+    const size = fs.statSync(path.join(m, "clip.mp4")).size;
+    if (layout === "wide") {
+      const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 8000 }).catch(() => null), saveBtn()]);
+      const file = dl ? await dl.path().catch(() => null) : null;
+      const got = file ? fs.statSync(file).size : 0;
+      check(layout, dl && dl.suggestedFilename() === "clip.mp4" && got === size, `Save video, on a computer: downloaded, as it is (${dl && dl.suggestedFilename()}, ${got} of ${size} bytes)`);
+    } else {
+      await page.evaluate(() => {
+        window.__shares = [];
+        navigator.canShare = (d) => !!(d && d.files && d.files.length);
+        navigator.share = async (d) => {
+          if (!window.__shares.length && !window.__late) { window.__late = true; throw new DOMException("too late for this tap", "NotAllowedError"); }
+          window.__shares.push(d.files.map((f) => [f.name, f.type, f.size]));
+        };
+      });
+      await saveBtn();
+      check(layout, await until(page, () => /tap again/.test((document.querySelector(".toast") || {}).textContent || "")), "Save video, on a phone, too late for that tap: tap again, it says");
+      await saveBtn();
+      check(layout, await until(page, (n) => (window.__shares[0] || [])[0] && JSON.stringify(window.__shares[0]) === JSON.stringify([["clip.mp4", "video/mp4", n]]), size),
+        `the next tap: the share sheet with the video in it (${await page.evaluate(() => JSON.stringify(window.__shares))})`);
+    }
+  }
   // A tap on a picture: full screen, the post's pictures to go through.
   await page.evaluate(() => document.querySelectorAll(".msg.claude .art-xpost")[1].querySelectorAll(".xpost-tile")[1].click());
   await page.waitForSelector(".sheet-back.photo");

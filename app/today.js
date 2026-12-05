@@ -1221,6 +1221,8 @@ function todayFill(box, force, top = null) {
   // A search on the board: what it found stays (a task's button pressed
   // there, a loop's Done), drawn again as it is now (tasks.js boardSearchDraw).
   if (onBoard && board.query) return boardSearchDraw();
+  // A post's text being written on a card here (boards.js): drawn once you're done, not under you.
+  if (onBoard && !force && typeof boardsTyping === "function" && boardsTyping(box)) return;
   // The page it shows: the home, or a board open in its place (#/b/<board>).
   const tab = typeof board !== "undefined" && board.tab === "projects" ? "projects" : "agents";
   const page = typeof boardsUI !== "undefined" && boardsUI.open ? `b:${boardsUI.open}` : tab;
