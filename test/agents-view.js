@@ -13,7 +13,9 @@
 // Agents tab still (its row has the question, the tab counts it). Its chat:
 // its name and picture on the bar, "Message Fireship" in the box, no Done
 // strip. Who it is: its emoji and tone, set in
-// its sheet and never shown anywhere else (the emoji is for chatting). Its sheet
+// its sheet and never shown anywhere else (the emoji is for chatting), and
+// its soul, read as the sheet opens (GET /soul), in a box of its own, saved
+// with the rest only once read. Its sheet
 // (name, who it is, picture, chime, Not an agent any more), the sheet that
 // makes one, Settings' Agents and Tell me, the chimes' sheet with a tab each,
 // and its own chime when it rings. The phone and wide: the same rows, chats
@@ -98,6 +100,14 @@ async function run(browser, port, layout) {
   for (const what of ["agent", "assistant", "priority"]) {
     await p.route(`**/api/session/*/${what}`, (r) => { p.posts.push({ url: r.request().url(), body: r.request().postDataJSON() }); r.fulfill({ json: {} }); });
   }
+  // Its soul, as the host keeps it (p.souls: by id; none: it isn't an agent; "fail": the host can't say).
+  p.souls = { "fireship-fireship": "You are Fireship, a showman of the underworld.\n\nYour world: the timers are your heralds." };
+  await p.route("**/api/session/*/soul", (r) => {
+    const id = decodeURIComponent(r.request().url().split("/api/session/")[1].split("/")[0]);
+    const soul = p.souls[id];
+    if (soul === "fail") return r.fulfill({ status: 502, json: { error: "Castle is off" } });
+    return soul === undefined ? r.fulfill({ status: 409, json: { error: "It isn't one of your agents" } }) : r.fulfill({ json: { soul, max: 3000 } });
+  });
   await p.route("**/api/sound", (r) => {
     const b = r.request().postDataJSON();
     p.posts.push({ url: r.request().url(), body: b });
@@ -272,7 +282,8 @@ async function run(browser, port, layout) {
 
   // Who it is: its emoji and tone are its voice, not an icon: with them, its
   // card, its mission's card and its head are as they were (its initial, its
-  // name); its sheet sets them; none yet, it says it'll pick.
+  // name); its sheet sets them, and its soul (read as it opens); none yet, it
+  // says it'll pick; no soul, that it writes its own.
   await set(p, "fireship-fireship", { emoji: "💀", tone: "smooth-talking showman of the underworld" });
   await set(p, "fireship-ideas", { emoji: "💀" });
   await sleep(300);
@@ -286,33 +297,65 @@ async function run(browser, port, layout) {
     return !!a && a.textContent === "F" && !c.innerText.includes("💀"); }), "its mission, on Projects: its initial on it, no emoji");
   await tab(p, "agents");
   await p.evaluate(() => agentSheet(row("fireship-fireship")));
+  await until(p, () => { const x = document.querySelector(".sheet .soul-field"); return !!x && !x.disabled; });
   const fields = await p.evaluate(() => { const s = [...document.querySelectorAll(".sheet")].pop();
     const e = s.querySelector(".identity-line .emoji-field"), tn = s.querySelector(".identity-line .input:not(.emoji-field)");
-    return { emoji: e && e.value, tone: tn && tn.value,
-             said: /uses its emoji in its messages/.test(s.innerText), w: e ? Math.round(e.getBoundingClientRect().width) : 0,
-             tw: tn ? Math.round(tn.getBoundingClientRect().width) : 0, big: !!s.querySelector("svg.avatar.letter.big:not(.emoji)"),
-             title: s.innerText.split("\n")[0] }; });
+    const soul = s.querySelector("textarea.soul-field"), r = (x) => x ? x.getBoundingClientRect() : { width: 0, height: 0, left: 0, right: 0 };
+    return { emoji: e && e.value, tone: tn && tn.value, soul: soul && soul.value, soulOn: !!soul && !soul.disabled,
+             said: /plays that character for real/.test(s.innerText), w: Math.round(r(e).width),
+             tw: Math.round(r(tn).width), sw: Math.round(r(soul).width), sh: Math.round(r(soul).height),
+             line: Math.round(r(e).left) === Math.round(r(soul).left) && Math.round(r(tn).right) === Math.round(r(soul).right),
+             big: !!s.querySelector("svg.avatar.letter.big:not(.emoji)"), title: s.innerText.split("\n")[0] }; });
   check(where, fields.emoji === "💀" && fields.tone === "smooth-talking showman of the underworld" && fields.said && fields.big && fields.title === "Fireship",
         `its sheet: its emoji and tone to change, its picture and name as they are (${JSON.stringify(fields)})`);
   check(where, fields.w > 30 && fields.w < 80 && fields.tw > fields.w * 2, `the emoji a small box, the tone the rest of the row (${fields.w}px, ${fields.tw}px)`);
+  check(where, fields.soulOn && /^You are Fireship, a showman/.test(fields.soul) && /\n\nYour world: the timers are your heralds\.$/.test(fields.soul),
+        `its soul: read as the sheet opens, its paragraphs as kept, in a box to change (${JSON.stringify(fields.soul)})`);
+  check(where, fields.line && fields.sh > 150, `the soul's box under the emoji and the tone, as wide as both, tall (${fields.sw}px x ${fields.sh}px)`);
   await sleep(400);
   await p.screenshot({ path: path.join(SHOTS, `${where}-agent-identity-sheet.png`) });
+  // Enter in the soul's box is a new line, not Save.
+  await p.focus(".sheet textarea.soul-field");
+  await p.keyboard.press("End");
+  await p.keyboard.press("Control+End");
+  await p.keyboard.press("Enter");
+  await p.keyboard.type("What you never do: fudge a number.");
+  check(where, await p.evaluate(() => !!document.querySelector(".sheet textarea.soul-field") && /heralds\.\nWhat you never do: fudge a number\.$/.test(document.querySelector(".sheet textarea.soul-field").value)),
+        "Enter in the soul: a new line, the sheet still open");
   await p.evaluate(() => { const s = [...document.querySelectorAll(".sheet")].pop();
     s.querySelector(".identity-line .emoji-field").value = "🔥";
     s.querySelector(".identity-line .input:not(.emoji-field)").value = "proud, grumpy fire demon under contract";
     [...s.querySelectorAll("button")].find((b) => b.innerText === "Save").click(); });
   check(where, await until(p, () => !document.querySelector(".sheet")) && await posted(p, (x) => /fireship-fireship\/agent$/.test(x.url)
-        && x.body.emoji === "🔥" && x.body.tone === "proud, grumpy fire demon under contract" && x.body.name === "Fireship"), "Save: its name, emoji and tone, told to the host");
+        && x.body.emoji === "🔥" && x.body.tone === "proud, grumpy fire demon under contract" && x.body.name === "Fireship"
+        && /heralds\.\nWhat you never do: fudge a number\.$/.test(x.body.soul || "")), "Save: its name, emoji, tone and soul, told to the host");
+  // No soul yet: it writes its own (said so); the box empty, to write.
+  p.souls["fireship-fireship"] = "";
+  await p.evaluate(() => agentSheet(row("fireship-fireship")));
+  await until(p, () => { const x = document.querySelector(".sheet .soul-field"); return !!x && !x.disabled; });
+  t = await sheetText(p);
+  check(where, /No soul yet: Fireship writes its own at its next turn and tells you/.test(t), "no soul yet: it writes its own, it says");
+  await p.evaluate(() => closeSheets());
+  // The host can't say (its machine off): the box stays shut and says why; Save leaves the soul alone.
+  p.souls["fireship-fireship"] = "fail";
+  const unread = p.posts.length;
+  await p.evaluate(() => agentSheet(row("fireship-fireship")));
+  check(where, await until(p, () => { const x = document.querySelector(".sheet .soul-field"); return !!x && x.disabled && /couldn't be read: Castle is off/.test(x.placeholder); }),
+        "its soul unread: the box shut, saying why");
+  await p.evaluate(() => [...[...document.querySelectorAll(".sheet")].pop().querySelectorAll("button")].find((b) => b.innerText === "Save").click());
+  check(where, await until(p, () => !document.querySelector(".sheet")) && await posted(p, (x) => p.posts.indexOf(x) >= unread && /fireship-fireship\/agent$/.test(x.url) && !("soul" in x.body)),
+        "Save then: its name, emoji and tone, never an empty soul over the one it has");
+  p.souls["fireship-fireship"] = "";
   await back(p);
   await set(p, "fireship-fireship", { emoji: "", tone: "" });
   await p.evaluate(() => agentSheet(row("fireship-fireship")));
   t = await sheetText(p);
-  check(where, /None yet: the next time you write Fireship, it offers you three/.test(t), "none yet: it'll offer you three");
+  check(where, /None yet: the next time you write Fireship, it offers you three to pick from and writes its soul/.test(t), "none yet: it'll offer you three, and write its soul");
   await p.evaluate(() => closeSheets());
   await back(p);
   // The new agent's sheet says it picks who it is with you.
   await p.evaluate(() => newAgentSheet());
-  check(where, /offers you three, each a tone and the emoji it chats with/.test(await sheetText(p)), "a new agent: picks who it is with you");
+  check(where, /offers you three characters, and becomes the one you tap, for real: it writes its soul and plays it/.test(await sheetText(p)), "a new agent: picks who it is with you, and plays it for real");
   await p.evaluate(() => closeSheets());
 
   // Its chat: its name and picture on the bar, no Complete, the box calls it by name, no Done strip.

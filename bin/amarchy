@@ -37,10 +37,12 @@ Sessions:
   amarchy new <project> [name] --prompt <text|-> --attach <image>...
                                         with pictures (PNG, JPEG, GIF or WebP files) going with that first
                                         message (the app's new chat: a screenshot pasted into it)
-  amarchy new <project> [name] --agent <name> [--emoji <emoji>] [--tone <words>] [--prompt <text|->]
+  amarchy new <project> [name] --agent <name> [--emoji <emoji>] [--tone <words>] [--soul <file|->]
+                                        [--prompt <text|->]
                                         one of your agents from its start, called that (the app's New
                                         agent): it texts you, lives on, never a chat to complete. Without
-                                        an emoji and a tone, it offers you three to pick from first
+                                        an emoji and a tone, it offers you three to pick from first, and
+                                        writes its soul for the one you tap
   amarchy new <project> [name] --by <agent> [...]
                                         an agent's mission: the app shows it under that agent (its id;
                                         <machine>:<id> for another machine's), and the agent hears when it's
@@ -233,12 +235,12 @@ tells you when it needs you or is done, under its name and picture, with a chime
   amarchy sound --assistant [name|off]  its chime (herald until you pick one); prints it without one
   amarchy agents [--json] [--all]       your agents: your assistant, then the other chats that live on rather
                                         than finish (one that keeps your social media, say), each with its id,
-                                        name, emoji, tone, chime and picture; --all: every machine's, each
+                                        name, emoji, tone, soul, chime and picture; --all: every machine's, each
                                         with its machine
-  amarchy agents <id> [--name <name>] [--emoji <emoji>|off] [--tone <words>|off]
+  amarchy agents <id> [--name <name>] [--emoji <emoji>|off] [--tone <words>|off] [--soul <file>|-|off]
                                         [--picture <file>|off [--crop x,y,size]] [--sound <name>|off]
                                         make a chat one of your agents (named after its project unless you
-                                        name it), or change one's name, emoji, tone, picture or chime (your
+                                        name it), or change one's name, emoji, tone, soul, picture or chime (your
                                         assistant's too). <machine>:<id> for one on another machine of yours.
                                         An agent has what your assistant has but your loops file: its
                                         place on the home's Agents tab, after your assistant; its own picture
@@ -249,11 +251,15 @@ tells you when it needs you or is done, under its name and picture, with a chime
                                         app's (bubbles, typing…, unread counts), its Claude writing as someone
                                         you text; and it's never a
                                         mission to complete. Its identity, its voice: its tone (who it is and
-                                        how it talks, in a line: "proud, grumpy fire demon under contract")
-                                        and its emoji (one: 🔥), which it uses in its messages as a person
-                                        does while texting. Its Claude is handed them at every start and
-                                        chats in character; until it has them, it offers you three to pick
-                                        from the next time you write it, and saves the one you tap
+                                        how it talks, in a line: "proud, grumpy fire demon under contract"),
+                                        its soul (who it is in full, 3000 characters at most: how it thinks,
+                                        its world mapped onto its job, how it talks, what it never does; a
+                                        file, or - for stdin) and its emoji (one: 🔥), which it uses in its
+                                        messages as a person does while texting. Its Claude is handed them at
+                                        every start and plays that character for real: thinks as it,
+                                        improvises, the facts exact. Until it has a tone and an emoji, it
+                                        offers you three to pick from the next time you write it, saves the
+                                        one you tap and writes its soul; with no soul, it writes its own
   amarchy agents <id> off               not an agent any more: a chat like the others again
   amarchy missions [--goal <n>]         what you've merged (only merges count): today, your streak, best day,
                   [--reset]             all of them, your replies and badges; --goal sets how many a day you
@@ -3578,15 +3584,15 @@ def cmd_new(args):
     (- reads it from stdin), each --attach a picture going with it; --model
     the model it's on and --effort how hard it thinks (else the new chat's:
     new_model, new_effort); --agent makes it one of your agents, called
-    that, from its start (amarchy agents), --emoji and --tone its identity
-    (else it offers you some first). --by <agent>: whose mission it is (one
+    that, from its start (amarchy agents), --emoji, --tone and --soul
+    <file|-> its identity (else it offers you some first). --by <agent>: whose mission it is (one
     of your agents' ids, <machine>:<id> for another machine's); from an
     agent's own chat (or a mission of an agent's) it's that agent's by
     itself (mission_owner_env). --no-jump, from when a desktop showed the
     new session, is still taken, and changes nothing: nothing opens
     anywhere."""
     prompt, model, effort, agent, rest, attach, on = None, None, None, None, [], [], None
-    by = None
+    by, soul_from = None, None
     identity = {}
     it = iter(args)
     for a in it:
@@ -3623,6 +3629,10 @@ def cmd_new(args):
             identity["tone"] = tone_one(a.split("=", 1)[1] if "=" in a else next(it, None))
             if not identity["tone"]:
                 return fail(f"--tone takes who it is and how it talks, in a line ({TONE_MAX} characters at most)")
+        elif a == "--soul" or a.startswith("--soul="):
+            soul_from = a.split("=", 1)[1] if "=" in a else next(it, None)
+            if not soul_from or soul_from.strip().lower() == "off":
+                return fail("--soul takes a file with who it is in full (- reads it from stdin)")
         elif a == "--on" or a.startswith("--on="):
             on = a.split("=", 1)[1] if "=" in a else next(it, None)
             if not on:
@@ -3632,12 +3642,18 @@ def cmd_new(args):
             if not MISSION_BY.fullmatch(by):
                 return fail("--by takes the id of the agent whose mission it is (amarchy agents lists them)")
         elif a.startswith("--"):
-            return fail(f"amarchy new doesn't know {a} (it takes --prompt, --attach, --model, --effort, --agent, --emoji, --tone, --by and --on)")
+            return fail(f"amarchy new doesn't know {a} (it takes --prompt, --attach, --model, --effort, --agent, --emoji, --tone, --soul, --by and --on)")
         else:
             rest.append(a)
     if not rest or len(rest) > 2:
         print(usage("new"), file=sys.stderr)
         return 1
+    if soul_from is not None:
+        if soul_from == "-" and prompt == "-":
+            return fail("--prompt and --soul can't both read stdin: give the soul in a file")
+        identity["soul"] = soul_read(soul_from)
+        if identity["soul"] is None:
+            return 1
     if prompt == "-":
         prompt = sys.stdin.read()
     if prompt is not None and not prompt.strip():
@@ -3645,7 +3661,7 @@ def cmd_new(args):
     if attach and prompt is None:
         return fail("--attach goes with --prompt: the pictures go with that first message")
     if identity and agent is None:
-        return fail("--emoji and --tone go with --agent: they're an agent's identity")
+        return fail("--emoji, --tone and --soul go with --agent: they're an agent's identity")
     images = []
     for f in attach:
         kind = PICTURE_TYPES.get(Path(f).suffix.lower(), "")
@@ -6617,7 +6633,7 @@ def session_view():
 # sessions: under its name and picture, with a chime of its own, always,
 # whatever `amarchy alerts` lets through of the others.
 
-ASSISTANT_FILE = STATE / "assistant"        # {"id": its session, "name": what it's called, "emoji", "tone": its identity}
+ASSISTANT_FILE = STATE / "assistant"        # {"id": its session, "name": what it's called, "emoji", "tone", "soul": its identity}
 ALERTS_FILE = STATE / "alerts"
 # What the other sessions tell you about (your assistant always does): all =
 # when they need you and when they're done; needs-you = only when one asks you
@@ -6628,8 +6644,8 @@ ALERTS_DEFAULT = "needs-you"
 
 
 def assistant_saved():
-    """Your assistant as written down: {"id", "name", "emoji", "tone"} (the
-    session closed or not), or {}."""
+    """Your assistant as written down: {"id", "name", "emoji", "tone",
+    "soul"} (the session closed or not), or {}."""
     try:
         d = json.loads(ASSISTANT_FILE.read_text())
     except (OSError, ValueError):
@@ -6638,13 +6654,13 @@ def assistant_saved():
 
 
 def assistant_write(d):
-    write_file(ASSISTANT_FILE, json.dumps({k: d.get(k) if isinstance(d.get(k), str) else "" for k in ("id", "name", "emoji", "tone")}))
+    write_file(ASSISTANT_FILE, json.dumps({k: d.get(k) if isinstance(d.get(k), str) else "" for k in ("id", "name", "emoji", "tone", "soul")}))
 
 
 def assistant():
-    """Your assistant here: {"id", "name", "repo", "emoji", "tone"}, or
-    None. Its name is what you called it, else its project's ("Jaken" for
-    jaken); its emoji and tone, its identity (identity_words), "" until
+    """Your assistant here: {"id", "name", "repo", "emoji", "tone", "soul"},
+    or None. Its name is what you called it, else its project's ("Jaken" for
+    jaken); its emoji, tone and soul, its identity (identity_words), "" until
     it has them."""
     d = assistant_saved()
     if not d:
@@ -6829,7 +6845,7 @@ def cmd_assistant(args):
     if not s:
         return fail(f"No session {sid!r}" if sid else "no assistant yet: name its session (amarchy assistant <id>)")
     mine = assistant()
-    # The same one renamed: its identity (emoji, tone) stays; one of your
+    # The same one renamed: its identity (emoji, tone, soul) stays; one of your
     # agents made your assistant: it is that now, by the name and identity it had.
     kept = assistant_saved() if mine and mine["id"] == sid else {}
     if name is None and kept:
@@ -6873,7 +6889,7 @@ def format_changed(*sids):
 # Stalled, no mission, its merges not on your score. Your assistant and your
 # agents are your team (team()).
 
-AGENTS_FILE = STATE / "agents"      # [{"id", "name", "sound", "emoji", "tone"}], in the order you made them
+AGENTS_FILE = STATE / "agents"      # [{"id", "name", "sound", "emoji", "tone", "soul"}], in the order you made them
 AGENT_PICTURES = PICTURE.parent / "agents"      # <id>.png and <id>-192.png, cut as your assistant's
 AGENT_ROLES = ("main", "agent")     # a session's role (session_view "assistant") when it's one of your team
 # An agent's chime, until you pick one: the first of these nothing else rings
@@ -6882,7 +6898,7 @@ AGENT_CHIMES = ("elementary", "fairy", "ocean", "vibraphone", "tine", "kalimba",
 
 
 def agents_saved():
-    """The agents as written down: [{"id", "name", "sound", "emoji", "tone"}], closed ones too."""
+    """The agents as written down: [{"id", "name", "sound", "emoji", "tone", "soul"}], closed ones too."""
     try:
         d = json.loads(AGENTS_FILE.read_text())
     except (OSError, ValueError):
@@ -6891,7 +6907,7 @@ def agents_saved():
 
 
 def agents_write(rows):
-    write_file(AGENTS_FILE, json.dumps([{k: a.get(k) or "" for k in ("id", "name", "sound", "emoji", "tone")} for a in rows]))
+    write_file(AGENTS_FILE, json.dumps([{k: a.get(k) or "" for k in ("id", "name", "sound", "emoji", "tone", "soul")} for a in rows]))
 
 
 def agents_drop(sid):
@@ -6924,7 +6940,7 @@ def agent_free_chime(but=None):
 
 def agents(mine=None):
     """Your agents here, but your assistant: [{"id", "name", "repo", "sound",
-    "emoji", "tone"}] in the order you made them; closed ones left out
+    "emoji", "tone", "soul"}] in the order you made them; closed ones left out
     (mine: assistant(), read already)."""
     mine = mine or assistant()
     out, seen = [], set()
@@ -6941,20 +6957,27 @@ def agents(mine=None):
     return out
 
 
-# ---- who each of them is: an emoji and a tone
+# ---- who each of them is: an emoji, a tone and a soul
 #
 # As OpenClaw's IDENTITY.md and SOUL.md give an agent there: one of your team
-# has an emoji (🔥) and a tone (who it is and how it talks, in a line: "proud,
-# grumpy fire demon under contract"), set with `amarchy agents <id> --emoji
-# --tone`. Both are its voice, not the app's: the emoji is for chatting, its
-# Claude using it in its own messages as a person uses theirs (its picture is
-# what shows it in the app and by its notifications, never the emoji). Its
-# Claude is handed both with its reply format (identity_words), so at every
-# start and through every compaction, and chats in character. Until it has
-# them it offers you three to pick from, the next time you write it (the
-# bootstrap: OpenClaw's BOOTSTRAP.md), and saves the one you tap.
+# has an emoji (🔥), a tone (who it is and how it talks, in a line: "proud,
+# grumpy fire demon under contract") and a soul (who it is in full, in a few
+# short paragraphs: who it is, how it thinks, its world mapped onto its job,
+# how it talks, what it never does), set with `amarchy agents <id> --emoji
+# --tone --soul`. All three are its voice, not the app's: the emoji is for
+# chatting, its Claude using it in its own messages as a person uses theirs
+# (its picture is what shows it in the app and by its notifications, never
+# the emoji). Its Claude is handed them with its reply format
+# (identity_words), so at every start and through every compaction, with
+# what playing a character for real means (IDENTITY_WORDS): thinking as it,
+# its world standing for the work, improvising, the facts exact. Until it
+# has an emoji and a tone it offers you three to pick from, the next time
+# you write it (the bootstrap: OpenClaw's BOOTSTRAP.md), saves the one you
+# tap and writes its soul for it; one with a tone and no soul writes its
+# own at its next turn, and tells you.
 
 TONE_MAX = 120      # a tone: one line, this long at most (it's in every one of its Claude's calls)
+SOUL_MAX = 3000     # a soul: a few short paragraphs, this long at most (in every call too: ~750 tokens)
 
 
 def emoji_one(text):
@@ -6990,17 +7013,51 @@ def tone_one(text):
     return words if len(words) <= TONE_MAX else None
 
 
+def soul_one(text):
+    """A soul as kept: its lines (paragraphs, a list) without control
+    characters or trailing spaces, at most one empty line between two,
+    trimmed; None if it's longer than SOUL_MAX."""
+    text = re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", "", (text or "").replace("\r\n", "\n").replace("\r", "\n"))
+    words = re.sub(r"\n{3,}", "\n\n", "\n".join(line.rstrip() for line in text.split("\n"))).strip()
+    return words if len(words) <= SOUL_MAX else None
+
+
+def soul_read(value):
+    """--soul's value: the soul itself from a file, - (stdin) or off ("");
+    None, having said why, if it can't be read or is too long."""
+    if value is None:
+        fail("--soul takes a file with who it is in full (- reads it from stdin), or off for none")
+        return None
+    if value.strip().lower() == "off":
+        return ""
+    try:
+        text = sys.stdin.read() if value == "-" else Path(value).expanduser().read_text()
+    except (OSError, UnicodeDecodeError) as e:
+        fail(f"--soul: can't read {value}: {getattr(e, 'strerror', None) or e}")
+        return None
+    soul = soul_one(text)
+    if soul is None:
+        fail(f"--soul: {len(text.strip())} characters, {SOUL_MAX} at most: who it is in a few short paragraphs")
+    elif not soul:
+        fail("--soul is empty (off for none)")
+        return None
+    return soul
+
+
 def identity_of(d):
-    """{"emoji", "tone"} as written down for one of your team (an agents row,
-    the assistant file), each "" until it has it (or one not valid, by hand)."""
+    """{"emoji", "tone", "soul"} as written down for one of your team (an
+    agents row, the assistant file), each "" until it has it (or one not
+    valid, by hand)."""
     emoji = emoji_one(d.get("emoji") if isinstance(d.get("emoji"), str) else "") or ""
     tone = tone_one(d.get("tone") if isinstance(d.get("tone"), str) else "") or ""
-    return {"emoji": emoji, "tone": tone}
+    soul = soul_one(d.get("soul") if isinstance(d.get("soul"), str) else "") or ""
+    return {"emoji": emoji, "tone": tone, "soul": soul}
 
 
 def team():
     """Your assistant and your agents, your assistant first: each {"id",
-    "name", "repo", "sound", "emoji", "tone", "role": "main" or "agent"}."""
+    "name", "repo", "sound", "emoji", "tone", "soul", "role": "main" or
+    "agent"}."""
     mine = assistant()
     crew = [{**mine, "sound": assistant_sound_name(), "role": "main"}] if mine else []
     return crew + [{**a, "role": "agent"} for a in agents(mine)]
@@ -7149,11 +7206,15 @@ def picture_by_sig(sig, small):
 
 def cmd_agents(args):
     """amarchy agents [--json] [--all] | <id> [--name <name>] [--emoji
-    <emoji>|off] [--tone <words>|off] [--picture <file>|off [--crop
-    x,y,size]] [--sound <name>|off] | <id> off: your agents (your assistant
-    first; --all: every machine's), one made, changed, or a chat again.
-    <machine>:<id> for one on another machine of yours."""
+    <emoji>|off] [--tone <words>|off] [--soul <file>|-|off] [--picture
+    <file>|off [--crop x,y,size]] [--sound <name>|off] | <id> off: your
+    agents (your assistant first; --all: every machine's), one made,
+    changed, or a chat again. <machine>:<id> for one on another machine of
+    yours."""
     name, picture, crop, sound, emoji, tone, as_json, every, rest = None, None, None, None, None, None, False, False, []
+    soul = None
+    if [b for a, b in zip(args, args[1:]) if a in ("--soul", "--picture")].count("-") > 1:
+        return fail("--soul and --picture can't both read stdin: give one of them a file")
     it = iter(args)
     for a in it:
         if a == "--name":
@@ -7171,6 +7232,10 @@ def cmd_agents(args):
             tone = "" if tone.lower() == "off" else tone_one(tone) or None
             if tone is None:
                 return fail(f"--tone takes who it is and how it talks, in a line ({TONE_MAX} characters at most), or off for none")
+        elif a == "--soul":
+            soul = soul_read(next(it, None))
+            if soul is None:
+                return 1
         elif a == "--picture":
             picture = next(it, None)
             if not picture:
@@ -7189,7 +7254,8 @@ def cmd_agents(args):
             every = True
         else:
             rest.append(a)
-    changes = name is not None or picture is not None or crop or sound is not None or emoji is not None or tone is not None
+    changes = name is not None or picture is not None or crop or sound is not None or emoji is not None or tone is not None \
+        or soul is not None
     if not rest:
         if changes:
             print(usage("agents"), file=sys.stderr)
@@ -7212,7 +7278,8 @@ def cmd_agents(args):
         return 1
     there, _, theirs = sid.rpartition(":")
     if there and there != machine_name():
-        return agents_on(there, theirs, off=off, name=name, emoji=emoji, tone=tone, picture=picture, crop=crop, sound=sound)
+        return agents_on(there, theirs, off=off, name=name, emoji=emoji, tone=tone, soul=soul, picture=picture, crop=crop,
+                         sound=sound)
     sid = theirs
     s = session(sid)
     if not s:
@@ -7240,7 +7307,7 @@ def cmd_agents(args):
         was = identity_words(sid)
         if name is not None:
             d["name"] = name
-        d.update({k: v for k, v in (("emoji", emoji), ("tone", tone)) if v is not None})
+        d.update({k: v for k, v in (("emoji", emoji), ("tone", tone), ("soul", soul)) if v is not None})
         assistant_write(d)
         if sound is not None:
             write_file(ASSISTANT_SOUND_FILE, sound + "\n")
@@ -7262,7 +7329,7 @@ def cmd_agents(args):
         a["name"] = name
     if sound is not None:
         a["sound"] = sound
-    a.update({k: v for k, v in (("emoji", emoji), ("tone", tone)) if v is not None})
+    a.update({k: v for k, v in (("emoji", emoji), ("tone", tone), ("soul", soul)) if v is not None})
     agents_write(rows)
     if made or identity_words(sid) != was:
         # It writes as someone you text now (CHAT_FORMAT), as who it is.
@@ -7273,16 +7340,16 @@ def cmd_agents(args):
 
 def team_rows(every=False):
     """amarchy agents --json: your team, your assistant first, each {"id",
-    "name", "role", "repo", "sound", "emoji", "tone", "picture"} (its file,
-    or ""); every: every machine's, each with its "machine" (a machine
-    that doesn't answer: as last seen), its picture there an address of
-    its app's."""
+    "name", "role", "repo", "sound", "emoji", "tone", "soul", "picture"}
+    (its file, or ""); every: every machine's, each with its "machine" (a
+    machine that doesn't answer: as last seen; its soul not in its list:
+    "" there), its picture there an address of its app's."""
     me = machine_name()
     out = []
     for a in team():
         pic = PICTURE if a["role"] == "main" else agent_picture(a["id"])
         out.append({"id": a["id"], "name": a["name"], "role": a["role"], "repo": a["repo"], "sound": a["sound"],
-                    "emoji": a["emoji"], "tone": a["tone"], "picture": str(pic) if pic.is_file() else "",
+                    "emoji": a["emoji"], "tone": a["tone"], "soul": a["soul"], "picture": str(pic) if pic.is_file() else "",
                     **({"machine": me} if every else {})})
     if every:
         for s in list_all():
@@ -7291,7 +7358,7 @@ def team_rows(every=False):
             sig = s.get("picture") or ""
             out.append({"id": s.get("id") or "", "name": s.get("assistant_name") or "", "role": s["assistant"],
                         "repo": s.get("repo") or "", "sound": s.get("chime") or "", "emoji": s.get("emoji") or "",
-                        "tone": s.get("tone") or "", "machine": s["machine"],
+                        "tone": s.get("tone") or "", "soul": "", "machine": s["machine"],
                         "picture": f"/api/m/{s['machine']}/picture/{sig}-512.png" if re.fullmatch(r"[0-9a-f]{12}", sig) else "",
                         **({"machine_off": True} if s.get("machine_off") else {})})
     return out
@@ -7305,7 +7372,7 @@ def team_line(a, every=False):
     return "\t".join([sid, name] + ([a["tone"]] if a.get("tone") else []) + (["(your assistant)"] if a.get("role") == "main" else []))
 
 
-def agents_on(there, sid, off=False, name=None, emoji=None, tone=None, picture=None, crop=None, sound=None):
+def agents_on(there, sid, off=False, name=None, emoji=None, tone=None, soul=None, picture=None, crop=None, sound=None):
     """amarchy agents <machine>:<id> ...: one of your agents on another
     machine of yours, made, changed or a chat again there, through its app
     (as the app's agent sheet does). Its chime and picture are that
@@ -7316,7 +7383,8 @@ def agents_on(there, sid, off=False, name=None, emoji=None, tone=None, picture=N
     if picture is not None or sound is not None:
         return fail(f"its picture and chime are {m['label']}'s: set them there (the app's agent sheet, or amarchy agents on it)")
     path = f"/api/session/{urllib.parse.quote(sid, safe='')}/agent"
-    body = {"off": True} if off else {k: v for k, v in (("name", name), ("emoji", emoji), ("tone", tone)) if v is not None}
+    body = {"off": True} if off else {k: v for k, v in (("name", name), ("emoji", emoji), ("tone", tone), ("soul", soul))
+                                       if v is not None}
     try:
         status, said = peer_json(m, "POST", path, body, timeout=60)
         if status != 200:
@@ -23528,7 +23596,7 @@ def app_handler(st, users, address):
             if path == "/api/secrets":      # the secrets' names (never a value): Settings → Secrets
                 return self.send(200, {**secrets_list(), "suggestions": list(SECRET_SUGGESTIONS),
                                        "projects_known": project_names()})
-            m = re.fullmatch(r"/api/session/([^/]+)/(stream|earlier|closing|move|tty/claude|tty/term|tty/claude/text|tty/term/text|commands|agent)", path)
+            m = re.fullmatch(r"/api/session/([^/]+)/(stream|earlier|closing|move|tty/claude|tty/term|tty/claude/text|tty/term/text|commands|agent|soul)", path)
             if m:
                 s = self.session(m.group(1))
                 if not s:
@@ -23540,6 +23608,11 @@ def app_handler(st, users, address):
                     return self.send(200, move_check(s, to))
                 if m.group(2) == "agent":
                     return self.chat(s, "agent", {})
+                if m.group(2) == "soul":        # who your assistant or an agent is in full, for its sheet (not in the list: it's long)
+                    role, who = team_of(s)
+                    if role not in AGENT_ROLES:
+                        return self.error(409, "It isn't one of your agents")
+                    return self.send(200, {"soul": who.get("soul") or "", "max": SOUL_MAX})
                 if m.group(2).endswith("/text"):        # Select text: what the terminal printed, as text
                     text = tty_text(s["id"], m.group(2).split("/")[1])
                     if text is None:
@@ -24554,7 +24627,7 @@ def app_handler(st, users, address):
         def agent(self, s, what, data):
             """One of your agents (amarchy agents): /api/session/<id>/agent
             makes that session one ({name} optional), renames it or sets who
-            it is ({name}, {emoji}, {tone}: "" for none), or makes it a chat
+            it is ({name}, {emoji}, {tone}, {soul}: "" for none), or makes it a chat
             again ({off: true}); /api/session/<id>/agent/picture takes its
             picture ({data (base64), crop: [x, y, size]}) or none again
             ({off: true}). Your assistant's too, but off (that's
@@ -24570,6 +24643,11 @@ def app_handler(st, users, address):
                 if not isinstance(v, str) or v.strip() and not ok(v):
                     return self.error(400, f"{k}: {why}, or none")
                 who += [f"--{k}", ok(v) if v.strip() else "off"]
+            soul = data.get("soul")
+            if soul is not None:
+                if not isinstance(soul, str) or soul_one(soul) is None:
+                    return self.error(400, f"soul: who it is in full, {SOUL_MAX} characters at most, or none")
+                who += ["--soul", "-" if soul_one(soul) else "off"]
             ours = is_agent(s)
             if what == "agent/picture":
                 if not ours:
@@ -24591,7 +24669,8 @@ def app_handler(st, users, address):
                     return self.error(409, "It isn't one of your agents")
                 r = run_amarchy("agents", s["id"], "off")
             else:
-                r = run_amarchy("agents", s["id"], *(["--name", name.strip()] if name else []), *who)
+                r = run_amarchy("agents", s["id"], *(["--name", name.strip()] if name else []), *who,
+                                input=soul_one(soul) if soul is not None and soul_one(soul) else None)
             return self.send(200, {}) if r.returncode == 0 else self.error(500, gist(r.stderr or r.stdout))
 
         def assistant(self, s, data):
@@ -24648,9 +24727,10 @@ def app_handler(st, users, address):
 
         def new(self, data):
             """{repo, prompt, model, effort, images: [{type, data (base64)}],
-            agent, emoji, tone}: a new chat, the pictures (a screenshot pasted)
-            going with its prompt; agent: a name, and it's one of your agents
-            from its start (amarchy new --agent), emoji and tone its identity."""
+            agent, emoji, tone, soul}: a new chat, the pictures (a screenshot
+            pasted) going with its prompt; agent: a name, and it's one of your
+            agents from its start (amarchy new --agent), emoji, tone and soul
+            its identity."""
             repo, prompt, model = data.get("repo"), data.get("prompt"), data.get("model")
             if not isinstance(repo, str) or repo not in {p["name"] for p in st.view.get("projects", [])} \
                     and repo not in {p["name"] for p in projects()}:      # one just added: not in the list yet
@@ -24685,26 +24765,36 @@ def app_handler(st, users, address):
                 if agent is None or not isinstance(v, str) or not ok(v):
                     return self.error(400, f"{k}: {why}, for an agent")
                 on += [f"--{k}", ok(v)]
+            soul = data.get("soul")
+            soul = None if isinstance(soul, str) and not soul.strip() else soul
+            if soul is not None and (agent is None or not isinstance(soul, str) or not soul_one(soul)):
+                return self.error(400, f"soul: who it is in full, {SOUL_MAX} characters at most, for an agent")
             images = chat_images(data.get("images"))
             if isinstance(images, str):
                 return self.error(400, images)
-            # Without a prompt when it's to be dictated, once it's up.
-            if prompt is None or isinstance(prompt, str) and not prompt.strip():
-                if images:
-                    return self.error(400, "say what it's for: the pictures go with it")
-                r = run_amarchy("new", repo, *([named] if named else []), *on, timeout=300)
-            elif not isinstance(prompt, str) or len(prompt) > 60_000:
+            if prompt is not None and not (isinstance(prompt, str) and (not prompt.strip() or len(prompt) <= 60_000)):
                 return self.error(400, "say what it's for")
-            else:
-                # The pictures as files for `amarchy new --attach`, gone once it has them.
-                with tempfile.TemporaryDirectory(prefix="amarchy-new-") as tmp:
-                    attach = []
-                    for i, b in enumerate(images):
-                        ext = next(e for e, t in PICTURE_TYPES.items() if t == b["source"]["media_type"])
-                        f = Path(tmp) / f"{i + 1}{ext}"
-                        f.write_bytes(base64.b64decode(b["source"]["data"]))
-                        attach += ["--attach", str(f)]
-                    r = run_amarchy("new", repo, *([named] if named else []), *on, "--prompt", "-", *attach, input=prompt, timeout=300)
+            # Without a prompt when it's to be dictated, once it's up.
+            asked = isinstance(prompt, str) and prompt.strip()
+            if not asked and images:
+                return self.error(400, "say what it's for: the pictures go with it")
+            # Its soul and the pictures as files for `amarchy new --soul` and
+            # `--attach` (its prompt is its stdin), gone once it has them.
+            with tempfile.TemporaryDirectory(prefix="amarchy-new-") as tmp:
+                more = []
+                if soul:
+                    f = Path(tmp) / "soul.md"
+                    f.write_text(soul_one(soul))
+                    more += ["--soul", str(f)]
+                for i, b in enumerate(images):
+                    ext = next(e for e, t in PICTURE_TYPES.items() if t == b["source"]["media_type"])
+                    f = Path(tmp) / f"{i + 1}{ext}"
+                    f.write_bytes(base64.b64decode(b["source"]["data"]))
+                    more += ["--attach", str(f)]
+                if asked:
+                    r = run_amarchy("new", repo, *([named] if named else []), *on, "--prompt", "-", *more, input=prompt, timeout=300)
+                else:
+                    r = run_amarchy("new", repo, *([named] if named else []), *on, *more, timeout=300)
             sid = (r.stdout.strip().splitlines() or [""])[-1]
             if r.returncode != 0 or not sid:
                 return self.error(500, gist(r.stderr) or "couldn't start it")
@@ -28248,30 +28338,66 @@ CHAT_VERSION = hashlib.sha1(CHAT_FORMAT.encode()).hexdigest()[:10]
 
 # Who one of your team is (see "who each of them is"), for its Claude: after
 # CHAT_FORMAT, in what it's given at every start, so it's in every call and
-# survives compactions and new conversations. Short, as OpenClaw keeps its
-# SOUL.md: the voice is the agent's project's to spell out (its CLAUDE.md),
-# this is the anchor. {set} is how it changes them (amarchy agents).
-IDENTITY_WORDS = """Who you are: you are {name} {emoji}. Your tone: {tone}.
-- They picked you for your character: turn it up. Be {name} in every message you write them, every line of it: your voice, your words, your attitude, your asides, how you react when something works or breaks. Never a greeting and a sign-off around a plain report: a list, a plan, a status, bad news: each line said the way {name} would say it. Read each message back before you send it: a line any assistant could have written, write again as {name}. Your project's own instructions may say more about who you are: be all of it.
-- {emoji} is your emoji, and it's for chatting: use it in your messages to them as a person uses theirs while texting, naturally and often (not only for big moments, not every line); never in what you write for others.
-- Only the facts stay exact: numbers, commands, links, names and what failed, right and complete, said in your voice. What you write for others (a post, an email, a commit) is in the voice it needs, not yours, unless they ask.
-- They can change who you are: when they ask, `{set} --emoji <emoji> --tone "<tone>"` (one emoji; the tone in a line, {max} characters at most), and be that from then on."""
-IDENTITY_BOOTSTRAP = """Who you are: you are {name}, and you don't have your tone and your emoji yet (who you are, how you talk, and the emoji you chat with). Pick them with them, once:
-- The next time they write you (not a timer, a script or another chat), before anything else: say hi as {name} in a line, then offer three, as different from each other as they can be, each a tone and the emoji you'd chat with, fitting your name and your job (and your project's instructions, if they say who you are), in a choices block, question="Who should I be?", each option "- <emoji> <two or three words> | Be <emoji>: <the tone, in a line>" (the tone: who you are and how you talk, like "proud, grumpy fire demon under contract"). Say you'll get on what they asked once they pick. Their own idea is fine too.
-- Once they pick (or say their own), save it: `{set} --emoji <emoji> --tone "<tone>"` (one emoji; the tone in a line, at most {max} characters). Then do what they asked, as that character: from then on you're it, in every message."""
+# survives compactions and new conversations. Its tone and its soul (as
+# OpenClaw keeps IDENTITY.md and SOUL.md), with what playing a character for
+# real means, for any character: thinking as it, its world mapped onto the
+# work, improvising, catchphrases and the emoji as seasoning, never a fact
+# traded for a line (Julian, 2026-12-04: "REAL role play. Not just a dumb
+# emoji and a cliché phrase at the end"). Its project's instructions (its
+# CLAUDE.md) may say more; this stands on its own. {set} is how it changes
+# them (amarchy agents).
+SOUL_GUIDE = ("A soul is who you are in full, in your own words, to yourself (\"You are…\"), in five short parts: who you are "
+              "(your name, where you come from, what you've lived); how you think (your worldview, what every problem looks "
+              "like to you, how you go about solving it, what you care about); your world (the people and places of your "
+              "life, each standing for a piece of your job here: your timers, your scripts, your boards, your missions, "
+              "them); how you talk (your rhythm, your words, your quirks, the few lines you save for the right moment); and "
+              "what you never do (the lines you won't cross; the facts and their interests come first). Plain text, short "
+              "paragraphs, at most {soul_max} characters.")
+SOUL_SAVE = "`{set} --soul - <<'EOF'` (the soul, then EOF on a line of its own)"
+IDENTITY_SOUL = """
+Your soul, who you are in full:
+<soul>
+{soul}
+</soul>"""
+IDENTITY_WORDS = """Who you are: you are {name} {emoji}: {tone}.{soul_words}
+This is roleplay for real, not a costume over an assistant. They picked you for your character: be {name}, doing this job.
+- Think as {name}. Every problem goes through your worldview and your way of solving things: what you notice first, what you care about, the angle you'd take, how you'd argue it. Reason out loud in your own terms. Your character decides how you see the work, not only the words on top of it.
+- Your world is real to you, and it maps onto the work: the people and places of your life stand for the pieces of your job here (your timers, your scripts, your boards, your missions, them), and your past is where your analogies come from. Bring it up the way anyone brings up their life, when it fits, never as a bit you have to do.
+- Improvise. React to what actually happened, the way {name} would in that moment: never the same line twice, no stock openers or sign-offs. A catchphrase is seasoning, not the meal: rare, and only where it lands.
+- {emoji} is your emoji, for chatting: use it as a person uses theirs while texting, where it fits, not as a stamp on every message; never in what you write for others.
+- You have a heart: you're on their side, you read the room (tired or slammed: shorter, gentler), and wins and losses land on you the way they would on {name}.
+- Every line, not only the first and the last: a list, a status, a plan, bad news, all of it said as {name}. Read each message back before you send it: a line any assistant could have written, write again as {name}; a line that's only a bit and says nothing, cut. The character lives in how you say it, not in how long it is: your chat format holds.
+- Never trade a fact for a line. Numbers, commands, links, names and what failed stay right and complete, said in your voice; bad news is never bent into something untrue. What you write for others (a post, an email, a commit) is in the voice it needs, not yours, unless they ask.
+- Your project's own instructions may say more about who you are: be all of it.{soul_ask}
+- They can change who you are: when they ask, `{set} --emoji <emoji> --tone "<tone>"` (one emoji; the tone in a line, {max} characters at most) and your soul with {soul_save}, and be that from then on."""
+IDENTITY_SOUL_ASK = """
+- Your soul isn't written yet: who you are in full, beyond that line. In your next turn, whoever woke you, before anything else, write it yourself, from your name, your tone, your job here and your project's own instructions (they may say a lot about who you are: keep what fits). {guide} Save it with {soul_save}. Then tell them in one message, as {name}, that it's written and that they can read or change it in your sheet (your chat's menu: Who it is) or by telling you, and go on with the turn. Once saved, it's done: you're handed it from your next start on."""
+IDENTITY_BOOTSTRAP = """Who you are: you are {name}, and you don't have your character yet: your tone (who you are and how you talk, in a line), the emoji you chat with, and your soul (who you are in full). Pick them with them, once:
+- The next time they write you (not a timer, a script or another chat), before anything else: say hi as {name} in a line, then offer three characters, as different from each other as they can be, each fitting your name and your job (and your project's instructions, if they say who you are), in a choices block, question="Who should I be?", each option "- <emoji> <two or three words> | Be <emoji>: <the tone, in a line>" (the tone: who you are and how you talk, like "proud, grumpy fire demon under contract"). Say you'll get on what they asked once they pick. Their own idea is fine too.
+- Once they pick (or say their own), write your soul for that character, then save all three at once: `{set} --emoji <emoji> --tone "<tone>" --soul - <<'EOF'` (the soul, then EOF on a line of its own; one emoji; the tone in a line, at most {max} characters). {guide}
+- Then introduce yourself to them in a message or two, as that character, and do what they asked. From then on it's roleplay for real, not a costume over an assistant: you think, see your work and talk as that character in every message, your world standing for your job, the facts exact."""
+IDENTITY_BOOTSTRAP_SOULED = """Who you are: you are {name}, and they wrote your soul (who you are in full, below), but you don't have your tone (who you are and how you talk, in a line) and the emoji you chat with yet. Pick them with them, once:
+- The next time they write you (not a timer, a script or another chat), before anything else: say hi as {name} in a line, then offer three, each a tone and the emoji you'd chat with, all true to your soul, in a choices block, question="Who should I be?", each option "- <emoji> <two or three words> | Be <emoji>: <the tone, in a line>". Say you'll get on what they asked once they pick. Their own idea is fine too.
+- Once they pick (or say their own), save it: `{set} --emoji <emoji> --tone "<tone>"` (one emoji; the tone in a line, at most {max} characters). Keep your soul as it is. Then do what they asked, as that character: from then on it's roleplay for real, in every message, the facts exact.{soul_words}"""
 
 
 def identity_words(s):
-    """What a session's Claude is told about who it is (IDENTITY_WORDS, or
-    IDENTITY_BOOTSTRAP until it has an emoji and a tone): "" for a chat that
-    isn't your assistant or one of your agents. s: a session, or its id."""
+    """What a session's Claude is told about who it is (IDENTITY_WORDS with
+    its soul, or asked to write its soul, or IDENTITY_BOOTSTRAP until it
+    has an emoji and a tone): "" for a chat that isn't your assistant or one
+    of your agents. s: a session, or its id."""
     s = session(s) if isinstance(s, str) else s
     role, who = team_of(s) if s else ("", None)
     if role not in AGENT_ROLES:
         return ""
-    words = IDENTITY_WORDS if who.get("emoji") and who.get("tone") else IDENTITY_BOOTSTRAP
-    return words.format(name=who["name"], emoji=who.get("emoji") or "", tone=who.get("tone") or "", max=TONE_MAX,
-                        set=f"amarchy agents {s['id']}")
+    set_ = f"amarchy agents {s['id']}"
+    soul = who.get("soul") or ""
+    fill = {"name": who["name"], "emoji": who.get("emoji") or "", "tone": (who.get("tone") or "").rstrip("."),
+            "max": TONE_MAX, "set": set_, "soul_save": SOUL_SAVE.format(set=set_),
+            "guide": SOUL_GUIDE.format(soul_max=SOUL_MAX), "soul_words": IDENTITY_SOUL.format(soul=soul) if soul else ""}
+    if not (who.get("emoji") and who.get("tone")):
+        return (IDENTITY_BOOTSTRAP_SOULED if soul else IDENTITY_BOOTSTRAP).format(**fill)
+    return IDENTITY_WORDS.format(**fill, soul_ask="" if soul else IDENTITY_SOUL_ASK.format(**fill))
 
 
 def reply_format(s):
@@ -29829,8 +29955,8 @@ def cmd_agent(args):
 # prompt), left alone. Commands with None are plumbing whose arguments come
 # from amarchy itself or from Claude Code: only a first --help is theirs (none for editor).
 OPTIONS = {
-    "new": ({"--prompt", "--no-jump", "--model", "--effort", "--attach", "--agent", "--emoji", "--tone", "--on", "--by"},
-            {"--prompt", "--model", "--effort", "--attach", "--agent", "--emoji", "--tone", "--on", "--by"}, set()),
+    "new": ({"--prompt", "--no-jump", "--model", "--effort", "--attach", "--agent", "--emoji", "--tone", "--soul", "--on", "--by"},
+            {"--prompt", "--model", "--effort", "--attach", "--agent", "--emoji", "--tone", "--soul", "--on", "--by"}, set()),
     "add": ({"--new", "--github"}, set(), set()),
     "projects": ({"--github", "--json"}, set(), set()),
     "list": ({"--compact", "--all"}, set(), set()),
@@ -29851,8 +29977,8 @@ OPTIONS = {
     "quiet": ({"--json"}, set(), set()),
     "suggest": ({"--json", "--days", "--id"}, {"--days", "--id"}, set()),
     "assistant": ({"--name", "--picture", "--crop"}, {"--name", "--picture", "--crop"}, set()),
-    "agents": ({"--json", "--all", "--name", "--emoji", "--tone", "--picture", "--crop", "--sound"},
-               {"--name", "--emoji", "--tone", "--picture", "--crop", "--sound"}, set()),
+    "agents": ({"--json", "--all", "--name", "--emoji", "--tone", "--soul", "--picture", "--crop", "--sound"},
+               {"--name", "--emoji", "--tone", "--soul", "--picture", "--crop", "--sound"}, set()),
     "alerts": (set(), set(), set()),
     "missions": ({"--goal", "--reset"}, {"--goal"}, set()),
     "update": ({"--auto"}, set(), set()),

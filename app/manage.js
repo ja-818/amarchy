@@ -293,9 +293,11 @@ async function soundSheet(whose) {
 // ---- your assistant and your agents (amarchy assistant, amarchy agents)
 //
 // A chat that's neither: make it an agent (or your assistant, in place of the
-// one you have). One of them: who it is (its name, and the emoji and tone
-// it chats with: its Claude is handed them at every start), its picture,
-// its chime, and back to a chat like the others.
+// one you have). One of them: who it is (its name, the emoji and tone it
+// chats with, and its soul, who it is in full: its Claude is handed them at
+// every start and plays that character for real), its picture, its chime,
+// and back to a chat like the others. Its soul is long, so it isn't in the
+// list: the sheet reads it as it opens (GET /soul), and saves it only once read.
 
 function agentSheet(s) {
   const helper = mainAssistant();
@@ -327,10 +329,35 @@ function agentSheet(s) {
   const name = field({ value: who, maxlength: "40" }, save);
   const emoji = field({ value: s.emoji || "", maxlength: "16", placeholder: "🔥", class: "input emoji-field", "aria-label": "Its emoji" }, save);
   const tone = field({ value: s.tone || "", maxlength: "120", placeholder: "For example: proud, grumpy fire demon under contract", "aria-label": "Its tone" }, save);
+  // Its soul: several lines, so Enter is a new line here (Save saves).
+  const soul = field({ rows: 9, maxlength: "3000", disabled: true, class: "input soul-field", placeholder: "Reading its soul…",
+                       spellcheck: "true", autocapitalize: "sentences", autocorrect: "on", "aria-label": "Its soul" });
+  let soulRead = false;
+  const note = h("p", {});
+  const say = () => {
+    note.textContent = !(s.emoji && s.tone) ? `None yet: the next time you write ${who}, it offers you three to pick from and writes its soul. Or set them here.`
+      : soulRead && !soul.value.trim() ? `No soul yet: ${who} writes its own at its next turn and tells you. Or write it here.`
+      : `${who} plays that character for real: its Claude is handed all of it at every start, and uses its emoji as you would while texting.`;
+  };
+  say();
+  (async () => {
+    try {
+      const r = await fetch(chatPath(s, "/soul"));
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || `It didn't answer (${r.status})`);
+      if (d.max > 0) soul.maxLength = d.max;
+      soul.value = d.soul || "";
+      soul.disabled = false;
+      soulRead = true;
+      soul.placeholder = "Who it is in full: where it comes from, how it thinks, its world (who your timers, scripts and boards are to it), how it talks, what it never does";
+      say();
+    } catch (e) { soul.placeholder = `Its soul couldn't be read: ${e.message}`; }
+  })();
   const keep = async () => {
     if (!name.value.trim()) return toast("What should it be called?");
     try {
-      await api(chatPath(s, "/agent"), { name: name.value.trim(), emoji: emoji.value.trim(), tone: tone.value.trim() });
+      await api(chatPath(s, "/agent"), { name: name.value.trim(), emoji: emoji.value.trim(), tone: tone.value.trim(),
+                                         ...(soulRead ? { soul: soul.value.trim() } : {}) });
       closeSheets();
     } catch (e) { toast(e.message); }
   };
@@ -339,8 +366,7 @@ function agentSheet(s) {
     h("div", { class: "section" }, "Name"), name,
     h("div", { class: "section" }, "Who it is"),
     h("div", { class: "identity-line" }, emoji, tone),
-    h("p", {}, s.emoji && s.tone ? `${who} chats in that tone and uses its emoji in its messages: its Claude is handed both at every start.`
-               : `None yet: the next time you write ${who}, it offers you three to pick from. Or set them here.`),
+    soul, note,
     h("button", { class: "control wide accent", onclick: save }, "Save"),
     h("div", { class: "section" }, "Picture"),
     h("div", { class: "picture-line" }, avatar(s, "big"),
@@ -416,7 +442,7 @@ function newAgentSheet() {
   sheet({ key: "new-agent" }, sheetHead("New agent", "A chat that lives on"),
     h("p", {}, "A chat in a project does one job and is done. An agent never is: it keeps a job going (your inbox, your X account, "
                + "Monday's report), texts you like a coworker, and puts what needs you right under its name. It sits in Agents, on your home."),
-    h("p", {}, "Who it is, it picks with you: the first time you write it, it offers you three, each a tone and the emoji it chats with, and becomes the one you tap."),
+    h("p", {}, "Who it is, it picks with you: the first time you write it, it offers you three characters, and becomes the one you tap, for real: it writes its soul and plays it."),
     h("div", { class: "section" }, "Its name"), name,
     h("div", { class: "section" }, "Its job"), job,
     h("div", { class: "section" }, "Where it lives"), list,

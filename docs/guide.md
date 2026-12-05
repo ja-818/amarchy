@@ -1617,9 +1617,10 @@ Make them **agents**:
 ```sh
 amarchy agents <id> [--name <name>]          # this chat is an agent (named after its project unless you name it)
 amarchy agents                               # your assistant, then your agents: id, emoji and name, tone
-amarchy agents --json                        # with each one's role, emoji, tone, chime and picture
+amarchy agents --json                        # with each one's role, emoji, tone, soul, chime and picture
 amarchy agents --all [--json]                # every machine's, each with its machine
 amarchy agents <id> --emoji 🔥 --tone "proud, grumpy fire demon under contract"
+amarchy agents <id> --soul calcifer.md       # who it is in full (- reads it from stdin; off for none: it writes its own)
 amarchy agents <id> --emoji off --tone off   # none: it offers you three again
 amarchy agents <id> --picture <file> [--crop x,y,size] | --picture off
 amarchy agents <id> --sound <name>|off       # its chime
@@ -1646,18 +1647,32 @@ assistant's); it has [boards of its own](#your-agents-boards) instead:
   new <project> --by <agent>` makes one of another agent's.
 - **Its chat is a messaging app's**, not a working chat's: see [Chatting with your
   assistant and your agents](#chatting-with-your-assistant-and-your-agents).
-- **Who it is**: a tone and an emoji, its voice, as OpenClaw's IDENTITY.md and
-  SOUL.md give an agent. The tone is who it is and how it talks, in a line ("proud,
-  grumpy fire demon under contract", 120 characters at most); the emoji (one: 🔥) is for
-  chatting: it uses it in its own messages, as a person uses theirs while texting.
-  Neither is an icon: its picture and name show it in the app and by its notifications.
-  amarchy hands both to its Claude with the format it writes in, at every start, so it
-  chats in character in every message and through compactions, the facts kept exact;
-  its project's own instructions (its `CLAUDE.md`) can say much more about its
-  character. A change starts its Claude again once idle, the same conversation, as who
-  it is now. Until it has both, the next time you write it, it says hi and offers you
-  three as buttons, and saves the one you tap (or your own idea): a new agent always
-  starts that way, unless `amarchy new --agent <name> --emoji --tone` gave it one.
+- **Who it is**: a character, as OpenClaw's IDENTITY.md and SOUL.md give an agent.
+  Its tone is who it is and how it talks, in a line ("proud, grumpy fire demon under
+  contract", 120 characters at most). Its soul is who it is in full, a few short
+  paragraphs (3000 characters at most): where it comes from, how it thinks, its world
+  (the people and places of its life, each standing for a piece of its job: who its
+  timers, scripts and boards are), how it talks, and what it never does. Its emoji (one:
+  🔥) is for chatting: it uses it in its own messages, as a person uses theirs while
+  texting. None of them is an icon: its picture and name show it in the app and by its
+  notifications.
+- **It plays that character for real**, not as an emoji and a catchphrase on top of an
+  assistant's reply. amarchy hands its Claude the tone, the soul and what playing a
+  character means, with the format it writes in, at every start and through compactions:
+  think as the character (its worldview, its way of solving things), let its world stand
+  for the work, improvise (never the same line twice; catchphrases and the emoji are
+  seasoning), keep its heart on your side, and never trade a fact for a line: numbers,
+  commands, links and what failed stay exact, and what it writes for others (a post, an
+  email) is in the voice that needs. Its project's own instructions (its `CLAUDE.md`)
+  can say more about its character. A change starts its Claude again once idle, the same
+  conversation, as who it is now.
+- **It picks it with you.** Until it has a tone and an emoji, the next time you write it,
+  it says hi and offers you three characters as buttons; it saves the one you tap (or
+  your own idea), writes its soul for it and introduces itself: a new agent always starts
+  that way, unless `amarchy new --agent <name> --emoji --tone [--soul <file>]` gave it
+  one. One with a tone and no soul writes its own at its next turn (from its tone, its
+  job and its project's instructions) and tells you in a message; read it, or rewrite
+  it, in its sheet.
 - **Its picture**: yours (cut round, kept in `~/.config/amarchy/agents/`), else its
   initial on its project's color, so two agents never look alike.
 - **Its chime**: one of its own, picked as it's made from the chimes nothing else
@@ -1682,8 +1697,9 @@ for you to text it) and where it lives, a folder of its own (a new, empty projec
 named after it, the usual) or one of your projects; it's an agent from its start
 (`amarchy new <project> --agent <name>`), its chat open. A chat's menu, **Make it
 an agent…**, makes one of a chat you have (or your assistant, in place of the one
-you have); on an agent, **who it is, picture, chime…**: rename it, set the tone and
-the emoji it chats with (**Who it is**), choose its picture
+you have); on an agent, **who it is, picture, chime…**: rename it, set the tone, the
+emoji it chats with and its soul (**Who it is**: the soul in a box of its own, read as
+the sheet opens), choose its picture
 (cut in the circle as your assistant's is), pick its chime, or **Not an agent any
 more**. **Settings → Agents** lists them, your assistant first, and **Settings →
 Sound** has a tab for each.

@@ -773,6 +773,9 @@ body.desk .sheet .head::before { display: none; }
 .identity-line { display: flex; gap: 8px; align-items: stretch; }
 .identity-line > .input { flex: 1; min-width: 0; }
 .identity-line > .input.emoji-field { flex: none; width: 3.4em; padding-left: 0; padding-right: 0; text-align: center; font-size: 1.25em; }
+/* Its soul, under them: who it is in full, a few short paragraphs (read as the sheet opens). */
+.input.soul-field { margin-top: 8px; line-height: 1.45; }
+.input.soul-field:disabled { opacity: 0.6; }
 .crop-frame {
   position: relative;
   width: min(100%, 320px); aspect-ratio: 1;

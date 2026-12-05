@@ -67,8 +67,10 @@ One board says which one needs you and what for. You answer with a tap.
   board beside its chat while you text it, with the buttons: approve with a tap, comment on
   a card and it revises it. Approving is yours alone. Real work, it starts as missions of its own:
   chats that ask you on their own cards, and that it hears back from when they're done.
-  Each has a character it picks with you, a tone and an emoji it chats with (Calcifer: a proud,
-  grumpy fire demon under contract, 🔥), and stays in it in every message.
+  Each has a character it picks with you (Calcifer: a proud, grumpy fire demon under
+  contract, 🔥) and plays it for real: it thinks as Calcifer would, the castle stands for its
+  timers and scripts, it improvises, and the facts stay exact. Its soul, who it is in full, is
+  yours to read and change.
 - **On your phone, in your browser, and on your desktop.** An app you add to your home
   screen, the same app on a computer, and a desktop app of its own (Linux first, Omarchy at
   home). All of them work over your private Tailscale network, not the internet. The iPhone
