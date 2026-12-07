@@ -224,6 +224,37 @@ try:
     check(until(lambda: "after the restart" in prompts(), 20), "what waited goes in")
     check(until(lambda: status() == "idle", 20) and am.conversation_id(sid) == conv, "on the same conversation, idle")
     check(you_said().count("after the restart") == 1, "shown once")
+
+    print("Google's sign-in, as gcloud says it")
+    (bindir / "gcloud").write_text("#!/bin/sh\n"
+        f"if [ -e {signed_out} ]; then echo 'ERROR: (gcloud.auth.application-default.print-access-token) There was a problem "
+        "refreshing your current auth tokens: Reauthentication failed. cannot prompt during non-interactive execution.' >&2; exit 1; fi\n"
+        "echo ya29.fake-token\n")
+    (bindir / "gcloud").chmod(0o755)
+    import io, urllib.request
+    asked = []
+    def tokeninfo(url, timeout=None):
+        asked.append(url)
+        return io.BytesIO(b'{"email": "you@example.com"}')
+    urllib.request.urlopen = tokeninfo
+    st = am.google_status()
+    check(st["signed_in"] is True and st["who"] == "you@example.com", f"signed in, and as whom: {st}")
+    check(asked and "access_token=ya29.fake-token" in asked[0] and asked[0].startswith("https://oauth2.googleapis.com/tokeninfo"),
+          "who it is, from Google's tokeninfo")
+    check(am.google_status(st)["who"] == "you@example.com" and len(asked) == 1, "asked once: known after")
+    signed_out.touch()
+    check(am.google_status(st)["signed_in"] is False, "ended (Reauthentication failed): signed out")
+    am.GEMINI_ENV.write_text("GEMINI_API_KEY=x\n")
+    check(am.google_status()["signed_in"] is None, "not how Gemini signs in here: not shown")
+    out = subprocess.run([str(here.parent / "bin/amarchy"), "gemini"], env=env, capture_output=True, text=True, timeout=60)
+    check("Traceback" not in out.stderr, f"amarchy gemini says how it stands ({out.stderr.strip()[-200:]})")
+    am.GEMINI_ENV.write_text("AGY_ADC_AUTH=true\n")
+    out = subprocess.run([str(here.parent / "bin/amarchy"), "gemini"], env=env, capture_output=True, text=True, timeout=60)
+    check("Google: signed out" in out.stdout and out.returncode == 1 and "Traceback" not in out.stderr,
+          f"signed out, amarchy gemini says so ({out.stdout.strip()[-160:]})")
+    signed_out.unlink()
+    out = subprocess.run([str(here.parent / "bin/amarchy"), "gemini"], env=env, capture_output=True, text=True, timeout=60)
+    check("Google: signed in" in out.stdout and "Traceback" not in out.stderr, f"signed in, amarchy gemini says so ({out.stderr.strip()[-200:] or out.stdout.strip()[-120:]})")
 finally:
     try:
         stop()

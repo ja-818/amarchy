@@ -21557,6 +21557,7 @@ def gcloud_env():
 def google_status(was=None):
     """Google's sign-in for Gemini (gcloud's application default): {signed_in
     (None: not how Gemini signs in here, or not known), who, plan}."""
+    import urllib.request
     out = {"signed_in": None, "who": None, "plan": None}
     if not (agy_path() and gemini_via_gcloud() and shutil.which("gcloud")):
         return out
