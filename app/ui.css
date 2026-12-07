@@ -550,8 +550,6 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
 .ui-tabs.scroll::-webkit-scrollbar { display: none; }
 .tab-count { min-width: 20px; padding: 1px 6px; border-radius: 10px; background: var(--tab-count-bg); color: var(--on-hue);
              font-size: var(--caption); line-height: 18px; text-align: center; }
-/* A project's tab (Projects' filter): its color (--ph, its cards' too) as a dot before its name. */
-.ui-tab-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ph, currentColor); }
 
 /* ---- the search box (uiSearch) */
 .searchbox {
@@ -669,6 +667,17 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
 .ui-tool { padding: 0; font-size: 16px; }
 @media (hover: hover) { .ui-tool:hover, .head-btn:hover, .ui-tabs .control:hover { color: var(--text); border-color: var(--lit-border); } }
 .head-btn.on { color: var(--text); border-color: var(--lit-on-border); box-shadow: inset 0 0 0 1px var(--lit-on-border); }
+/* A filter to one of several (uiFilterPick): what it shows, ▾; lit while one is picked, its color's dot by its name. */
+.ui-filter-pick { flex: 0 1 auto; min-width: 0; gap: 6px; }
+.ui-filter-pick-label { min-width: 0; max-width: 18ch; overflow: hidden; text-overflow: ellipsis; }
+.ui-filter-pick-short { display: none; }
+@media (max-width: 520px) {
+  .ui-filter-pick-label { max-width: 11ch; }
+  .ui-filter-pick-long { display: none; }
+  .ui-filter-pick-short { display: inline; }
+}
+.ui-filter-pick > .glyph:first-child svg { width: 16px; height: 16px; }
+.ui-filter-pick > .ui-drop-mark { margin-left: -2px; }
 .ui-tabs .control.on { color: var(--tab-on-text); background: var(--tab-on-bg); border: var(--tab-on-border-width) solid var(--tab-on-border);
                        box-shadow: none; padding-inline: calc(10px - var(--tab-on-border-width) + 1px); }      /* (its rule thicker: as wide as the rest) */
 .ui-tool .glyph svg, .head-btn .glyph svg, .ui-action .glyph svg { width: 18px; height: 18px; }

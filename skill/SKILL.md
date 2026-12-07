@@ -150,8 +150,8 @@ here holds for both.
   **Projects**: every other chat (an agent's mission too, its face on its
   card), each with its state in words and its project: At work (folded, on
   top), then two lists the user decides, Now (pinned ones on top) and For
-  later (`priority` high, normal and low); a row of projects over them
-  shows one project's chats at a time (All for every one).
+  later (`priority` high, normal and low); All projects ▾ on the bar,
+  right of the search, shows one project's chats at a time.
 - **The chat**: their messages, your replies as text, your steps folded into
   one line (they can open each), checklists, and cards for your questions,
   permissions and plans (Approve and start, Approve another way, Keep planning).

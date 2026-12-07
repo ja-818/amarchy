@@ -18,6 +18,8 @@
 // - uiBrief: what something comes to, and a few rows label by label (a
 //   reply's briefing). uiActions: what's yours to do, a line each.
 // - uiTabs: one of a few (the home's Agents | Projects, a board's columns on a phone), each with what's your move.
+// - uiFilterPick: shows only one of several (a project), picked in a
+//   dropdown under it; it names the one picked, lit, else all of them.
 // - uiSearch: the search box.
 // - uiTool: a tool's icon button in a bar.
 // - uiScore: your score in a word or two (the streak's flame, today's
@@ -472,35 +474,50 @@ function uiActions(items) {
     h("span", { class: "act-text" }, x.text), x.due ? h("span", { class: "act-due" }, x.due) : null)));
 }
 
-// Tabs: one of a few. items: [{key, label, count, title, hue}]; on: the
-// key that's on; pick(key). Each says its count (what's your move there) in
-// a badge; hue: a project's color (todayHue), as a dot before its name.
-// Into el if given (drawn again, the keys kept), else a new one.
-// scroll: one of many (a new chat's projects, Projects' filter), in one row
-// that scrolls sideways, the one that's on brought into view when it
-// changes (a new row: once it's on the page).
+// Tabs: one of a few. items: [{key, label, count, title}]; on: the key
+// that's on; pick(key). Each says its count (what's your move there) in a
+// badge. Into el if given (drawn again, the keys kept), else a new one.
+// scroll: one of many (a new chat's projects), in one row that scrolls
+// sideways, the one that's on brought into view when it changes.
 function uiTabs(items, on, pick, el = null, label = "", { scroll = false } = {}) {
   const box = el || h("div", { class: `seg ui-tabs${scroll ? " scroll" : ""}`, role: "tablist", "aria-label": label || null });
-  const kids = items.map((t) => h("button", { class: `control${t.key === on ? " on" : ""}${t.hue !== undefined ? ` ph-${t.hue}` : ""}`, type: "button",
-                                              role: "tab", "data-tab": t.key, title: t.title || null, "aria-selected": String(t.key === on), onclick: () => pick(t.key) },
-    t.hue !== undefined ? h("span", { class: "ui-tab-dot", "aria-hidden": "true" }) : null,
+  const kids = items.map((t) => h("button", { class: `control${t.key === on ? " on" : ""}`, type: "button", role: "tab", "data-tab": t.key,
+                                              title: t.title || null, "aria-selected": String(t.key === on), onclick: () => pick(t.key) },
     t.label, t.count ? h("span", { class: "tab-count" }, String(t.count)) : ""));
   uiSwap(box, kids);
-  // (Which one it showed last: a property, not an attribute, so a row drawn
-  // again the same is the same, and kept where you scrolled it: todayPatch.)
-  const show = () => {
-    if (box.uiShown === String(on) || !box.clientWidth) return false;
+  if (box.classList.contains("scroll") && box.dataset.shown !== String(on) && box.clientWidth) {
     const at = box.querySelector(".control.on");
     if (at) {
       const r = at.getBoundingClientRect(), v = box.getBoundingClientRect();
       if (r.left < v.left) box.scrollLeft += r.left - v.left - 8;
       else if (r.right > v.right) box.scrollLeft += r.right - v.right + 8;
+      box.dataset.shown = String(on);
     }
-    box.uiShown = String(on);
-    return true;
-  };
-  if (box.classList.contains("scroll") && !show()) requestAnimationFrame(show);
+  }
   return box;
+}
+
+// A filter to one of several (a project), a slot on a bar: its button
+// names the one picked, lit (its color's dot by it: hue), else what all of
+// them are (all), and ▾. A tap opens them under it (uiDropdown): all
+// first, then each (items(): [{key, label, detail, hue}]), the one picked
+// checked; pick(key) told ("" for all). key: which dropdown it is. short:
+// its words where there's little room (a phone), none picked.
+function uiFilterPick({ key, on = "", all, label, short = "", items, pick, hue = null, title = null, allDetail = "" }) {
+  const dot = (n) => h("span", { class: `ui-drop-icon ph-${n}` }, h("span", { class: "ui-dot" }));
+  const rows = () => [{ key: "", label: all, detail: typeof allDetail === "function" ? allDetail() : allDetail }, ...items()].map((it) => ({
+    label: it.label, detail: it.detail || "", on: it.key === on, act: () => pick(it.key),
+    ...(it.key ? { lead: dot(it.hue) } : { icon: "project" }) }));
+  return h("button", { class: `head-btn ui-filter-pick${on ? " on" : ""}`, type: "button", title, "aria-label": title || label,
+                       "aria-haspopup": "menu", "aria-expanded": String(uiDropdownOpen(key)), "data-dropdown": key,
+                       onclick: (e) => {
+                         e.stopPropagation();
+                         if (uiDropdownOpen(key)) return uiDropdownClose();
+                         uiDropdown(e.currentTarget, rows, { label: all, key });
+                       } },
+    on && hue !== null ? h("span", { class: `ph-${hue}` }, h("span", { class: "ui-dot" })) : glyph("project"),
+    h("span", { class: "ui-filter-pick-label" }, short && !on ? [h("span", { class: "ui-filter-pick-long" }, label), h("span", { class: "ui-filter-pick-short" }, short)] : label),
+    glyph("down", "ui-drop-mark"));
 }
 
 // The search box: its icon, the field, and the key that gets there (a

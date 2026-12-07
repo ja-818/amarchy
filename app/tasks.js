@@ -11,6 +11,7 @@
 //
 // The bar: the Ⓐ (the Amarchy menu: Automations, the look, Settings,
 // Keys), Agents | Projects (each with what's your move there), the search,
+// on Projects which project (All projects ▾: today.js projectsPickButton),
 // your score (the streak, today's merges: a tap, your missions), New chat.
 //
 // Everything has its key (? shows them): j / k (or the arrows) from card
@@ -43,6 +44,8 @@ function boardBuild() {
   if (board.tabPicked) store.set("board-tab", board.tab);
   board.switchEl = h("div", { class: "seg ui-tabs board-switch", role: "tablist", "aria-label": "Agents or projects" });
   board.scoreEl = h("span", { class: "board-score" });
+  // Right of the search, on Projects: one project's chats only (today.js projectsPickButton).
+  board.filterEl = h("span", { class: "board-filter", hidden: true });
   // The bar (ui.css .ui-bar), as an open chat's: where you are (the Ⓐ, its
   // menu: Automations, the look, Settings, Keys…; Agents | Projects), what
   // you look for (the search), and the one thing to start.
@@ -53,6 +56,7 @@ function boardBuild() {
       // (On the phone the bar is two rows: where you are and New chat; the search and your score.)
       h("span", { class: "board-break", "aria-hidden": "true" }),
       boardSearchBox(),
+      board.filterEl,
       board.scoreEl,
       board.newBtn = uiAction("plus", "New chat", () => boardNew(), { title: "New chat (Ctrl+Alt+↵)", cls: "board-new-btn" })));
   // New chat, a screen of its own in the home's place (boardCompose).
@@ -275,6 +279,12 @@ function boardKeys(e) {
 function modeButtons() {
   if (!app.view || !board.switchEl) return;
   if (board.scoreEl && typeof missionScore === "function") uiSwap(board.scoreEl, [missionScore()]);
+  if (board.filterEl && typeof projectsPickButton === "function") {
+    const pick = projectsPickButton();
+    uiSwap(board.filterEl, [pick]);
+    board.filterEl.hidden = !pick;
+    if (!pick && uiDropdownOpen("home-project")) uiDropdownClose();
+  }
   uiTabs([{ key: "agents", label: "Agents", count: todayCount(app.view, "agents"), title: "Agents (Tab)" },
           { key: "projects", label: "Projects", count: todayCount(app.view, "projects"), title: "Projects (Tab)" }],
     boardNewShown() ? null : board.tab, boardTab, board.switchEl);

@@ -116,12 +116,13 @@ with what's your move in it on its tab, the same on the phone and on a computer:
   Inside each, the chat you last wrote to comes first. A chat's state (Asks you,
   New, Done) is a label on its card and never moves it, so nothing shifts while you
   read. What waits on you is lit on its card, and counted on the tab.
-  - **One project at a time**: with chats in two projects or more, a row over
-    them: **All**, then each project (in your order, its color's dot, and how
-    many of its chats wait on you). Tap one and Projects shows only its chats;
-    tap it again, or All, for every one. **New chat** from there starts in that
-    project. The tab still counts every project's, and this device keeps your
-    pick.
+  - **One project at a time**: with chats in two projects or more, **All
+    projects ▾** sits on the bar, right of the search (**All** on a phone). Tap
+    it for your projects, in your order, each with its color's dot, its chats
+    and how many wait on you; pick one and Projects shows only its chats, its
+    name lit on the bar. **New chat** from there starts in that project; **All
+    projects** shows every one again. The tab still counts every project's,
+    and this device keeps your pick.
 
 Each tab counts what's your move in it: on Agents, what an agent asks you, your
 agents' cards and your commitments due; on Projects, the chats waiting on you. Your

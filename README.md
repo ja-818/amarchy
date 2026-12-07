@@ -26,8 +26,8 @@ One board says which one needs you and what for. You answer with a tap.
 
 - **A board that says who needs you.** Two tabs, **Agents** and **Projects**, each counting
   what waits on you there. Projects has **At work** (folded, on top), then **Now** and **For
-  later** in the order you decide, what waits on you lit on its card; a tap on a project
-  over them shows only its chats. Agents has all
+  later** in the order you decide, what waits on you lit on its card; **All projects ▾**
+  by the search shows one project's chats only. Agents has all
   your agents on top, a tap to text one, and what they need from you under them. A chat's question shows on its card: answer it
   there, without opening the chat.
 - **New chat, a screen of its own.** The app opens on it, as ChatGPT does: say what you want,
@@ -148,7 +148,7 @@ More in the guide: [On Omarchy](docs/guide.md#on-omarchy).
   agents on top, and under them what they need from you, a line each. **Projects**: your
   chats in **At work** (folded, on top), **Now** (pinned on top) and **For later**, each
   with its name, its project and what it's doing ("Needs your answer", "Working",
-  "Done", "Ready"); over them, a row of your projects to see one at a time. Each tab
+  "Done", "Ready"); **All projects ▾** on the bar shows one project at a time. Each tab
   counts what waits on you there.
 - **New chat**: a screen of its own, what the app opens on: "What do you want to do?", the
   box, and under it the project, where it runs, the model and the effort.

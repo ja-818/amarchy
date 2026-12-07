@@ -12,10 +12,6 @@
 .home-part { display: flex; flex-direction: column; gap: var(--group-gap); min-width: 0; margin-top: 6px; }
 .home .tsec { margin-top: 0; }
 .home-none { flex-wrap: wrap; justify-content: space-between; }
-/* Projects' filter (today.js projectsFilter): All and each project, one row
-   over its chats, scrolling sideways to the page's edges. */
-.home-filter { display: flex; min-width: 0; margin-inline: -12px; }
-.home-filter > .ui-tabs { gap: 6px; padding-inline: 12px; scroll-padding-inline: 12px; }
 /* Agents: every agent's row, one under the other, on top. */
 .home-agents { display: flex; flex-direction: column; gap: var(--card-gap); }
 /* An agent's Board on its row (today.js todayAgentBoard): lit when its
@@ -47,10 +43,14 @@
 .chat-open .tasks-board { display: none; }
 .desk-root:not(.chat-open) .stage { display: none; }
 .board-head { flex: none; }
-/* The bar (ui.css .ui-bar): the Ⓐ, Agents | Projects, the search, your
-   score, New chat (on the phone two rows: the search and the score under). */
+/* The bar (ui.css .ui-bar): the Ⓐ, Agents | Projects, the search, on
+   Projects which project, your score, New chat (on the phone two rows: the
+   search, which project and the score under). */
 .board-break { display: none; }
 .board-score { flex: none; display: inline-flex; }
+/* Which project Projects shows (today.js projectsPickButton): right of the search. */
+.board-filter { flex: 0 1 auto; min-width: 0; display: inline-flex; }
+.board-filter[hidden] { display: none; }
 .board-head-in .board-search { flex: 1; min-width: 0; margin: 0 4px; }
 .board-gap { flex: 1; }
 .board-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; outline: none; }
@@ -82,7 +82,8 @@
   .board-head-in .board-new-btn { margin-left: auto; order: 1; }
   .board-head-in .board-break { display: block; flex-basis: 100%; height: 0; order: 2; }
   .board-head-in .board-search { order: 3; flex: 1 1 0; min-width: 0; margin: 0; }
-  .board-head-in .board-score { order: 4; }
+  .board-head-in .board-filter { order: 4; }
+  .board-head-in .board-score { order: 5; }
   .board-scroll .today { padding-top: 10px; padding-bottom: 40px; }
   .board-new { justify-content: flex-end; padding-top: 10px; padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); }
   .board-new .start-chat { flex: 1; }

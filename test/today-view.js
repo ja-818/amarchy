@@ -4,10 +4,9 @@
 // second row). Each tab counts what's your move in it (Agents: your
 // commitments due, whom to follow up; Projects: a question, a permission, a
 // new reply), and what's yours there counts the same (Agents' Waiting on
-// you; on Projects, the cards lit as yours). No Needs you filter over
-// either tab (the tab's count and Now's are enough); over Projects, with two
-// projects or more, the row that shows one project's chats only
-// (test/project-filter-view.js). Opened at the
+// you; on Projects, the cards lit as yours). Nothing over either tab (no
+// Needs you filter: the tab's count and Now's are enough; which project
+// Projects shows is on the bar: test/project-filter-view.js). Opened at the
 // home, #/today (the bare address is New chat: test/open-new-chat.js).
 // The tab is kept: over a chat opened and back, a board opened and closed,
 // a reload; an old Chats | Tasks is Projects |
@@ -408,11 +407,10 @@ async function sortChecks(p, where) {
   const heads = await p.evaluate(() => [...board.box.querySelectorAll(".tsec .tsec-title")].map((t) => t.textContent));
   check(where, same(heads, ["At work", "Now", "For later"]), `Projects: At work, Now, For later (${heads.join(", ")})`);
   check(where, await p.evaluate(() => { const kids = [...document.querySelector(".board-today .home").children], part = kids[0], in_ = part ? [...part.children] : [];
-    return kids.length === 1 && part.matches(".today-home-projects:not(.tsec)") && in_.length === 4 && in_[0].matches(".home-filter")
-      && in_[1].matches("details.today-working") && !in_[1].open
-      && in_[2].matches("section.today-now") && in_[3].matches("details.today-forlater") && !in_[3].open
+    return kids.length === 1 && part.matches(".today-home-projects:not(.tsec)") && in_.length === 3 && in_[0].matches("details.today-working") && !in_[0].open
+      && in_[1].matches("section.today-now") && in_[2].matches("details.today-forlater") && !in_[2].open
       && !document.querySelector(".board-today .ui-group, .board-today .ui-faces, .board-today .tcard.k-assistant, .board-today .today-waiting, .board-today .today-needs, .board-today .today-progress"); }),
-        "Projects: its projects' row (test/project-filter-view.js), then only your chats: At work, folded, then Now, then For later, folded; no agent on it");
+        "Projects: only your chats: At work on top, folded, then Now, then For later, folded; no agent on it");
   // What's in each: At work what's working and running, pinned first; Now the rest but what's low (all that needs you there); For later what's low.
   const lists = await p.evaluate(() => {
     const x = todayParts(app.view), need = (id) => [...x.asks, ...x.blocked, ...x.fresh].some((s) => s.id === id);
@@ -1158,14 +1156,17 @@ async function phone(browser, port) {
   shapes.phone = await p.evaluate(SHAPE);
   await shotLoops(p, where);
   await sortChecks(p, where);
+  // (On Projects, with two projects: which project, between the search and the score: test/project-filter-view.js.)
   const bar = await p.evaluate(() => { const r = (sel) => document.querySelector(`.board-head-in ${sel}`).getBoundingClientRect();
     const b = r(".ui-brand"), w = r(".board-switch"), n = r(".board-new-btn"), s = r(".board-search"), sc = r(".board-score");
+    const f = document.querySelector(".board-head-in .board-filter:not([hidden])"), fr = f && f.getBoundingClientRect();
     const mid = (x) => (x.top + x.bottom) / 2;
     return { first: Math.abs(w.top - b.top) < 8 && Math.abs(mid(n) - mid(b)) < 8 && w.right <= n.left && n.right <= innerWidth,
              second: s.top >= Math.max(b.bottom, w.bottom, n.bottom) - 1 && Math.abs(mid(sc) - mid(s)) < 8 && sc.left >= s.right - 1 && sc.right <= innerWidth && sc.width > 0,
-             search: Math.round(s.width), fits: document.documentElement.scrollWidth <= innerWidth }; });
-  check(where, bar.first && bar.second && bar.search > 200 && bar.fits,
-        `its bar fits the phone, two rows: the Ⓐ, Agents | Projects and + on one; the search and your score by it on the next; nothing wider than the screen (${JSON.stringify(bar)})`);
+             filter: !fr || (Math.abs(mid(fr) - mid(s)) < 8 && fr.left >= s.right - 1 && fr.right <= sc.left + 1),
+             tab: board.tab, shown: !!f, search: Math.round(s.width), fits: document.documentElement.scrollWidth <= innerWidth }; });
+  check(where, bar.first && bar.second && bar.filter && bar.search > (bar.shown ? 140 : 200) && bar.fits && bar.shown === (bar.tab === "projects"),
+        `its bar fits the phone, two rows: the Ⓐ, Agents | Projects and + on one; the search (on Projects which project by it) and your score on the next; nothing wider than the screen (${JSON.stringify(bar)})`);
   check(where, await p.evaluate(() => getComputedStyle(document.querySelector(".board-search input")).fontSize === "16px"), "the search at 16px: iOS doesn't zoom in on it");
   // + : New chat, its own screen in the board's place (the project under the box), its keyboard up; a tab: the board again.
   const tabWas = await p.evaluate(() => board.tab);
