@@ -59,11 +59,12 @@ function cloudState(m) {
   return words ? { words, tone: "working" } : null;
 }
 
-// What a machine still needs of you there: its Claude or GitHub signed in.
+// What a machine still needs of you there: its Claude, GitHub or Google (for Gemini) signed in.
 function machineNeeds(m) {
   if (!(m.me || m.on) || m.making) return null;
   if (m.claude === "out") return { words: "Sign in to Claude", tone: "ask" };
   if (m.github === "out" && m.cloud) return { words: "Sign in to GitHub", tone: "ask" };
+  if (m.google === "out") return { words: "Sign in to Google", tone: "ask" };
   return null;
 }
 
@@ -83,7 +84,8 @@ function machineCloudParts(m) {
       tailscaleLink("Tailscale's Machines page", "https://login.tailscale.com/admin/machines"));
   }
   const can = m.me || m.on;
-  const rows = [["claude", "Claude", m.claude], ["github", "GitHub", m.github]].filter(([, , v]) => v === "in" || v === "out");
+  const rows = [["claude", "Claude", m.claude], ["github", "GitHub", m.github], ["google", "Google (Gemini)", m.google]]
+    .filter(([, , v]) => v === "in" || v === "out");
   if (can && rows.length) {
     kids.push(h("div", { class: "section" }, "Signed in"));
     for (const [what, label, v] of rows) {
@@ -312,7 +314,7 @@ function cloudSheet(name) {
 // only when the machines did.
 let cloudLiveSig = "";
 function cloudLive() {
-  const sig = JSON.stringify(machinesAll().map((m) => [m.name, m.label, m.on, m.seen, m.update, m.icon, m.claude, m.github, m.making,
+  const sig = JSON.stringify(machinesAll().map((m) => [m.name, m.label, m.on, m.seen, m.update, m.icon, m.claude, m.github, m.google, m.making,
     m.cloud && [m.cloud.step, m.cloud.detail, m.cloud.error, !!m.cloud.remove, m.cloud.monthly]]));
   if (sig === cloudLiveSig) return;
   cloudLiveSig = sig;
@@ -358,20 +360,24 @@ function cloudRemoveSheet(m) {
   sheet({ key: "cloud-remove" }, sheetHead(`Remove ${m.label}?`, c.provider_label || "Cloud machine"), ...kids);
 }
 
-// ---- signing in on a machine: Claude, GitHub
+// ---- signing in on a machine: Claude, GitHub, Google (for Gemini)
 
-async function signinSheet(m, what) {
-  const label = what === "claude" ? "Claude" : "GitHub";
+const SIGNIN_LABELS = { claude: "Claude", github: "GitHub", google: "Google" };
+
+async function signinSheet(m, what, done) {
+  const label = SIGNIN_LABELS[what] || what;
   const path = cloudAt(m, `/api/signin/${what}`);
   const box = h("div", {}, h("p", {}, `Starting ${label}'s sign-in on ${m.label}…`));
   const back = sheet({ key: `signin-${what}` }, sheetHead(`Sign in to ${label}`, `On ${m.label}`), box);
-  let done = false, poll = null;
+  let finished = false, poll = null;
   const code = field({ placeholder: "The code the page gave you", "aria-label": "The code", autocapitalize: "none" }, () => send());
   const finish = (d) => {
-    done = true;
+    finished = true;
     clearInterval(poll);
-    toast(`${label} is signed in on ${m.label}${d && d.who ? ` as ${d.who}` : ""}`);
+    const going = d && Array.isArray(d.restarted) && d.restarted.length;
+    toast(`${label} is signed in on ${m.label}${d && d.who ? ` as ${d.who}` : ""}${going ? ": Gemini goes on" : ""}`);
     closeSheet();
+    if (done) done(d);
   };
   const send = async (btn) => {
     if (!code.value.trim()) { code.focus(); return toast("Paste the code first"); }
@@ -383,14 +389,18 @@ async function signinSheet(m, what) {
     let d;
     try { d = await api(path, { do: "login" }); }
     catch (e) { return box.replaceChildren(h("p", { class: "note" }, e.message), h("button", { class: "control wide", onclick: () => start() }, "Try again")); }
-    if (what === "claude") {
+    if (what === "claude" || what === "google") {
+      const google = what === "google";
       box.replaceChildren(
-        h("p", {}, "1. Open Anthropic's sign-in page and sign in with your Claude account."),
+        h("p", {}, google ? "1. Open Google's sign-in page and sign in with the Google account Gemini uses."
+                          : "1. Open Anthropic's sign-in page and sign in with your Claude account."),
         tailscaleLink("Open the sign-in page", d.url, true),
         h("p", {}, "2. It gives you a code: copy it, and paste it here."),
         code,
         h("button", { class: "control wide accent", onclick: (e) => send(e.currentTarget) }, "Sign in"),
-        h("p", { class: "hint" }, `It signs in ${m.label}'s own Claude: each machine signs in on its own.`));
+        h("p", { class: "hint" }, google
+          ? `It signs in Google Cloud on ${m.label} (gcloud's application default), which Gemini uses there. Your Google Workspace may end it after a while: a Gemini chat then asks you on its card.`
+          : `It signs in ${m.label}'s own Claude: each machine signs in on its own.`));
       if (app.desk) code.focus();
     } else {
       box.replaceChildren(
@@ -400,13 +410,59 @@ async function signinSheet(m, what) {
         tailscaleLink("Open github.com/login/device", d.url, true),
         h("p", { class: "hint" }, `Git on ${m.label} then pushes as you (gh auth setup-git).`));
       poll = setInterval(async () => {
-        if (done || !back.isConnected) return clearInterval(poll);
+        if (finished || !back.isConnected) return clearInterval(poll);
         try { const s = await cloudGet(path); if (s.signed_in) finish(s); else if (s.login && s.login.error) { clearInterval(poll); toast(s.login.error); } }
         catch (e) { /* again in a moment */ }
       }, 2000);
     }
   };
   const was = back.remove.bind(back);
-  back.remove = () => { clearInterval(poll); if (!done) api(path, { do: "cancel" }).catch(() => {}); was(); };
+  back.remove = () => { clearInterval(poll); if (!finished) api(path, { do: "cancel" }).catch(() => {}); was(); };
   start();
+}
+
+// ---- a Gemini chat that waits on a sign-in: the card in its dock
+//
+// Its Gemini can't go on until you sign in (row.signin, from the chat's
+// broker: GeminiAgent.needs_signin in bin/amarchy): "google", Google Cloud's
+// sign-in, done from here (signinSheet); "agy", Gemini's own, in its terminal.
+// What you sent meanwhile waits in its queue; once you're signed in, its
+// machine starts it again with it.
+
+// The card for the chat (chat.js's current()), or null.
+function signinDock(chat) {
+  const what = chat.row && chat.row.signin;
+  if (what !== "google" && what !== "agy") return null;
+  return { card: { kind: "signin", what }, key: `signin:${what}` };
+}
+
+// Sign a chat's Gemini in (its card, its Today card): signed in already
+// (gcloud in a terminal, another chat's card), it just goes on; else
+// Google's sign-in. "agy": its machine starts it again, to try once more.
+async function signinGemini(row) {
+  const m = machineOf(row);
+  const path = cloudAt(m, "/api/signin/google");
+  let d = null;
+  try { d = await api(path, { do: "check" }); } catch (e) { return toast(e.message); }
+  if (d && Array.isArray(d.restarted) && d.restarted.length && (d.signed_in || row.signin === "agy"))
+    return toast(d.signed_in ? `Signed in already${d.who ? ` as ${d.who}` : ""}: Gemini goes on` : "Gemini starts again");
+  if (row.signin === "agy") return toast("Still not signed in: sign in in Gemini's own terminal first");
+  signinSheet(m, "google");
+}
+
+function signinCard(chat, m) {
+  const google = m.what === "google";
+  const where = machineOf(chat.row || chat.id).label;
+  const title = google ? "Sign in to Google again" : "Sign Gemini in";
+  const card = h("div", { class: "card signin", role: "group", tabindex: "-1", "aria-label": title });
+  const go = h("button", { class: "cta primary", type: "button", onclick: () => chat.act(card, () => signinGemini(chat.row), go) },
+    google ? "Sign in to Google" : "Try again");
+  card.append(h("div", { class: "card-head" }, keyIcon(), h("span", { class: "title" }, title)),
+    h("div", { class: "card-text" }, google
+      ? `Gemini can't go on until you do: Google ended its sign-in on ${where}.`
+      : `Gemini can't go on until it's signed in on ${where}: sign in in its own terminal (this chat's menu → Advanced), then try again.`),
+    h("div", { class: "card-note" }, "What you send waits, and goes once it's signed in."),
+    h("div", { class: "card-actions" }, go));
+  if (app.desk) setTimeout(() => { if (card.isConnected && !card.contains(document.activeElement)) go.focus({ preventScroll: true }); }, 50);
+  return card;
 }

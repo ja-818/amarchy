@@ -1,0 +1,234 @@
+# A Gemini chat whose Google sign-in has ended (a Workspace's session length
+# ends gcloud's now and then): it never shows "working" for nothing. Its
+# broker (GeminiAgent) can't start agy's conversation, or a turn fails, on
+# "Authentication required": the chat waits on you to sign in (live's
+# signin, the row's signin, Needs you), what you sent waits in its queue
+# (and in send, for a broker started again), and once you're signed in it
+# goes on, the conversation the same, your message never shown twice. Run
+# against test/fake-agy, signed out while $HOME/.fake-agy-signed-out is there.
+#
+#   python3 test/gemini-signin.py       exits 0 when every check passed
+
+import importlib.machinery, importlib.util, json, os, subprocess, sys, time
+from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import homes      # (test/homes.py: its home gone with it, however it ends)
+home = homes.home("gemini-signin")
+here = Path(__file__).resolve().parent
+fake = here / "fake-agy"
+bindir = Path(home) / "bin"
+bindir.mkdir()
+(bindir / "claude").write_text("#!/bin/sh\nexit 1\n")
+(bindir / "claude").chmod(0o755)
+log = Path(home) / "agy.log"
+env = {**os.environ, "HOME": home, "XDG_STATE_HOME": home + "/state", "XDG_CONFIG_HOME": home + "/config",
+       "AMARCHY_AGY": str(fake), "FAKE_AGY_LOG": str(log), "PATH": f"{bindir}:{os.environ['PATH']}",
+       "AMARCHY_TMUX": "amarchy-test-gemini-signin"}
+for k in ("AMARCHY_SESSION", "AMARCHY", "CLAUDECODE"):
+    env.pop(k, None)
+os.environ.update({k: env[k] for k in ("HOME", "XDG_STATE_HOME", "XDG_CONFIG_HOME", "AMARCHY_AGY", "PATH", "AMARCHY_TMUX")})
+os.environ.pop("AMARCHY_SESSION", None)
+loader = importlib.machinery.SourceFileLoader("amarchy_under_test", str(here.parent / "bin/amarchy"))
+am = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+loader.exec_module(am)
+
+failed = []
+def check(ok, what):
+    print(f"  {'ok  ' if ok else 'FAIL'} {what}")
+    if not ok:
+        failed.append(what)
+
+
+def until(cond, secs=15):
+    end = time.time() + secs
+    while time.time() < end:
+        try:
+            v = cond()
+        except Exception:
+            v = None
+        if v:
+            return v
+        time.sleep(0.05)
+    return None
+
+
+sid = "proj-gem"
+wt = Path(home) / "wt"
+wt.mkdir()
+for d in (am.SESSIONS, am.STATUS):
+    d.mkdir(parents=True, exist_ok=True)
+(am.SESSIONS / f"{sid}.json").write_text(json.dumps({
+    "id": sid, "repo": "proj", "name": "gem", "branch": "gem", "base": "main", "path": str(wt), "engine": "chat",
+    "harness": "gemini", "created": int(time.time()) - 5}))
+am.agent_remember(sid, model="gemini-4-neon", effort="high")
+# Gemini signs in with gcloud's sign-in here (amarchy gemini env), as on a server billed to a Cloud project.
+am.GEMINI_ENV.parent.mkdir(parents=True, exist_ok=True)
+am.GEMINI_ENV.write_text("AGY_ADC_AUTH=true\nGOOGLE_CLOUD_QUOTA_PROJECT=some-project\n")
+signed_out = Path(home) / ".fake-agy-signed-out"
+d = am.claude_dir(sid)
+d.mkdir(parents=True, exist_ok=True)
+
+broker = None
+def start():
+    global broker
+    out = open(Path(home) / "pane.txt", "a")
+    broker = subprocess.Popen([str(here.parent / "bin/amarchy"), "agent", sid], env=env, stdin=subprocess.DEVNULL,
+                              stdout=out, stderr=subprocess.STDOUT, cwd=str(wt))
+    return until(lambda: am.agent_up(sid) and am.agent_live(sid).get("state") == "idle", 20)
+
+
+def stop():
+    try:
+        am.agent_call(sid, {"op": "stop"}, timeout=5)
+    except OSError:
+        pass
+    try:
+        broker.wait(15)
+    except subprocess.TimeoutExpired:
+        broker.kill()
+
+
+def call(r, timeout=20):
+    return am.agent_call(sid, r, timeout=timeout)
+
+
+def live():
+    return am.agent_live(sid)
+
+
+def status():
+    return (am.STATUS / sid).read_text().strip() if (am.STATUS / sid).exists() else ""
+
+
+def records():
+    f = am.transcript(am.session(sid))
+    return [json.loads(l) for l in f.read_text().splitlines()] if f else []
+
+
+def items():
+    return am.app_items(records(), am.session(sid), hidden=[])
+
+
+def you_said():
+    return [i["text"] for i in items() if i["kind"] == "user"]
+
+
+def sent():
+    return [json.loads(l) for l in log.read_text().splitlines()] if log.exists() else []
+
+
+def prompts():
+    return [" ".join(b.get("text", "") for b in e["params"]["prompt"] if b.get("type") == "text")
+            for e in sent() if e.get("method") == "session/prompt"]
+
+
+def queued():
+    return [m.get("text") for m in live().get("queue") or []]
+
+
+def row():
+    return next((r for r in am.session_view() if r["id"] == sid), None)
+
+
+def send_file():
+    try:
+        return (d / "send").read_text()
+    except OSError:
+        return None
+
+
+try:
+    print("signed out as it starts, with your first message")
+    signed_out.touch()
+    (d / "send").write_text("please fix the bug")
+    check(start(), "the broker is up")
+    check(until(lambda: live().get("signin") == "google"), "it waits on you to sign in to Google (live's signin)")
+    check(until(lambda: status() == "waiting"), "the chat waits on you, never 'working' for nothing")
+    check("Authentication required" in (live().get("error") or ""), "agy's words are kept (live's error)")
+    check(queued() == ["please fix the bug"], f"your message waits, shown in its queue: {queued()}")
+    check(send_file() == "please fix the bug", "and in send, for a broker started again")
+    r = row()
+    check(r and r.get("signin") == "google" and r.get("status") == "waiting", "its row says so (signin), for the board")
+    check(am.ask_line(r) == am.SIGNIN_ASK["google"], f"what it asks, in words: {am.ask_line(r)}")
+    check(am.notice_actions(r) == [], "no buttons on a notification: signing in is the app's")
+    check(am.asks_you(r), "it counts as needing you")
+    check(am.gemini_waiting_signin() == [sid], "amarchy knows which Gemini chats wait on a sign-in")
+    check(not prompts(), "nothing was sent to agy")
+
+    print("another message while signed out")
+    res = call({"op": "send", "content": "and also this"})
+    check(res.get("ok") and res.get("queued"), "it's taken, and waits")
+    check(until(lambda: queued() == ["please fix the bug", "and also this"]), f"both wait, in order: {queued()}")
+    check(send_file() == "please fix the bug\n\nand also this", "both kept in send")
+    check(status() == "waiting" and not prompts(), "still waiting on you, nothing sent")
+
+    print("signed in again: the next message starts it")
+    signed_out.unlink()
+    call({"op": "send", "content": "third"})
+    check(until(lambda: prompts() == ["please fix the bug", "and also this", "third"], 30),
+          f"what waited goes first, then this, one turn each: {prompts()}")
+    check(until(lambda: status() == "idle" and live().get("state") == "idle", 20), "idle once done")
+    check(not live().get("signin") and not live().get("error"), "no longer waiting on a sign-in")
+    check(send_file() is None and not queued(), "nothing left waiting")
+    check(you_said() == ["please fix the bug", "and also this", "third"], f"each message shown once: {you_said()}")
+    conv = am.conversation_id(sid)
+    check(len(conv or "") == 36, "agy's conversation is the chat's")
+
+    print("the sign-in ends mid-chat")
+    signed_out.touch()
+    seen = []
+    import threading
+    watching = threading.Event()
+    def watch():
+        while not watching.is_set():
+            seen.append(status())
+            time.sleep(0.005)
+    threading.Thread(target=watch, daemon=True).start()
+    call({"op": "send", "content": "go on please"})
+    check(until(lambda: live().get("signin") == "google"), "the turn ends on it: the chat waits on you to sign in")
+    until(lambda: status() == "waiting")
+    time.sleep(0.3)
+    watching.set()
+    after = seen[next((i for i, x in enumerate(seen) if x != "idle"), len(seen)):]      # (from when it took it)
+    check("idle" not in after, f"never idle (done) on the way: {sorted(set(after))}")
+    check(until(lambda: status() == "waiting"), "Needs you")
+    check(until(lambda: any(i["kind"] == "claude" and "sign in again" in i["text"] for i in items())),
+          "the chat says why it stopped")
+    retry = json.loads((d / "gemini-retry").read_text())
+    check(retry.get("content") == "go on please", "the message it stopped on is kept to try again")
+
+    print("signed in: started again (as gemini_reload does), it goes on from that message")
+    signed_out.unlink()
+    stop()
+    check(start(), "started again")
+    check(until(lambda: prompts().count("go on please") == 2, 20), "agy is given the message again")
+    check(until(lambda: any(i["kind"] == "claude" and "Echo: go on please" in i["text"] for i in items())), "and answers it")
+    check(until(lambda: status() == "idle", 20) and not live().get("signin"), "idle, signed in")
+    check(you_said().count("go on please") == 1, "your message shown once")
+    check(am.conversation_id(sid) == conv, "the same conversation")
+    check(not (d / "gemini-retry").exists(), "nothing left to try again")
+
+    print("signed out as a chat with a conversation starts again")
+    stop()
+    signed_out.touch()
+    (d / "send").write_text("after the restart")
+    check(start(), "up")
+    check(until(lambda: live().get("signin") == "google") and until(lambda: status() == "waiting"), "it waits on you to sign in")
+    check(am.conversation_id(sid) == conv, "its conversation is kept, never a new one for a sign-in")
+    check(not any(e.get("method") == "session/new" for e in sent()[-3:]), "no new conversation tried")
+    check(queued() == ["after the restart"], "your message waits")
+    print("signed in, started again")
+    signed_out.unlink()
+    stop()
+    check(start(), "up")
+    check(until(lambda: "after the restart" in prompts(), 20), "what waited goes in")
+    check(until(lambda: status() == "idle", 20) and am.conversation_id(sid) == conv, "on the same conversation, idle")
+    check(you_said().count("after the restart") == 1, "shown once")
+finally:
+    try:
+        stop()
+    except Exception:
+        pass
+
+print(f"\n{'FAILED: ' + str(len(failed)) if failed else 'all passed'}")
+sys.exit(1 if failed else 0)

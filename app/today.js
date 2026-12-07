@@ -398,7 +398,7 @@ function todayPermit(s, choice) {
 // it lights under the pointer and under the keys, as one. Sections are the
 // same too: a small head with a count, folded or not.
 
-const TODAY_PILLS = { ask: "Asks you", permission: "Permission", secret: "A secret", blocked: "Blocked", done: "Done",
+const TODAY_PILLS = { ask: "Asks you", permission: "Permission", secret: "A secret", signin: "Sign in", blocked: "Blocked", done: "Done",
                       working: "Working" };
 
 // What it runs while its turn is over: "Running · Run the e2e tests", cut
@@ -415,7 +415,7 @@ function todayStatePill(s) {
   if (off) return uiPill(off, "quiet", { long: true });
   if (uiMoving(s)) return uiMovePill(s);      // moving to another machine: nothing else until it's there
   if (s.status === "waiting" || (s.secret_asks || []).length || (s.status !== "working" && (t.asks || []).length && !todayIsAnswered(s)))
-    return uiPill(s.permission ? "Permission" : "Asks you", "ask");
+    return uiPill(s.signin ? "Sign in" : s.permission ? "Permission" : "Asks you", "ask");
   if (s.status === "working") return uiPill("Working", "working");
   if (s.status === "running") return todayRunningPill(s);
   if (s.interrupted) return todayInterruptedPill(s);
@@ -462,10 +462,12 @@ function todayAskParts(s) {
   const qs = s.status !== "waiting" ? (t.asks || []).filter((q) => (q.options || []).length).slice(0, 3) : [];
   if (!qs.length) {
     const secret = (s.secret_asks || []).length;
-    const tone = secret ? "secret" : s.permission ? "permission" : "ask";
+    const signin = !secret && s.signin;     // Gemini can't go on until you sign in (cloud.js's signinGemini)
+    const tone = secret ? "secret" : signin ? "signin" : s.permission ? "permission" : "ask";
     return { pill: uiPill(TODAY_PILLS[tone], "ask"),
       body: [h("p", { class: "tcard-text" }, secret ? "Asks you for a secret" : s.asks || "Needs your answer")],
       actions: s.permission ? [uiButton("Allow", () => todayPermit(s, "allow"), false, "today-opt"), uiButton("Deny", () => todayPermit(s, "deny"), false, "today-opt"), uiButton("Open", () => todayOpen(s)), uiPreview(s)]
+             : signin ? [uiButton(signin === "google" ? "Sign in" : "Try again", () => signinGemini(s), true), uiButton("Open", () => todayOpen(s)), uiPreview(s)]
                             : [uiButton("Answer", () => todayOpen(s), true), uiPreview(s)] };
   }
   const key = JSON.stringify(qs);

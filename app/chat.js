@@ -3157,6 +3157,9 @@ class Chat {
     // A secret Claude asks for (amarchy secret ask): secrets.js's card, first.
     const secret = typeof secretDock === "function" ? secretDock(this) : null;
     if (secret) return secret;
+    // Gemini can't go on until you sign in (its Google sign-in ended): cloud.js's card.
+    const signin = typeof signinDock === "function" ? signinDock(this) : null;
+    if (signin) return signin;
     if (this.engine === "chat") {
       const pending = this.live && Array.isArray(this.live.pending) ? this.live.pending.filter((q) => !this.answeredAsk(q.request_id)) : [];
       const p = pending[0];
@@ -3197,8 +3200,11 @@ class Chat {
     if (off) kids.push(h("div", { class: "dock-note machine-off", role: "status" }, glyph("machine", "machine"),
       h("span", {}, `${off}: what you send goes once ${machineOf(this.row || this.id).label} is back.`)));
     if (uiMoving(this.row)) kids.push(uiMoveNote(this.row, { dock: true }));
-    else if (now && now.card) kids.push(this.card(now.card));
-    else if (now && now.note) kids.push(h("div", { class: "dock-note" }, now.note));
+    else if (now && now.card) {
+      kids.push(this.card(now.card));
+      // Waiting on a sign-in (cloud.js's card) isn't a question: what you sent waits under it, and you can add to it.
+      if (now.card.kind === "signin" && this.view.composer) kids.push(this.queueEl, this.box);
+    } else if (now && now.note) kids.push(h("div", { class: "dock-note" }, now.note));
     else if (now && now.exited && this.engine !== "chat") {
       kids.push(this.cardShell("question", `${this.who()} stopped`, "Start it again to go on where you left off.",
         h("div", { class: "card-actions" }, h("button", { class: "cta primary", type: "button",
@@ -3254,12 +3260,14 @@ class Chat {
     const queue = live && Array.isArray(live.queue) ? live.queue : [];
     // Queued now: the broker has it, so it's no longer only ours.
     for (const q of queue) { const out = this.outbox.find((o) => o.key === outKey(q.text || "")); if (out) this.outDone(out); }
+    // (Gemini waiting on a sign-in: it goes once that's done, not at a turn's end.)
+    const until = this.row && this.row.signin ? `Will send once ${this.who()} is signed in` : `Will send when ${this.who()} finishes`;
     const kids = queue.map((q) => {
       const pics = q.images ? (q.images === 1 ? "an image" : `${q.images} images`) : "";
       const btn = (label, fn, aria) => h("button", { class: "text-btn", type: "button", "aria-label": aria, onclick: fn }, label);
       return h("div", { class: "queued" },
         icon("clock"), h("div", { class: "text" }, h("div", { class: "what" }, q.text || (pics ? pics.charAt(0).toUpperCase() + pics.slice(1) : "")),
-          h("div", { class: "when" }, `Will send when ${this.who()} finishes${q.text && pics ? ` · with ${pics}` : ""}`)),
+          h("div", { class: "when" }, `${until}${q.text && pics ? ` · with ${pics}` : ""}`)),
         btn("Send now", () => this.sendNow(q), "Send it now"),
         btn("Edit", () => this.editQueued(q), "Edit it"),
         h("button", { class: "cbtn small", type: "button", "aria-label": "Don't send it", title: "Don't send it",
@@ -3268,7 +3276,7 @@ class Chat {
     // Sent while it works, not in the broker's queue yet: there already.
     for (const o of this.outbox) if (o.queued) kids.push(h("div", { class: "queued sending" }, icon("clock"),
       h("div", { class: "text" }, h("div", { class: "what" }, o.text || (o.shots.length === 1 ? "An image" : `${o.shots.length} images`)),
-        h("div", { class: "when" }, `Will send when ${this.who()} finishes`))));
+        h("div", { class: "when" }, until))));
     const n = live && live.attachments;
     if (n) kids.push(h("div", { class: "queued images" }, icon("image"),
       h("div", { class: "text" }, h("div", { class: "what" }, n === 1 ? "An image goes with your next message" : `${n} images go with your next message`))));
@@ -3473,6 +3481,7 @@ class Chat {
 
   card(m) {
     const card = m.kind === "secret" ? secretCard(this, m)      // secrets.js
+               : m.kind === "signin" ? signinCard(this, m)      // cloud.js
                : m.kind === "question" ? this.questionCard(m) : m.kind === "permission" ? this.permissionCard(m)
                : m.kind === "plan" ? this.planAsk(m) : this.choiceCard(m);
     if (m.id && m.kind !== "secret") card.dataset.ask = String(m.id);

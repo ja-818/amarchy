@@ -3546,8 +3546,15 @@ def pane_loop(pane, procs):
 
 
 def pane_claude(pane, procs):
-    """The pid of the Claude Code running in a session's pane, if it is."""
-    return next((p for p in descendants(pane["pid"], procs) if procs[p][1] == "claude"), None)
+    """The pid of the agent running in a session's pane, if it is: its
+    Claude Code, or a Gemini chat's agy (the broker's own, or its classic
+    terminal's: never one an agent runs as a command, further down)."""
+    kids = descendants(pane["pid"], procs)
+    found = next((p for p in kids if procs[p][1] == "claude"), None)
+    if found:
+        return found
+    near = {pane["pid"], *(p for p in kids if procs[p][0] == pane["pid"])}
+    return next((p for p in kids if procs[p][1] == "agy" and procs[p][0] in near), None)
 
 
 def take(f):
@@ -6619,6 +6626,9 @@ def session_view():
         s["unseen"] = s["status"] == "idle" and not s.get("setup") and not s["interrupted"] and unseen(s["id"])
         # The secrets its Claude asks you for (amarchy secret ask): a card each.
         s["secret_asks"] = secret_asks(s["id"])
+        # A Gemini chat that can't go on until you sign in (GeminiAgent.needs_signin):
+        # "google" (its card signs in from the app) or "agy" (its own, in its terminal).
+        s["signin"] = live.get("signin") if s["status"] == "waiting" and live.get("signin") in ("google", "agy") else None
         # Its work merged (merge_scan): when last, how many times, what's new since.
         s["merged"] = chat_merged(s["id"], merges)
         # Moving to another machine (see "moving a chat"), or what stopped it.
@@ -9239,8 +9249,8 @@ def notice_actions(s, pending=None, prefix=""):
         return [{"label": "Allow", "path": answer, "body": {"request_id": rid, "choice": "allow"}},
                 {"label": "Deny", "path": answer, "body": {"request_id": rid, "choice": "deny"}}]
     if s.get("status") == "waiting":
-        if any(a.get("waiting") for a in s.get("secret_asks") or [] if isinstance(a, dict)):
-            return []       # a secret: only in the app, never on a notification
+        if any(a.get("waiting") for a in s.get("secret_asks") or [] if isinstance(a, dict)) or s.get("signin"):
+            return []       # a secret or a sign-in: only in the app, never on a notification
         first = (pending or [None])[0]
         if isinstance(first, dict) and first.get("request_id"):
             rid, tool = first["request_id"], first.get("tool")
@@ -13997,7 +14007,8 @@ def app_watch(st):
                     "engine_problem": protocol_problem(), "today": today_view(), "needs": needs_you(ss),
                     "missions": missions_view(), "ghostty": ghostty_here(), "moved": moved_shared(),
                     # A cloud machine (track F): the ones made here, and this machine's sign-ins.
-                    "cloud": cloud_view(), "signin": {"claude": signin_brief("claude"), "github": signin_brief("github")}}
+                    "cloud": cloud_view(), "signin": {"claude": signin_brief("claude"), "github": signin_brief("github"),
+                                                         "google": signin_brief("google")}}
         except Exception as e:      # a half-written file, say: the next second will do
             print(f"amarchy app: couldn't read the sessions: {e}", file=sys.stderr)
             time.sleep(1)
@@ -14051,6 +14062,11 @@ def secret_words(name):
     return SECRET_WORDS.get(name) or name
 
 
+# What a Gemini chat waiting on a sign-in asks you (ask_line; the app's card says the same).
+SIGNIN_ASK = {"google": "Sign in to Google again: Gemini can't go on until you do",
+              "agy": "Sign Gemini in: it can't go on until you do"}
+
+
 def ask_line(s):
     """What a session waits on you for, in words a notification and the list
     say: the secret its Claude asks for first (as its card comes first), else
@@ -14062,6 +14078,8 @@ def ask_line(s):
         return f"Needs your {secret_words(asks[0].get('name'))}" + (f": {why}" if why else "")
     if s.get("status") != "waiting":
         return ""
+    if s.get("signin"):
+        return SIGNIN_ASK.get(s["signin"]) or SIGNIN_ASK["google"]
     pending = app_asking(s)
     if pending:
         more = len(pending) - 1
@@ -17159,6 +17177,8 @@ def hello():
             "dictation": {"ready": dictate_ready(), "engine": DICTATE_MODEL["name"]},
             # A cloud machine (track F): its Claude and GitHub signed in, and whether amarchy made it in a cloud.
             "claude": signin_brief("claude"), "github": signin_brief("github"), "cloud": cloud_self(),
+            # Google's sign-in for Gemini (gcloud's): out, its chats wait on you to sign in again.
+            "google": signin_brief("google"),
             # Whether a chat on Gemini can run here (see "Gemini"), and on which models: another
             # machine's new chat offers them (a chat made there), and a Gemini chat moves only here if so.
             "gemini": gemini_brief()}
@@ -17931,7 +17951,7 @@ def board_view(st):
     own = cloud_self()
     machines = [{"name": me, "label": machine_label(), "icon": machine_icon(), "me": True, "on": True, "since": None, "error": None,
                  "update": None, "version": amarchy_version(), "seen": True,
-                 "claude": signin.get("claude"), "github": signin.get("github"),
+                 "claude": signin.get("claude"), "github": signin.get("github"), "google": signin.get("google"),
                  "cloud": cloud_brief(own) if own else None, "gemini": gemini_brief(),
                  "projects": [{"name": p["name"], "github": p.get("github")} for p in view.get("projects") or []]}]
     sessions = list(view.get("sessions") or [])
@@ -17952,6 +17972,7 @@ def board_view(st):
                          "version": h.get("version") or "", "seen": bool(p.get("sessions") or p.get("at")),
                          "claude": h.get("claude") if h.get("claude") in ("in", "out") else None,
                          "github": h.get("github") if h.get("github") in ("in", "out") else None,
+                         "google": h.get("google") if h.get("google") in ("in", "out") else None,
                          "cloud": ({**made[name], "made_here": True} if name in made else
                                    cloud_brief(h["cloud"]) if isinstance(h.get("cloud"), dict) else None),
                          "gemini": gemini_of(h),
@@ -17973,7 +17994,7 @@ def board_view(st):
             continue
         machines.append({"name": r["name"], "label": r["name"], "me": False, "icon": "cloud", "on": False, "since": None,
                          "error": None, "update": None, "version": "", "seen": False, "making": True,
-                         "claude": None, "github": None, "projects": [], "cloud": {**r, "made_here": True}})
+                         "claude": None, "github": None, "google": None, "projects": [], "cloud": {**r, "made_here": True}})
     # Moved chats (see "moving a chat"): every machine's, each old key to
     # the one it's under now; and one that moved a moment ago, as it was,
     # under its new key, until its new machine's list has it (its card keeps
@@ -21498,20 +21519,67 @@ def cmd_cloud(args, as_json=False):
     return fail(usage("machines") or "usage: amarchy machines cloud [list|providers|regions|sizes|token|add|status|remove|user-data]")
 
 
-# ---- signing in on a machine: Claude, GitHub
+# ---- signing in on a machine: Claude, GitHub, Google (for Gemini)
 #
-# A machine's Claude (and its gh, for GitHub) signs in on that machine, from
-# the app: its sheet's Sign in starts the CLI's own sign-in there, in a tmux
-# of its own (amarchy-signin: it outlives the app server's restarts), reads
-# the link it prints, and the app shows it. Claude's page then gives a code,
-# pasted in the app and typed into it; GitHub's asks for a code amarchy
-# shows, and ends by itself. Never a credential copied between machines.
+# A machine's Claude (and its gh, for GitHub; its gcloud, for Gemini) signs
+# in on that machine, from the app: its sheet's Sign in starts the CLI's own
+# sign-in there, in a tmux of its own (amarchy-signin: it outlives the app
+# server's restarts), reads the link it prints, and the app shows it.
+# Claude's and Google's pages then give a code, pasted in the app and typed
+# into it; GitHub's asks for a code amarchy shows, and ends by itself. Never
+# a credential copied between machines.
+#
+# Google's is gcloud's application-default sign-in, which agy uses when
+# `amarchy gemini env` says AGY_ADC_AUTH (gemini_via_gcloud). A Workspace
+# account's session length ends it now and then (gcloud then says
+# "Reauthentication failed"): a Gemini chat that can't go on for it asks you
+# on its card (GeminiAgent.needs_signin), and once you're signed in again it
+# starts again with what you said (gemini_signed_in).
 
 SIGNIN_DIR = STATE / "signin"
 SIGNIN_TMUX = f"{TMUX_SOCKET}-signin"      # its own tmux server (a test's amarchy: its own too)
-SIGNIN_WHAT = ("claude", "github")
+SIGNIN_WHAT = ("claude", "github", "google")
 SIGNIN_ENDED = "[amarchy: it ended, exit "     # what its screen says once the sign-in's CLI is done
+SIGNIN_GOOGLE_EVERY = 300       # seconds between reading Google's (gcloud is slow to start)
 _signin_memo = {}       # what -> (when, {"signed_in", "who", "plan"})
+
+
+def gcloud_env():
+    """gcloud's environment for Google's sign-in: its config folder as agy
+    reads it (CLOUDSDK_CONFIG, if `amarchy gemini env` sets one)."""
+    env = {**clean_env(), "CLOUDSDK_CORE_DISABLE_PROMPTS": "1"}
+    conf = gemini_env_file().get("CLOUDSDK_CONFIG")
+    if conf:
+        env["CLOUDSDK_CONFIG"] = os.path.expanduser(conf)
+    return env
+
+
+def google_status(was=None):
+    """Google's sign-in for Gemini (gcloud's application default): {signed_in
+    (None: not how Gemini signs in here, or not known), who, plan}."""
+    out = {"signed_in": None, "who": None, "plan": None}
+    if not (agy_path() and gemini_via_gcloud() and shutil.which("gcloud")):
+        return out
+    try:
+        r = subprocess.run(["gcloud", "auth", "application-default", "print-access-token"], capture_output=True,
+                           text=True, timeout=45, stdin=subprocess.DEVNULL, env=gcloud_env())
+    except (OSError, subprocess.TimeoutExpired):
+        return was or out
+    token, said = r.stdout.strip(), r.stdout + r.stderr
+    if r.returncode == 0 and token and "\n" not in token:
+        who = (was or {}).get("who") if (was or {}).get("signed_in") else None
+        if not who:
+            try:
+                q = urllib.parse.urlencode({"access_token": token})
+                with urllib.request.urlopen(f"https://oauth2.googleapis.com/tokeninfo?{q}", timeout=10) as f:
+                    who = (json.loads(f.read() or b"{}") or {}).get("email")
+            except (OSError, ValueError):
+                who = None
+        return {"signed_in": True, "who": who if isinstance(who, str) else None, "plan": None}
+    if re.search(r"(?i)reauth|application-default login|invalid_grant|invalid_rapt|default credentials|"
+                 r"credentials were not found|could not automatically determine credentials|revoked|expired", said):
+        return {"signed_in": False, "who": None, "plan": None}
+    return was or out       # offline, say: as it was
 
 
 def signin_tmux(*args):
@@ -21534,7 +21602,7 @@ def signin_tmux(*args):
 def signin_status(what, fresh=False):
     """Whether it's signed in there: {signed_in (None: not installed), who, plan}."""
     hit = _signin_memo.get(what)
-    if hit and not fresh and time.time() - hit[0] < 60:
+    if hit and not fresh and time.time() - hit[0] < (SIGNIN_GOOGLE_EVERY if what == "google" else 60):
         return hit[1]
     out = {"signed_in": None, "who": None, "plan": None}
     if what == "claude" and shutil.which("claude"):
@@ -21548,6 +21616,8 @@ def signin_status(what, fresh=False):
                        "plan": d.get("subscriptionType") if d["loggedIn"] else None}
         except (OSError, ValueError, subprocess.TimeoutExpired):
             pass
+    elif what == "google":
+        out = google_status(hit[1] if hit else None)
     elif what == "github" and shutil.which("gh"):
         try:
             r = subprocess.run(["gh", "auth", "status", "--hostname", "github.com"], capture_output=True, text=True,
@@ -21567,20 +21637,59 @@ def signin_brief(what):
     """hello's "claude" / "github": in, out, or None (not there). As last
     read (the app server's signin_tend_loop keeps it fresh)."""
     hit = _signin_memo.get(what)
-    s = hit[1] if hit and time.time() - hit[0] < 180 else signin_status(what)
+    keep = SIGNIN_GOOGLE_EVERY + 120 if what == "google" else 180
+    s = hit[1] if hit and time.time() - hit[0] < keep else signin_status(what)
     return None if s["signed_in"] is None else "in" if s["signed_in"] else "out"
 
 
 def signin_tend_loop(st):
-    """Whether Claude and GitHub are signed in here, read again each minute
-    (the board and hello say it; a sign-in from the app reads it at once)."""
+    """Whether Claude, GitHub and Google are signed in here, read again each
+    minute (Google's every SIGNIN_GOOGLE_EVERY): the board and hello say it;
+    a sign-in from the app reads it at once. Google's signed in again some
+    other way (gcloud in a terminal): the Gemini chats that wait on it go on."""
+    google_at = 0
     while True:
         for what in SIGNIN_WHAT:
+            if what == "google" and time.time() - google_at < SIGNIN_GOOGLE_EVERY and not gemini_waiting_signin():
+                continue
             try:
-                signin_status(what, fresh=True)
+                was = (_signin_memo.get(what) or (0, {}))[1].get("signed_in")
+                now = signin_status(what, fresh=True)["signed_in"]
+                if what == "google":
+                    google_at = time.time()
+                    # Only as it comes back: one that still can't (agy wants more) waits on you, never started again and again.
+                    if now and was is not True and gemini_waiting_signin():
+                        gemini_signed_in()
+                    elif now is False and was is not False:
+                        print("amarchy app: Google's sign-in for Gemini has ended: sign in again from the app",
+                              file=sys.stderr, flush=True)
             except Exception as e:      # never stops the app
                 print(f"amarchy app: sign-in: {e}", file=sys.stderr, flush=True)
         time.sleep(60)
+
+
+def gemini_waiting_signin():
+    """This machine's Gemini chats that wait on you to sign in (their live's
+    signin, GeminiAgent.needs_signin): their ids."""
+    out = []
+    for s in sessions():
+        if harness(s) != "gemini":
+            continue
+        live = agent_live(s["id"])
+        # (Or one whose broker is from before it said so: couldn't start, for a sign-in.)
+        if live.get("signin") or (live.get("state") not in (None, "exited") and not live.get("conversation")
+                                  and gemini_signin_error(live.get("error"))):
+            out.append(s["id"])
+    return out
+
+
+def gemini_signed_in():
+    """You signed Gemini in again: each chat that waited on it starts again
+    (claude-reload --signed-in), with what you said meanwhile."""
+    ids = gemini_waiting_signin()
+    for sid in ids:
+        detach([ENTRY, "claude-reload", sid, "--signed-in"])
+    return ids
 
 
 def signin_state(what):
@@ -21622,13 +21731,27 @@ def signin_start(what):
         raise CloudError("Claude Code isn't installed on this machine")
     if what == "github" and not shutil.which("gh"):
         raise CloudError("gh (GitHub's CLI) isn't installed on this machine: install it, then sign in")
+    if what == "google":
+        if not gemini_via_gcloud():
+            raise CloudError("Gemini signs in with agy's own sign-in here, not Google Cloud's: open a Gemini chat's "
+                             "terminal (its menu → Advanced) and sign in there")
+        if not shutil.which("gcloud"):
+            raise CloudError("gcloud (Google Cloud's CLI) isn't installed on this machine: install it, then sign in")
     signin_tmux("kill-session", "-t", f"={what}")
     argv = (["claude", "auth", "login", "--claudeai"] if what == "claude" else
-            ["gh", "auth", "login", "--hostname", "github.com", "--git-protocol", "https", "--web", "--skip-ssh-key"])
-    env = {**clean_env(), "BROWSER": "true", "GH_BROWSER": "true", "TERM": "xterm-256color"}
+            ["gh", "auth", "login", "--hostname", "github.com", "--git-protocol", "https", "--web", "--skip-ssh-key"]
+            if what == "github" else
+            # (The project Gemini bills is amarchy gemini env's GOOGLE_CLOUD_QUOTA_PROJECT, when it says one:
+            # not gcloud's own project written into the sign-in.)
+            ["gcloud", "auth", "application-default", "login", "--no-launch-browser",
+             *(["--disable-quota-project"] if gemini_env_file().get("GOOGLE_CLOUD_QUOTA_PROJECT") else [])])
+    env = {**(gcloud_env() if what == "google" else clean_env()), "BROWSER": "true", "GH_BROWSER": "true",
+           "TERM": "xterm-256color"}
+    env.pop("CLOUDSDK_CORE_DISABLE_PROMPTS", None)      # (its one prompt is the code)
     r = signin_tmux("new-session", "-d", "-s", what, "-x", "250", "-y", "50",
                     *(f"-e{k}={v}" for k, v in env.items() if k in ("HOME", "PATH", "LANG", "BROWSER", "GH_BROWSER",
-                                                                       "XDG_CONFIG_HOME", "CLAUDE_CONFIG_DIR", "GH_CONFIG_DIR")),
+                                                                       "XDG_CONFIG_HOME", "CLAUDE_CONFIG_DIR", "GH_CONFIG_DIR",
+                                                                       "CLOUDSDK_CONFIG")),
                     shlex.join(argv) + f"; echo; echo {shlex.quote(SIGNIN_ENDED)}$?']'; sleep 300")
     if r.returncode != 0:
         raise CloudError(f"couldn't start the sign-in ({gist(r.stderr) or 'tmux'})")
@@ -21640,6 +21763,15 @@ def signin_start(what):
         if what == "claude":
             m = re.search(r"https://(?:claude\.(?:com|ai)|console\.anthropic\.com|platform\.claude\.com)/\S*oauth/authorize\S+", screen)
             url = m.group(0) if m else None
+        elif what == "google":
+            # On a Google Cloud VM it asks first whether to sign in as you, not as the VM: yes (agy can't use the VM's).
+            if not asked and re.search(r"Do you want to continue \(Y/n\)\?", screen):
+                signin_tmux("send-keys", "-t", f"={what}:", "-l", "Y")
+                signin_tmux("send-keys", "-t", f"={what}:", "Enter")
+                asked = True
+            # (Whole once it asks for the code: the link comes before.)
+            m = re.search(r"https://accounts\.google\.com/o/oauth2/\S*auth\?\S+", screen)
+            url = m.group(0) if m and re.search(r"(?i)verification code|authorization code", screen) else None
         else:
             m = re.search(r"one-time code:\s*([A-Z0-9]{4}-[A-Z0-9]{4})", screen)
             code = m.group(1) if m else code
@@ -21667,8 +21799,8 @@ def signin_code(what, code):
     """Claude's: the code Anthropic's page gave, typed into its sign-in;
     then whether it took (signed in, or what it said)."""
     code = (code or "").strip()
-    if what != "claude":
-        raise CloudError("only Claude's sign-in takes a code (GitHub's ends by itself)")
+    if what not in ("claude", "google"):
+        raise CloudError("only Claude's and Google's sign-ins take a code (GitHub's ends by itself)")
     if not code or len(code) > 1000 or any(c.isspace() for c in code):
         raise CloudError("paste the code the sign-in page gave you")
     if not signin_live(what):
@@ -21681,7 +21813,7 @@ def signin_code(what, code):
         time.sleep(1)
         screen = signin_screen(what)
         after = screen[len(before):] if screen.startswith(before[:200]) else screen
-        if re.search(r"(?i)login successful|logged in|signed in", after):
+        if re.search(r"(?i)login successful|logged in|signed in|credentials saved", after):
             break
         bad = re.search(r"(?i)(invalid[^\n]*|error[^\n]*|expired[^\n]*|failed[^\n]*)", after)
         if bad and not re.search(r"(?i)paste code", bad.group(1)):
@@ -21694,6 +21826,8 @@ def signin_code(what, code):
     if s["signed_in"]:
         signin_tmux("kill-session", "-t", f"={what}")
         (SIGNIN_DIR / f"{what}.json").unlink(missing_ok=True)
+        if what == "google":
+            s = {**s, "restarted": gemini_signed_in()}
         return s
     raise CloudError("it isn't signed in yet: check the code, or start again")
 
@@ -21701,6 +21835,17 @@ def signin_code(what, code):
 def signin_cancel(what):
     signin_tmux("kill-session", "-t", f"={what}")
     (SIGNIN_DIR / f"{what}.json").unlink(missing_ok=True)
+
+
+def signin_check(what):
+    """Read it again now (signed in some other way: gcloud in a terminal);
+    Google's signed in, the Gemini chats that wait on it go on."""
+    signin_status(what, fresh=True)
+    s = dict(signin_state(what))
+    # (Signed in with agy's own sign-in instead, in its terminal: they start again to try, as you asked.)
+    if what == "google" and (s.get("signed_in") or not gemini_via_gcloud()):
+        s["restarted"] = gemini_signed_in()
+    return s
 
 
 # ---- end of a cloud machine (track F)
@@ -22844,8 +22989,10 @@ def app_handler(st, users, address):
             return self.error(403, why) if why else self.send(200, {})
 
         def signin_post(self, what, data):
-            """POST /api/signin/<claude|github> {do: login | code (code) | cancel}."""
+            """POST /api/signin/<claude|github|google> {do: login | code (code) | cancel | check}."""
             try:
+                if data.get("do") == "check":
+                    return self.send(200, signin_check(what))
                 if data.get("do") == "login":
                     return self.send(200, signin_start(what))
                 if data.get("do") == "code":
@@ -22856,7 +23003,7 @@ def app_handler(st, users, address):
                     return self.send(200, signin_state(what))
             except CloudError as e:
                 return self.error(409, str(e))
-            return self.error(400, "do: login, code or cancel")
+            return self.error(400, "do: login, code, cancel or check")
 
         def machines_post(self, data):
             """Settings → Machines: {action: add, target} (a name on your
@@ -23512,7 +23659,7 @@ def app_handler(st, users, address):
                 return self.send(200, {"found": machines_found()})
             if path in ("/api/cloud", "/api/cloud/options"):    # Add a cloud machine (track F; see "a cloud machine")
                 return self.cloud_get(path)
-            if re.fullmatch(r"/api/signin/(claude|github)", path):     # signing in here, to Claude or GitHub
+            if re.fullmatch(r"/api/signin/(claude|github|google)", path):     # signing in here, to Claude, GitHub or Google (Gemini)
                 return self.send(200, signin_state(path.rsplit("/", 1)[1]))
             if path == "/api/state":
                 view = dict(board_view(st))
@@ -24085,7 +24232,7 @@ def app_handler(st, users, address):
                     return self.error(409, f"{machine_label()} isn't a cloud machine amarchy made")
                 cloud_leave()
                 return self.send(200, {"leaving": True})
-            if re.fullmatch(r"/api/signin/(claude|github)", self.path):    # signing in here, to Claude or GitHub
+            if re.fullmatch(r"/api/signin/(claude|github|google)", self.path):    # signing in here, to Claude, GitHub or Google (Gemini)
                 return self.signin_post(self.path.rsplit("/", 1)[1], self.body())
             big = self.path in ("/api/clip", "/api/assistant/picture", "/api/sound/add", "/api/look/wallpaper", "/api/new") \
                 or bool(re.fullmatch(r"/api/session/[^/]+/(send|agent/picture)", self.path))      # images, on the chat engine; an agent's picture
@@ -28536,6 +28683,32 @@ def claude_reload(sid, asked=False):
     return 0
 
 
+def gemini_reload(sid):
+    """amarchy claude-reload <id> --signed-in: a Gemini chat that waited on
+    you to sign in (its live's signin) starts again now, so agy signs in
+    anew, picks its conversation up, and goes on with what you said
+    meanwhile (its queue, kept in send as it stops). Asleep or stopped, its
+    next message starts it as well."""
+    s = session(sid)
+    if not s or sid not in gemini_waiting_signin():
+        return 0
+    held = open(claude_dir(sid) / "signin-reload.lock", "a")
+    try:
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        held.close()
+        return 0        # one under way already
+    pane = host_pane(s)
+    if not pane or asleep_since(sid) is not None:
+        return 0
+    stop_claude(pane)
+    until = time.time() + 10
+    while claude_driver(sid) and time.time() < until:
+        time.sleep(0.1)
+    host_respawn(session(sid) or s)
+    return 0
+
+
 def human_message(text):
     """Whether a message in your name is one you wrote, not one Claude Code
     put there: a background task that ended, a message from another session,
@@ -29356,7 +29529,9 @@ class Agent:
         self.changed(True)
         # The Stop hook says idle (and done) after a turn that ended on its
         # own; one you stopped, or one that failed, ends without it.
-        self.status_as(lambda: "idle" if not self.busy and not self.live["pending"] and not self.queue else None, done=not stopped)
+        # (A Gemini turn a sign-in stopped isn't done: it waits on you for it, GeminiAgent.needs_signin.)
+        self.status_as(lambda: "idle" if not self.busy and not self.live["pending"] and not self.queue
+                       and not self.live.get("signin") else None, done=not stopped)
         self.next_queued()
         self.name_soon()        # (one that couldn't be named yet: tried again)
 
@@ -29879,6 +30054,30 @@ def gemini_env(s=None):
     return env
 
 
+def gemini_via_gcloud(env=None):
+    """Whether agy signs in here with gcloud's sign-in (application default
+    credentials: AGY_ADC_AUTH in `amarchy gemini env`), which the app signs
+    in again ("Sign in to Google": signin "google"); else with its own, in
+    its terminal."""
+    env = gemini_env_file() if env is None else env
+    return str(env.get("AGY_ADC_AUTH") or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+# What agy says when it can't go on until you sign in (its Google sign-in
+# expired, as a Workspace's session length makes it, or was never made).
+GEMINI_SIGNIN_RE = re.compile(r"(?i)authenticat|reauth|unauthenticated|invalid_grant|invalid_rapt|credential|"
+                              r"\b401\b|not signed in|not logged in|sign in|log in|login")
+
+
+def gemini_signin_error(why):
+    return bool(why) and GEMINI_SIGNIN_RE.search(str(why)) is not None
+
+
+def gemini_signin_what():
+    """What signs Gemini in here: "google" (gcloud's, from the app) or "agy" (its own)."""
+    return "google" if gemini_via_gcloud() else "agy"
+
+
 def agy_path():
     """The agy amarchy runs, or None when it isn't installed."""
     found = shutil.which(AGY)
@@ -30156,6 +30355,9 @@ class GeminiAgent(Agent):
         self.replaying = None       # session/load's replay under way: {seen, known, buf} (on_replay)
         self.replay_done = None
         self.internal = set()       # the uuids of amarchy's own messages to agy (send_internal, the reply sent back)
+        self.start_lock = threading.Lock()      # starting agy's conversation, once at a time (run, retry_start)
+        self.last_prompt = None     # the turn under way's message to agy: {uuid, content, internal} (a sign-in it ended on: tried again)
+        self.live["signin"] = None  # what agy waits on you to sign in to ("google": gcloud's; "agy": its own), or None
 
     # ---- the transcript (Claude Code's format: app_items reads it)
 
@@ -30737,6 +30939,24 @@ class GeminiAgent(Agent):
                                                                   "content": "The user answered in their own words (next message)."}]})
         if later:
             self.set_state()
+        signed_in = False
+        if self.live.get("signin"):
+            signed_in = self.retry_start()
+        if self.live.get("signin") and not signed_in:
+            # Still not signed in: it waits with the others, shown, for once you are.
+            uid = uid or str(uuid.uuid4())
+            if isinstance(content, str):
+                content = content.replace("\r\n", "\n").strip("\n")
+            with self.lock:
+                if self.attached:
+                    content = [*self.attached, *([{"type": "text", "text": content}] if isinstance(content, str) else content)]
+                    self.attached = []
+                    self.save_attached()
+                self.queue.append({"uuid": uid, "content": content, "at": time.time(),
+                                   "elsewhere": sent_by_taken(self.sid, message_text(content), self.taken)})
+            self.queue_changed()
+            self.keep_queue()
+            return {"ok": True, "uuid": uid, "queued": True}
         if when in ("next", "now") and self.busy:
             uid = uid or str(uuid.uuid4())
             if isinstance(content, str):
@@ -30753,7 +30973,10 @@ class GeminiAgent(Agent):
             if when == "now":
                 self.control({"subtype": "interrupt"})
             return {"ok": True, "uuid": uid, "queued": True}
-        return super().send(content, "idle" if when in ("next", "now") else when, uid)
+        res = super().send(content, "idle" if when in ("next", "now") else when, uid)
+        if signed_in:
+            self.next_queued()      # (what waited for the sign-in goes first, then this)
+        return res
 
     def deliver(self, message, priority=None):
         """Agent's deliver, with what agy needs to know with it (internal:
@@ -30791,6 +31014,18 @@ class GeminiAgent(Agent):
                 self.busy = False
         if gone:
             return
+        if not self.session_id and not self.retry_start():
+            # agy has no conversation (it couldn't start one: a sign-in): yours waits with the others, shown.
+            with self.lock:
+                if not internal:
+                    self.queue.insert(0, {"uuid": uid, "content": content, "at": time.time(), "elsewhere": False})
+                self.busy = False
+                self.live["turn"] = None
+            self.queue_changed()
+            self.keep_queue()
+            self.set_state()
+            self.status_as(lambda: "waiting" if self.live.get("signin") else "idle", done=False)
+            return
         blocks = [{"type": "text", "text": content}] if isinstance(content, str) else [b for b in content or [] if isinstance(b, dict)]
         given = []
         for b in blocks:
@@ -30822,6 +31057,7 @@ class GeminiAgent(Agent):
         self.changed(True)
         with self.lock:
             self.prompting = True
+            self.last_prompt = {"uuid": uid, "content": content, "internal": internal}
         r = self.rpc("session/prompt", {"sessionId": self.session_id, "prompt": given}, timeout=GEMINI_PROMPT_TIMEOUT)
         with self.lock:
             self.prompting = False
@@ -30859,12 +31095,20 @@ class GeminiAgent(Agent):
                     self.deliver({"uuid": str(uuid.uuid4()), "content": f"{HOOK_FEEDBACK}\n{back}", "at": time.time(),
                                   "elsewhere": False, "internal": True})
                     return
+        signin = bool(error) and gemini_signin_error(error)
         if error:
             self.out(f"  \033[31m{error}\033[0m", dim=False)
+            said = (f"Gemini can't go on until you sign in again ({error}). Once you have, it goes on from your last message."
+                    if signin else f"Gemini couldn't go on: {error}")
             self.record("assistant", {"model": self.live.get("model") or "gemini", "id": f"msg_{uuid.uuid4().hex[:24]}",
                                       "type": "message", "role": "assistant",
-                                      "content": [{"type": "text", "text": f"Gemini couldn't go on: {error}"}]},
+                                      "content": [{"type": "text", "text": said}]},
                         isApiErrorMessage=True)
+        if signin:
+            # What it was given goes again once you've signed in (run: gemini-retry), unseen a second time.
+            last = self.last_prompt
+            if last and not message_text(last["content"]).startswith(HOOK_FEEDBACK):
+                write_file(self.dir / "gemini-retry", json.dumps({"content": last["content"], "at": time.time()}))
         took = int((time.time() - (self.turn_at or time.time())) * 1000)
         o = {"type": "result", "subtype": "error_during_execution" if cancelled else "error" if error else "success",
              "is_error": bool(error), "duration_ms": took, "num_turns": 1, "total_cost_usd": 0,
@@ -30872,10 +31116,15 @@ class GeminiAgent(Agent):
         self.log(o)
         with self.lock:
             self.turn_at = 0.0
+            self.last_prompt = None
             waiting = bool(self.live["pending"])
+            if signin:
+                self.live["signin"] = gemini_signin_what()      # (so its end isn't "done": on_result)
         self.on_result(o)
         if waiting:
             self.status_as(lambda: "waiting" if self.live["pending"] else None)
+        if signin:
+            self.needs_signin(error)
         if not self.live.get("title") and self.agy_title:
             # (amarchy names a chat from your first message; agy's own name if that couldn't be done)
             title = self.agy_title[:1] + self.agy_title[1:].lower()
@@ -30918,6 +31167,8 @@ class GeminiAgent(Agent):
                 return
             if self.done.is_set() or self.claude.poll() is not None:
                 return      # agy is gone: run keeps what waits for the next one
+            if not self.session_id or self.live.get("signin"):
+                return      # it couldn't start (a sign-in): what waits goes once it has (retry_start, run)
             if not self.queue and self.after:
                 # Why you said no, with nothing else to say: said on its own.
                 self.queue.append({"uuid": str(uuid.uuid4()), "content": "\n\n".join(self.after), "at": time.time(),
@@ -30965,8 +31216,11 @@ class GeminiAgent(Agent):
                 r = self.rpc("session/resume", {"sessionId": conversation, **base}, timeout=60)
             if "result" in r:
                 return self.started(r["result"])
-            self.out(f"  · agy couldn't pick the conversation up ({(r.get('error') or {}).get('message')}): a new one goes on from it",
-                     dim=True)
+            self.session_id = None
+            said = (r.get("error") or {}).get("message")
+            if gemini_signin_error(said):
+                return said     # it's there still: picked up once you're signed in, never a new one for nothing
+            self.out(f"  · agy couldn't pick the conversation up ({said}): a new one goes on from it", dim=True)
         r = self.rpc("session/new", base, timeout=60)
         if "result" not in r:
             return (r.get("error") or {}).get("message") or "agy didn't start a conversation"
@@ -30993,6 +31247,60 @@ class GeminiAgent(Agent):
         write_file(self.dir / "gemini-prompts", "0")
         set_conversation_id(self.sid, new)
         return self.started(res)
+
+    def needs_signin(self, why):
+        """agy can't go on until you sign in (its Google sign-in expired, or
+        was never made): the chat waits on you for it (live's signin: its
+        card signs in; the board says Needs you), what you said waits with
+        it, and once you've signed in it starts again (gemini_signed_in)."""
+        what = gemini_signin_what()
+        with self.lock:
+            self.live.update(signin=what, error=why)
+            self.busy = False
+        self.out("  \033[31m" + ("Gemini needs you to sign in to Google again (from the app: this chat's card)"
+                                  if what == "google" else "Gemini needs you to sign in: open its terminal (Advanced)")
+                 + "\033[0m")
+        self.status_as(lambda: "waiting", done=False)
+        self.changed(True)
+
+    def queue_changed(self):
+        super().queue_changed()
+        if self.live.get("signin") or (self.live.get("error") and not self.session_id):
+            self.keep_queue()       # (one taken back, or edited, while it can't start: so in send too)
+
+    def keep_queue(self):
+        """What you said that waits for agy to start, kept in send too: a
+        broker stopped any way at all starts the next one with it."""
+        with self.lock:
+            text = "\n\n".join(t for t in (message_text(m["content"]).strip() for m in self.queue
+                                            if not m.get("internal")) if t)
+        if text:
+            write_file(self.dir / "send", text)
+        else:
+            (self.dir / "send").unlink(missing_ok=True)
+
+    def retry_start(self):
+        """Start agy's conversation again, if it couldn't before (you may have
+        signed in since): True once it has one."""
+        with self.start_lock:
+            if self.session_id:
+                return True
+            if self.done.is_set() or self.claude.poll() is not None:
+                return False
+            why = self.start_session()
+            if why:
+                with self.lock:
+                    self.live.update(error=why)
+                if gemini_signin_error(why):
+                    self.needs_signin(why)
+                return False
+            self.write_replay()
+            with self.lock:
+                self.live.update(error=None, signin=None)
+            self.restore()
+            (self.dir / "send").unlink(missing_ok=True)      # (the queue goes in now)
+        self.changed(True)
+        return True
 
     def started(self, res):
         with self.lock:
@@ -31118,28 +31426,48 @@ class GeminiAgent(Agent):
                                                                                              "writeTextFile": False},
                                                                                       "terminal": False}}, timeout=60)
         why = (info.get("error") or {}).get("message") if "error" in info else None
-        if not why:
-            agent = (info.get("result") or {}).get("agentInfo") or {}
-            self.live["version"] = agent.get("version")
-            why = self.start_session()
-        if why:
-            with self.lock:
-                self.live.update(state="idle", error=why)
-            self.out(f"  \033[31mGemini couldn't start: {why}\033[0m")
-            self.out("  (amarchy gemini says how agy signs in here)", dim=True)
-        else:
-            self.write_replay()
-            with self.lock:
-                self.live.update(state="idle", error=None)
-            self.restore()
+        with self.start_lock:
+            if not why:
+                agent = (info.get("result") or {}).get("agentInfo") or {}
+                self.live["version"] = agent.get("version")
+                why = self.start_session()
+            if why:
+                with self.lock:
+                    self.live.update(state="idle", error=why)
+                self.out(f"  \033[31mGemini couldn't start: {why}\033[0m")
+                self.out("  (amarchy gemini says how agy signs in here)", dim=True)
+            else:
+                self.write_replay()
+                with self.lock:
+                    self.live.update(state="idle", error=None, signin=None)
+                self.restore()
         clear_waking(self.sid)      # it's up (Claude's SessionStart hook says so for Claude: cmd_hook)
-        self.status_as(lambda: None if first or self.queue or self.busy else "idle", done=False)
+        retry = None
+        if not why:
+            try:
+                retry = json.loads(take(self.dir / "gemini-retry") or "null")
+            except ValueError:
+                retry = None
+        self.status_as(lambda: None if first or self.queue or self.busy or retry else "idle", done=False)
         self.changed(True)
+        if retry and isinstance(retry, dict) and retry.get("content"):
+            # The message a sign-in stopped (turn_end): to agy again, not shown twice.
+            self.deliver({"uuid": str(uuid.uuid4()), "content": retry["content"], "at": time.time(),
+                          "elsewhere": False, "internal": True})
         if not why:
             for text in first:
                 self.send(text)
         elif first:
-            write_file(self.dir / "send", "\n\n".join(first))
+            # What you said waits, shown, for agy to start (a sign-in: its card; else your next message).
+            with self.lock:
+                self.queue[:0] = [{"uuid": str(uuid.uuid4()), "content": text, "at": time.time(), "elsewhere": False}
+                                  for text in first]
+            self.queue_changed()
+            self.keep_queue()
+        if why and gemini_signin_error(why):
+            self.needs_signin(why)
+        elif why:
+            self.status_as(lambda: "idle", done=False)
         (self.dir / "send-quiet").unlink(missing_ok=True)
         self.next_queued()
         if sys.stdin.isatty():
@@ -31413,7 +31741,9 @@ GEMINI_HELP = """amarchy gemini: chats on Gemini (Google's Antigravity CLI), bes
                                  setting. agy passes these on to the commands it runs.
 
 The cleanest sign-in is agy's own: run agy once in a terminal and pick Google
-OAuth or Use a Google Cloud project (a link, then a code to paste back).
+OAuth or Use a Google Cloud project (a link, then a code to paste back). gcloud's
+sign-in (AGY_ADC_AUTH) is signed in again from the app when a Workspace's session
+length ends it: a Gemini chat's card, or Settings → Machines → Sign in to Google.
 
 A chat runs on Gemini when it's made with a Gemini model (the new chat's model
 picker, or amarchy new <project> --model gemini-4-neon)."""
@@ -31476,8 +31806,14 @@ def cmd_gemini(args):
             version = ""
     ok, why = gemini_ready()
     models = gemini_models()
+    google = google_status() if agy else {"signed_in": None, "who": None}
+    waiting = gemini_waiting_signin()
+    if google["signed_in"] is False:
+        ok, why = False, "Google's sign-in has ended: sign in again from the app (a Gemini chat's card, or Settings → " \
+                         "Machines), or here: gcloud auth application-default login --no-launch-browser"
     state = {"ready": ok, "why": why, "agy": agy, "version": version, "env": sorted(gemini_env_file()),
-             "models": [m["value"] for m in models]}
+             "models": [m["value"] for m in models], "google": google["signed_in"], "google_who": google["who"],
+             "waiting_signin": waiting}
     if as_json:
         print(json.dumps(state, indent=1))
         return 0
@@ -31486,6 +31822,11 @@ def cmd_gemini(args):
         return 1
     print(f"Gemini: agy {version} at {agy}")
     print(f"  signs in with: {', '.join(state['env']) + ' (amarchy gemini env)' if state['env'] else 'its own sign-in (run agy once in a terminal)'}")
+    if google["signed_in"] is not None:
+        print("  Google: " + (f"signed in{' as ' + google['who'] if google['who'] else ''} (gcloud's application default)"
+                              if google["signed_in"] else "signed out (its sign-in ended)"))
+    if waiting:
+        print(f"  waiting on a sign-in: {', '.join(waiting)} (each starts again once you're signed in)")
     print(f"  models: {', '.join(m['displayName'] for m in models) if models else 'not known yet (amarchy gemini check)'}")
     print("  ready: a new chat on a Gemini model runs on it" if ok else f"  not ready: {why}")
     return 0 if ok else 1
@@ -31908,7 +32249,9 @@ def main(argv):
         return cmd_held(args[0])
     elif cmd == "paste":
         return cmd_paste(args)
-    elif cmd == "claude-reload" and len(args) in (1, 2) and args[1:] in ([], ["--asked"]):
+    elif cmd == "claude-reload" and len(args) in (1, 2) and args[1:] in ([], ["--asked"], ["--signed-in"]):
+        if args[1:] == ["--signed-in"]:
+            return gemini_reload(args[0])
         return claude_reload(args[0], asked=args[1:] == ["--asked"])
     elif cmd == "agent":
         return cmd_agent(args)

@@ -1173,12 +1173,28 @@ asks it which models you have. agy signs in one of three ways:
   `amarchy gemini env AGY_ADC_AUTH=true GOOGLE_CLOUD_QUOTA_PROJECT=<project>`.
   agy reads only gcloud's own credentials file (not
   `GOOGLE_APPLICATION_CREDENTIALS`), as your account. A Cloud project's credits
-  pay for Vertex AI, not for AI Studio keys.
+  pay for Vertex AI, not for AI Studio keys. The app signs it in too, from any
+  device: Settings → Machines → the machine → Sign in to Google (Gemini), a
+  link and then the code Google gives you. A Google Workspace account's
+  session length ends this sign-in now and then (gcloud then says
+  "Reauthentication failed"): its admin sets how long, in the Admin console's
+  Google Cloud session control.
 - **A Gemini API key** (paid tier for Neon): `"modelProvider": "gemini"` in
   `~/.gemini/antigravity-cli/settings.json` and the key as `GEMINI_API_KEY`
   (`amarchy gemini env GEMINI_API_KEY=...`, kept in a file only you can read).
 
-`amarchy gemini` says how it stands. Settings in the app has a Gemini line too.
+`amarchy gemini` says how it stands (gcloud's sign-in too: signed in, or
+ended). Settings in the app has a Gemini line too.
+
+**When its sign-in ends.** A Gemini chat never shows "Working" for nothing. When
+agy can't start its conversation, or a turn stops, on "Authentication
+required", the chat waits on you: its card on the board says **Sign in**, and
+its chat has a card, "Sign in to Google again", over what you sent (it waits,
+and you can add to it). Sign in there (a link, then the code Google gives you;
+or, signed in already some other way, it just goes on), and every Gemini chat
+on that machine that waited starts again by itself: the same conversation, what
+you sent going in, a turn the sign-in stopped tried again. Signed in with agy's
+own sign-in instead, sign in in the chat's classic terminal, then Try again.
 What `amarchy gemini env` sets reaches agy, and agy passes it on to the commands
 it runs: with `GOOGLE_CLOUD_QUOTA_PROJECT`, a Google client library in one of
 them (a dev server's) bills that project too. agy's own sign-in has no such
