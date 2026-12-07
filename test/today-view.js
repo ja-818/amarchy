@@ -4,8 +4,10 @@
 // second row). Each tab counts what's your move in it (Agents: your
 // commitments due, whom to follow up; Projects: a question, a permission, a
 // new reply), and what's yours there counts the same (Agents' Waiting on
-// you; on Projects, the cards lit as yours). Nothing over either tab (no
-// Needs you filter: the tab's count and Now's are enough). Opened at the
+// you; on Projects, the cards lit as yours). No Needs you filter over
+// either tab (the tab's count and Now's are enough); over Projects, with two
+// projects or more, the row that shows one project's chats only
+// (test/project-filter-view.js). Opened at the
 // home, #/today (the bare address is New chat: test/open-new-chat.js).
 // The tab is kept: over a chat opened and back, a board opened and closed,
 // a reload; an old Chats | Tasks is Projects |
@@ -406,10 +408,11 @@ async function sortChecks(p, where) {
   const heads = await p.evaluate(() => [...board.box.querySelectorAll(".tsec .tsec-title")].map((t) => t.textContent));
   check(where, same(heads, ["At work", "Now", "For later"]), `Projects: At work, Now, For later (${heads.join(", ")})`);
   check(where, await p.evaluate(() => { const kids = [...document.querySelector(".board-today .home").children], part = kids[0], in_ = part ? [...part.children] : [];
-    return kids.length === 1 && part.matches(".today-home-projects:not(.tsec)") && in_.length === 3 && in_[0].matches("details.today-working") && !in_[0].open
-      && in_[1].matches("section.today-now") && in_[2].matches("details.today-forlater") && !in_[2].open
+    return kids.length === 1 && part.matches(".today-home-projects:not(.tsec)") && in_.length === 4 && in_[0].matches(".home-filter")
+      && in_[1].matches("details.today-working") && !in_[1].open
+      && in_[2].matches("section.today-now") && in_[3].matches("details.today-forlater") && !in_[3].open
       && !document.querySelector(".board-today .ui-group, .board-today .ui-faces, .board-today .tcard.k-assistant, .board-today .today-waiting, .board-today .today-needs, .board-today .today-progress"); }),
-        "Projects: only your chats: At work on top, folded, then Now, then For later, folded; no agent on it");
+        "Projects: its projects' row (test/project-filter-view.js), then only your chats: At work, folded, then Now, then For later, folded; no agent on it");
   // What's in each: At work what's working and running, pinned first; Now the rest but what's low (all that needs you there); For later what's low.
   const lists = await p.evaluate(() => {
     const x = todayParts(app.view), need = (id) => [...x.asks, ...x.blocked, ...x.fresh].some((s) => s.id === id);
@@ -1279,6 +1282,10 @@ async function wide(browser, port) {
 
   // Hovered: the whole card lights, as one, by its rule alone: its inside as
   // it was (its ground, an unseen one's bar kept), its head not lit apart.
+  // (The keys on At work's head, not on a card pointed at: the card they're
+  // on wears its ring already, and the pointer adds nothing to it.)
+  await p.evaluate(() => boardFocus(boardStops()[0]));
+  await sleep(400);      // (its ring fades out: .tcard's transition)
   const plain = await p.evaluate(() => { const c = [...document.querySelectorAll(".today-home-projects .tcard[data-id]:not(.unseen)")].find((x) => x.getBoundingClientRect().height > 0 && x.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })); return c ? c.dataset.id : ""; });
   check(where, !!plain, `a card that isn't unseen on Projects, to point at (${plain})`);
   for (const sel of [".tcard[data-id=proj-fresh]", `.tcard[data-id="${plain}"]`]) {

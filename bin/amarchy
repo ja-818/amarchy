@@ -12308,7 +12308,8 @@ def composer_info(s):
         (model, mode), effort = transcript_settings(s), ""
     models = models_of(told)
     return {"engine": "chat" if chat else "terminal", "commands": commands, "models": models,
-            "model": model, "effort": effort, "mode": mode, "up": agent_up(sid) if chat else None}
+            "model": model, "effort": effort, "mode": mode, "up": agent_up(sid) if chat else None,
+            "bypass": bypass_allowed(s) or mode == "bypassPermissions"}
 
 
 def asked_effort(sid):
@@ -27693,6 +27694,36 @@ AGENT_STREAM_MAX = 20_000_000   # bytes of stream.jsonl (Claude's raw output) ke
 AGENT_MODES = ("default", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions")
 
 
+def start_mode(args=None):
+    """The permission mode a chat starts in: what your claude arguments say
+    (CLAUDE_ARGS: --dangerously-skip-permissions is Don't ask, else
+    --permission-mode <mode>), else the defaultMode of Claude's settings,
+    else "default". A Gemini chat starts in it too (GeminiAgent.restore):
+    your chats ask you, or don't, the same on either agent."""
+    args = CLAUDE_ARGS if args is None else args
+    if "--dangerously-skip-permissions" in args:
+        return "bypassPermissions"
+    for i, a in enumerate(args):
+        mode = args[i + 1] if a == "--permission-mode" and i + 1 < len(args) else \
+            a.split("=", 1)[1] if a.startswith("--permission-mode=") else None
+        if mode in AGENT_MODES:
+            return mode
+    try:
+        mode = (json.loads((HOME / ".claude/settings.json").read_text()).get("permissions") or {}).get("defaultMode")
+    except (OSError, ValueError, AttributeError):
+        mode = None
+    return mode if mode in AGENT_MODES else "default"
+
+
+def bypass_allowed(s):
+    """Whether a chat can be put in Don't ask (bypassPermissions) from the
+    app: a Gemini chat always (its broker answers agy's requests itself); a
+    Claude one when your claude arguments let it (Claude Code refuses the
+    mode otherwise)."""
+    return harness(s) == "gemini" or any(a in CLAUDE_ARGS for a in ("--dangerously-skip-permissions",
+                                                                     "--allow-dangerously-skip-permissions"))
+
+
 ENGINES = ("chat", "terminal")
 ENGINE_CHECK_FILE = STATE / "engine-check.json"  # the protocol test's last result, for the Claude Code it ran on (see protocol_problem)
 CLASSIC_HOLD = 60   # seconds the app's classic terminal keeps a session on the TUI after its last look (see classic_viewed)
@@ -29999,6 +30030,7 @@ GEMINI_RE = r"gemini-[\w.:-]{1,90}"     # a Gemini model, as agy names it
 GEMINI_LEVELS = ("low", "medium", "high", "xhigh")      # agy's thinking levels, lowest first
 GEMINI_MODES = {"default": "default", "acceptEdits": "accept-edits", "auto": "auto", "plan": "plan",
                 "bypassPermissions": "default", "dontAsk": "default"}     # amarchy's mode: agy's (the last two: the broker answers)
+GEMINI_MODE_WORDS = {"bypassPermissions": "Don't ask", "dontAsk": "Only what's allowed"}     # the modes the broker answers, as the app names them
 GEMINI_WORDS = {        # what the app says of the ones it knows (agy only names them)
     "gemini-4-neon": "Google's newest, for coding and agents",
     "gemini-4-carbon": "Deepest reasoning, for the hardest problems",
@@ -30505,6 +30537,8 @@ class GeminiAgent(Agent):
                 return {"subtype": "error", "error": (r["error"] or {}).get("message") or "agy refused the mode"}
             with self.lock:
                 self.set_mode(mode)
+            if mode in ("bypassPermissions", "dontAsk"):
+                self.settle_asks(mode)
             self.changed(True)
             return {"subtype": "success", "response": {"mode": mode}}
         if sub == "apply_flag_settings":
@@ -30789,7 +30823,7 @@ class GeminiAgent(Agent):
             settle(pick("allow_once") or pick("allow_always"), "allowed")
             return
         if mode == "dontAsk":
-            settle(pick("reject_once") or pick("reject_always"), "not allowed (Don't ask)")
+            settle(pick("reject_once") or pick("reject_always"), f"not allowed ({GEMINI_MODE_WORDS[mode]})")
             return
         rid = f"acp-{m['id']}"
         suggestions = []
@@ -30821,6 +30855,28 @@ class GeminiAgent(Agent):
                 self.live["pending"].remove(p)
                 ask = self.asks.pop(p["request_id"])
                 self.rpc_send({"jsonrpc": "2.0", "id": ask["rpc"], "result": {"outcome": {"outcome": "cancelled"}}})
+        if gone:
+            self.set_state()
+            self.changed(True)
+
+    def settle_asks(self, mode):
+        """The permissions waiting on you, answered as the mode you just put
+        the chat in answers them (Don't ask: allowed; Only what's allowed:
+        not), their cards gone: switching to Don't ask while a card waits
+        lets Gemini go on. Its questions and plans still wait: those are
+        yours whatever the mode."""
+        allow = mode == "bypassPermissions"
+        with self.lock:
+            gone = [p for p in self.live["pending"] if "rpc" in self.asks.get(p["request_id"], {})]
+            for p in gone:
+                self.live["pending"].remove(p)
+                ask = self.asks.pop(p["request_id"])
+                kinds = ("allow_once", "allow_always") if allow else ("reject_once", "reject_always")
+                option = next((o["optionId"] for k in kinds for o in ask["options"] if o.get("kind") == k), None)
+                self.rpc_send({"jsonrpc": "2.0", "id": ask["rpc"], "result": {"outcome": {"outcome": "selected", "optionId": option}}
+                               if option else {"outcome": {"outcome": "cancelled"}}})
+        for _ in gone:
+            self.out(f"  ↳ {'allowed' if allow else 'not allowed'} ({GEMINI_MODE_WORDS[mode]})", dim=True)
         if gone:
             self.set_state()
             self.changed(True)
@@ -31503,7 +31559,10 @@ class GeminiAgent(Agent):
 
     def restore(self):
         """What you chose for this chat (chosen.json: the model, the thinking
-        level, the mode), as agy starts each conversation on its own defaults."""
+        level, the mode), as agy starts each conversation on its own defaults.
+        No mode chosen yet: the one your Claude chats start in (start_mode:
+        with --dangerously-skip-permissions, Don't ask), not agy's own
+        default, which asks before every read and command."""
         try:
             chosen = json.loads((self.dir / "chosen.json").read_text())
         except (OSError, ValueError):
@@ -31516,8 +31575,8 @@ class GeminiAgent(Agent):
                 self.out(f"  · {res.get('error')}", dim=True)
         if chosen.get("effort") in EFFORTS:
             self.apply_level(chosen["effort"])
-        mode = chosen.get("mode") if chosen.get("mode") in GEMINI_MODES else None
-        if mode and mode != self.live.get("permission_mode"):
+        mode = chosen.get("mode") if chosen.get("mode") in GEMINI_MODES else start_mode()
+        if mode in GEMINI_MODES and mode != self.live.get("permission_mode"):
             self.control({"subtype": "set_permission_mode", "mode": mode})
         self.read_effort()
 
@@ -31581,11 +31640,11 @@ def gemini_composer(s, told_models=None):
             chosen = {}
         chosen = chosen if isinstance(chosen, dict) else {}
         model = chosen.get("model") if gemini_model(chosen.get("model")) else model or GEMINI_NEW_MODEL
-        mode = chosen.get("mode") or mode
+        mode = chosen.get("mode") if chosen.get("mode") in GEMINI_MODES else start_mode()     # (it wakes in that: GeminiAgent.restore)
         effort = chosen.get("effort") if chosen.get("effort") in EFFORTS else effort
     models = [m for m in told.get("models") or [] if isinstance(m, dict) and gemini_model(m.get("value"))] or gemini_models()
     return {"engine": engine(s), "harness": "gemini", "commands": commands, "models": models,
-            "model": model, "effort": effort, "mode": mode, "up": up if engine(s) == "chat" else None}
+            "model": model, "effort": effort, "mode": mode, "up": up if engine(s) == "chat" else None, "bypass": True}
 
 
 def gemini_state():

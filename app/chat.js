@@ -4413,7 +4413,10 @@ class Chat {
               item({ label: EFFORT_WORDS.auto.label, detail: asAgent(EFFORT_WORDS.auto.about, this.row), act: () => this.setEffort("auto") })];
     } else if (m.name === "mode") {
       const now = this.settings().mode;
-      const modes = ["default", "acceptEdits", "plan", "auto", ...(["default", "acceptEdits", "plan", "auto"].includes(now) || !now ? [] : [now])];
+      // Don't ask when it can be had (a Gemini chat always: its broker
+      // answers; Claude when your claude arguments let it), else only while on.
+      const offered = ["default", "acceptEdits", "plan", "auto", ...(this.info && this.info.bypass ? ["bypassPermissions"] : [])];
+      const modes = [...offered, ...(offered.includes(now) || !now ? [] : [now])];
       const chat = this.engine === "chat";
       kids = [head(`How ${this.who()} asks`),
               ...modes.map((k) => item({ label: modeWords(k).label, detail: modeWords(k, this.row).about, on: k === now, disabled: !chat,

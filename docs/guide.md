@@ -116,6 +116,12 @@ with what's your move in it on its tab, the same on the phone and on a computer:
   Inside each, the chat you last wrote to comes first. A chat's state (Asks you,
   New, Done) is a label on its card and never moves it, so nothing shifts while you
   read. What waits on you is lit on its card, and counted on the tab.
+  - **One project at a time**: with chats in two projects or more, a row over
+    them: **All**, then each project (in your order, its color's dot, and how
+    many of its chats wait on you). Tap one and Projects shows only its chats;
+    tap it again, or All, for every one. **New chat** from there starts in that
+    project. The tab still counts every project's, and this device keeps your
+    pick.
 
 Each tab counts what's your move in it: on Agents, what an agent asks you, your
 agents' cards and your commitments due; on Projects, the chats waiting on you. Your
@@ -1200,9 +1206,19 @@ it runs: with `GOOGLE_CLOUD_QUOTA_PROJECT`, a Google client library in one of
 them (a dev server's) bills that project too. agy's own sign-in has no such
 side effect.
 
+**How it asks.** A Gemini chat starts in the mode your Claude chats start in:
+with `--dangerously-skip-permissions` in your claude arguments
+(`~/.config/amarchy/claude-args`), **Don't ask**, so Gemini does everything
+without a card; with `--permission-mode <mode>`, that one. The mode menu (the
+shield under the box) changes it for that chat, Don't ask included, and picking
+Don't ask while a permission card waits answers it. In Don't ask amarchy still
+refuses what it always refuses (its secrets' and boards' folders): agy asks,
+and amarchy answers for you.
+
 **How it works.** A Gemini chat's broker speaks ACP (the Agent Client Protocol:
 `agy acp`) instead of Claude's stream-json: agy's permission requests become
-your cards (its Always allow lasts the conversation), its questions and its plans
+your cards, or are answered by the mode you're in (its Always allow lasts the
+conversation), its questions and its plans
 (plan mode) wait on you as Claude's do, and the reply format is its system
 prompt. Its conversation is written where Claude Code writes Claude's, in the
 same format, so the chat, search and moves read it as any other. agy keeps its

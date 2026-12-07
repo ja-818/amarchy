@@ -22,7 +22,8 @@ bindir.mkdir()
 log = Path(home) / "agy.log"
 env = {**os.environ, "HOME": home, "XDG_STATE_HOME": home + "/state", "XDG_CONFIG_HOME": home + "/config",
        "AMARCHY_AGY": str(fake), "FAKE_AGY_LOG": str(log), "PATH": f"{bindir}:{os.environ['PATH']}",
-       "AMARCHY_TMUX": "amarchy-test-gemini"}
+       "AMARCHY_TMUX": "amarchy-test-gemini",
+       "AMARCHY_CLAUDE_ARGS": "--permission-mode default"}      # (asks, as agy does: "Don't ask" below)
 for k in ("AMARCHY_SESSION", "AMARCHY", "CLAUDECODE"):
     env.pop(k, None)
 os.environ.update({k: env[k] for k in ("HOME", "XDG_STATE_HOME", "XDG_CONFIG_HOME", "AMARCHY_AGY", "PATH", "AMARCHY_TMUX")})
@@ -292,6 +293,52 @@ try:
     check(until(lambda: any("where were we" in x and "conversation so far" in x and "hello there" in x for x in prompts())),
           "agy goes on from the old conversation's words")
     check(until(idle), "idle")
+
+    print("Don't ask, as your Claude chats")
+    check(am.start_mode(["--dangerously-skip-permissions"]) == "bypassPermissions"
+          and am.start_mode(["--permission-mode", "acceptEdits"]) == "acceptEdits"
+          and am.start_mode(["--permission-mode=plan"]) == "plan" and am.start_mode(["--model", "opus"]) == "default",
+          "a chat starts in the mode your claude arguments say")
+    stop()
+    chosen = json.loads((am.claude_dir(sid) / "chosen.json").read_text())
+    chosen.pop("mode", None)
+    (am.claude_dir(sid) / "chosen.json").write_text(json.dumps(chosen))
+    env["AMARCHY_CLAUDE_ARGS"] = "--dangerously-skip-permissions"
+    check(start(), "started again")
+    check(live().get("permission_mode") == "bypassPermissions",
+          f"with no mode chosen, Gemini starts in Don't ask when your Claude chats do: {live().get('permission_mode')}")
+    check(am.composer_info(am.session(sid)).get("bypass") is True, "the composer offers Don't ask for a Gemini chat")
+    asked = sum(1 for e in sent() if e.get("permission"))
+    def says(start):
+        return sum(1 for i in items() if i["kind"] == "claude" and i["text"].startswith(start))
+    done = says("Done.")
+    call({"op": "send", "content": "edit notes in bypass"})
+    check(until(lambda: says("Done.") > done), "an edit goes through")
+    check(not live().get("pending") and status() != "waiting", "without asking you")
+    check([e.get("chosen") for e in sent() if e.get("permission")][asked:] == ["allow"], "agy was answered allow, by amarchy")
+    check(until(idle), "idle")
+    refused = says("Not allowed.")
+    call({"op": "send", "content": "secret in bypass"})
+    check(until(lambda: says("Not allowed.") > refused) and not live().get("pending"),
+          "the secrets' folder is still refused in Don't ask")
+    check(until(idle), "idle")
+
+    print("Don't ask, picked while a card waits")
+    r = call({"op": "control", "request": {"subtype": "set_permission_mode", "mode": "default"}})
+    check(r.get("ok") and live().get("permission_mode") == "default", "back to asking")
+    call({"op": "send", "content": "edit notes once more"})
+    p = until(lambda: (live().get("pending") or [None])[0])
+    check(p and p["tool"] == "Edit" and until(lambda: status() == "waiting"), "it asks")
+    done = says("Done.") - 1
+    r = call({"op": "control", "request": {"subtype": "set_permission_mode", "mode": "bypassPermissions"}})
+    check(r.get("ok") and live().get("permission_mode") == "bypassPermissions", "Don't ask")
+    check(until(lambda: not live().get("pending")), "the card waiting goes, answered")
+    check(until(lambda: says("Done.") > done + 1), "and Gemini goes on")
+    check(until(idle), "idle, not waiting on you")
+    stop()
+    env["AMARCHY_CLAUDE_ARGS"] = "--permission-mode default"
+    check(start(), "started again, with claude arguments that ask")
+    check(live().get("permission_mode") == "bypassPermissions", "the mode you picked stays (chosen.json), whatever they say")
 
     print("the app's state")
     view = am.gemini_state()

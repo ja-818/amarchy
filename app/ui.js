@@ -472,26 +472,34 @@ function uiActions(items) {
     h("span", { class: "act-text" }, x.text), x.due ? h("span", { class: "act-due" }, x.due) : null)));
 }
 
-// Tabs: one of a few. items: [{key, label, count, title}]; on: the key
-// that's on; pick(key). Each says its count (what's your move there) in a
-// badge. Into el if given (drawn again, the keys kept), else a new one.
-// scroll: one of many (a new chat's projects), in one row that scrolls
-// sideways, the one that's on brought into view when it changes.
+// Tabs: one of a few. items: [{key, label, count, title, hue}]; on: the
+// key that's on; pick(key). Each says its count (what's your move there) in
+// a badge; hue: a project's color (todayHue), as a dot before its name.
+// Into el if given (drawn again, the keys kept), else a new one.
+// scroll: one of many (a new chat's projects, Projects' filter), in one row
+// that scrolls sideways, the one that's on brought into view when it
+// changes (a new row: once it's on the page).
 function uiTabs(items, on, pick, el = null, label = "", { scroll = false } = {}) {
   const box = el || h("div", { class: `seg ui-tabs${scroll ? " scroll" : ""}`, role: "tablist", "aria-label": label || null });
-  const kids = items.map((t) => h("button", { class: `control${t.key === on ? " on" : ""}`, type: "button", role: "tab", "data-tab": t.key,
-                                              title: t.title || null, "aria-selected": String(t.key === on), onclick: () => pick(t.key) },
+  const kids = items.map((t) => h("button", { class: `control${t.key === on ? " on" : ""}${t.hue !== undefined ? ` ph-${t.hue}` : ""}`, type: "button",
+                                              role: "tab", "data-tab": t.key, title: t.title || null, "aria-selected": String(t.key === on), onclick: () => pick(t.key) },
+    t.hue !== undefined ? h("span", { class: "ui-tab-dot", "aria-hidden": "true" }) : null,
     t.label, t.count ? h("span", { class: "tab-count" }, String(t.count)) : ""));
   uiSwap(box, kids);
-  if (box.classList.contains("scroll") && box.dataset.shown !== String(on) && box.clientWidth) {
+  // (Which one it showed last: a property, not an attribute, so a row drawn
+  // again the same is the same, and kept where you scrolled it: todayPatch.)
+  const show = () => {
+    if (box.uiShown === String(on) || !box.clientWidth) return false;
     const at = box.querySelector(".control.on");
     if (at) {
       const r = at.getBoundingClientRect(), v = box.getBoundingClientRect();
       if (r.left < v.left) box.scrollLeft += r.left - v.left - 8;
       else if (r.right > v.right) box.scrollLeft += r.right - v.right + 8;
-      box.dataset.shown = String(on);
     }
-  }
+    box.uiShown = String(on);
+    return true;
+  };
+  if (box.classList.contains("scroll") && !show()) requestAnimationFrame(show);
   return box;
 }
 

@@ -504,7 +504,7 @@ stdio), as agy 1.5.24 speaks it. What amarchy uses of it:
 | the reply format | `_meta.antigravity.systemPrompt.append` on new, resume and load |
 | a message, a turn | `session/prompt` (text and image blocks): it answers when the turn ends (`stopReason`) |
 | what it writes, does | `session/update`: `agent_message_chunk`, `agent_thought_chunk`, `tool_call` / `tool_call_update` (`rawInput`, `rawOutput`, a `diff` for edits), `plan`, `usage_update`, `session_info_update` |
-| a permission | agy's request `session/request_permission` (Allow / Deny options): a card; Always is the broker's, for the conversation |
+| a permission | agy's request `session/request_permission` (Allow / Deny options): a card; Always is the broker's, for the conversation; in Don't ask (`bypassPermissions`, where a chat starts when your claude arguments have `--dangerously-skip-permissions`) the broker allows it itself, after its own guards (not agy's `--dangerously-skip-permissions`, which would skip them) |
 | its question | `ask_question` ends its turn: a question card, the answer its next message |
 | its plan (plan mode) | a `write_file` with `ArtifactMetadata.RequestFeedback`, then its turn ends: a plan card |
 | Stop | `session/cancel` (the prompt ends `cancelled`) |

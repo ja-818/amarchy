@@ -460,7 +460,10 @@ function boardSentToast() {
 // the board on Agents (boardKeys), what you wrote kept in the box;
 // started, the board on Projects, its card at work there.
 function boardNew() {
+  // From Projects showing one project's chats: New chat in that project.
+  const there = typeof projectsNewIn === "function" ? projectsNewIn() : "";
   boardCompose();
+  if (there && desk.newChat && board.composing) desk.newChat.use(there);
 }
 
 // To New chat: its address (Back, a reload: there again), on screen now

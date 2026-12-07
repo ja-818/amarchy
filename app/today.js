@@ -43,6 +43,7 @@ const todayUI = {
   seen: new Set(),      // chats you marked seen here (until the view says so)
   expand: new Set(),    // loops whose whole text you opened
   version: 0,           // bumped by what's done here: drawn again (todayFill)
+  project: null,        // Projects shows only this project's chats ("": all; null: not read from this device yet)
 };
 
 // What a chat asks you now, as a key: it changes when it asks something new.
@@ -1132,11 +1133,14 @@ function todayAgentBoard(a) {
 // you see it. What waits on you is counted on the tab, and lit on its card.
 function homeProjectsPart(home) {
   const { v, p } = home;
-  const ss = todaySort(v, home.chats.filter((s) => !isAgent(s)));
-  if (!ss.length) {
+  const all = todaySort(v, home.chats.filter((s) => !isAgent(s)));
+  if (!all.length) {
     return h("div", { class: "home-part today-home-projects" }, h("div", { class: "today-clear home-none" }, h("span", {}, "No chats now."),
       uiButton("New chat", () => boardNew(), false, "quiet")));
   }
+  // One project's chats only, when you picked one over them (projectsFilter).
+  const on = projectsShown(all);
+  const ss = on ? all.filter((s) => s.repo === on) : all;
   const card = (s) => { const o = homeOwner(s); return home.card(s, { lead: o && rowOf(o) ? avatar(rowOf(o), "tiny") : null }); };
   const later = (s) => s.priority === "low" && !p.fresh.includes(s);
   const working = ss.filter((s) => p.working.includes(s));
@@ -1151,7 +1155,59 @@ function homeProjectsPart(home) {
   // Folded, what waits in it counted on its head.
   nodes.push(uiSection("forlater", "For later", { count: put.length, fold: false,
     extra: waiting ? uiPill(`${waiting} need${waiting === 1 ? "s" : ""} you`, "ask") : null }, put.map(card)));
-  return h("div", { class: "home-part today-home-projects" }, ...nodes);
+  return h("div", { class: "home-part today-home-projects" }, projectsFilter(all, on, home.needing), ...nodes);
+}
+
+// ---- Projects, one project at a time
+//
+// Over Projects' chats, with two projects or more: All, then each project
+// that has a chat there (in your order: amarchy projects), a tap each. A
+// project picked, Projects shows only its chats (At work, Now and For later
+// as ever) and New chat starts in it; the same tap again, or All, shows
+// them all. Each says how many of its chats wait on you (as the tabs do),
+// so one you're not looking at that needs you still shows. Kept on this
+// device; a project with no chat left shows them all again.
+
+// The projects with a chat on Projects, in your order (the rest after, by name).
+function projectsOf(ss) {
+  const have = new Set(ss.map((s) => s.repo).filter(Boolean));
+  const order = ((app.view && app.view.projects) || []).map((x) => x.name).filter((n) => have.has(n));
+  return [...order, ...[...have].filter((n) => !order.includes(n)).sort()];
+}
+
+// The project Projects shows ("": all of them), of these chats.
+function projectsShown(ss) {
+  if (todayUI.project === null) todayUI.project = store.get("home-project") || "";
+  const ps = projectsOf(ss);
+  return ps.length > 1 && ps.includes(todayUI.project) ? todayUI.project : "";
+}
+
+// Projects shows that project only ("": all), kept on this device.
+function projectsPick(name) {
+  if (name === todayUI.project) return;
+  todayUI.project = name;
+  store.set("home-project", name);
+  if (typeof board !== "undefined" && board.scroll) board.scroll.scrollTop = 0;
+  todayRedraw();
+}
+
+// The row of projects over Projects' chats (none with one project only).
+function projectsFilter(ss, on, needing) {
+  const ps = projectsOf(ss);
+  if (ps.length < 2) return null;
+  // (Counted as the tab counts: not a chat on a machine that's off, todayCount.)
+  const waiting = (name) => ss.filter((s) => s.repo === name && needing(s) && !uiMachineOff(s)).length;
+  const items = [{ key: "", label: "All", title: "Every project's chats" },
+    ...ps.map((name) => ({ key: name, label: projectName(name), count: waiting(name), hue: todayHue(name),
+                           title: on === name ? `Only ${projectName(name)}'s chats: tap to see all` : `Only ${projectName(name)}'s chats` }))];
+  // Tapped again, the one on shows them all again.
+  return h("div", { class: "home-filter" }, uiTabs(items, on, (k) => projectsPick(k === on ? "" : k), null, "Which project", { scroll: true }));
+}
+
+// The project New chat starts in: the one Projects shows, if one ("" none).
+function projectsNewIn() {
+  if (typeof board === "undefined" || board.tab !== "projects" || !app.view) return "";
+  return projectsShown(todaySort(app.view, (app.view.sessions || []).filter((s) => !s.setup && !isAgent(s))));
 }
 
 // Complete all the done ones (two or more), the chats it closes its todayData.

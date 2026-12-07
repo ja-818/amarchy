@@ -2,7 +2,7 @@
 // chat, only its agent's name is Gemini. Its permission card says "Gemini
 // wants to run a command", its box "Message Gemini", its model pill the
 // Gemini it's on; the model menu offers Gemini's models only (a Gemini chat
-// stays on Gemini), the mode menu says how Gemini asks, the / menu leaves out
+// stays on Gemini), the mode menu says how Gemini asks (Don't ask among them), the / menu leaves out
 // Claude Code's own commands. A Claude chat beside it still says Claude. The
 // new chat's model picker offers Gemini's models after Claude's (agy set up
 // on the host), and a Gemini picked there thinks as Gemini; Settings says
@@ -59,7 +59,7 @@ const LIVE = { state: "waiting", model: "gemini-4-neon", effort: "high", permiss
                pending: [{ request_id: "acp-7", tool: "Bash", input: { command: "npm test", description: "Run the test suite" }, description: "npm test",
                            suggestions: [{ type: "addRules", rules: [{ toolName: "Bash", ruleContent: "npm test" }], behavior: "allow", destination: "session" }],
                            reason: null, tool_use_id: "c3", at: NOW - 30, answered: {} }] };
-const COMPOSER = { engine: "chat", harness: "gemini", models: GEMINI_MODELS, model: "gemini-4-neon", effort: "high", mode: "default", up: true,
+const COMPOSER = { engine: "chat", harness: "gemini", models: GEMINI_MODELS, model: "gemini-4-neon", effort: "high", mode: "default", up: true, bypass: true,
                    commands: [{ name: "goal", description: "Run until the specified goal is completely finished.", builtin: true, where: "" }] };
 
 const sse = (events) => `retry: 600000\n\n${events.map(([type, data]) => `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`).join("")}`;
@@ -138,6 +138,8 @@ async function run(browser, port, layout) {
   await p.waitForSelector('.cm-item:has-text("Plan first")');
   const modes = await p.$$eval(".cm-item", (xs) => xs.filter((x) => x.offsetParent !== null).map((x) => x.textContent));
   check(where, modes.some((t) => /Gemini asks before it edits/.test(t)) && !modes.some((t) => /Claude/.test(t)), `the mode menu: how Gemini asks (${modes[0]})`);
+  check(where, modes.some((t) => /^Don't ask/.test(t) && /Gemini does everything without asking/.test(t)),
+        `the mode menu offers Don't ask (its broker answers agy for you) (${modes.map((t) => t.split(/(?=[A-Z][a-z]+ (asks|edits|plans|goes|does))/)[0]).join(" | ")})`);
   await p.keyboard.press("Escape");
   await p.evaluate(() => { const c = app.desk ? desk.chat : app.session.chat; if (c.menuEl && c.closeMenu) c.closeMenu(); });
   // The / menu: agy's own, and none of Claude Code's.

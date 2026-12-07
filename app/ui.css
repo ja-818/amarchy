@@ -550,6 +550,8 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
 .ui-tabs.scroll::-webkit-scrollbar { display: none; }
 .tab-count { min-width: 20px; padding: 1px 6px; border-radius: 10px; background: var(--tab-count-bg); color: var(--on-hue);
              font-size: var(--caption); line-height: 18px; text-align: center; }
+/* A project's tab (Projects' filter): its color (--ph, its cards' too) as a dot before its name. */
+.ui-tab-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ph, currentColor); }
 
 /* ---- the search box (uiSearch) */
 .searchbox {

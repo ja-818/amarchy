@@ -12,6 +12,10 @@
 .home-part { display: flex; flex-direction: column; gap: var(--group-gap); min-width: 0; margin-top: 6px; }
 .home .tsec { margin-top: 0; }
 .home-none { flex-wrap: wrap; justify-content: space-between; }
+/* Projects' filter (today.js projectsFilter): All and each project, one row
+   over its chats, scrolling sideways to the page's edges. */
+.home-filter { display: flex; min-width: 0; margin-inline: -12px; }
+.home-filter > .ui-tabs { gap: 6px; padding-inline: 12px; scroll-padding-inline: 12px; }
 /* Agents: every agent's row, one under the other, on top. */
 .home-agents { display: flex; flex-direction: column; gap: var(--card-gap); }
 /* An agent's Board on its row (today.js todayAgentBoard): lit when its
