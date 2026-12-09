@@ -244,6 +244,91 @@ m = am.chat_merged("proj-pr")
 check(m and m["pr"] == 7 and m["into"] == "dev", f"the chat's Merged ✓, its pull request ({m})")
 check(next(b for b in am.missions_view()["badges"] if b["key"] == "pr1")["at"], "Pull request badge")
 
+# A pull request pushed straight from the worktree's branch under another name
+# (git push origin HEAD:refs/heads/dev-1341-foo, without switching branches —
+# what Gemini does to obey "don't switch this worktree to another branch"),
+# squash-merged on GitHub so its commit isn't in main, even with no remote ref
+# left: matched by the commit it made (headRefOid), never claimed by another chat.
+wt6 = Path(home) / "wt" / "push-head"
+git("worktree", "add", "-q", "-b", "bewildered-magon", str(wt6), "main", cwd=repo)
+ph = {**chat, "id": "proj-push-head", "branch": "bewildered-magon", "path": str(wt6)}
+(wt6 / "g").write_text("g"); git("add", ".", cwd=wt6); git("commit", "-qm", "g", cwd=wt6)
+tip6 = git("rev-parse", "HEAD", cwd=wt6)
+wt7 = Path(home) / "wt" / "bystander"
+git("worktree", "add", "-q", "-b", "bystander", str(wt7), "bewildered-magon", cwd=repo)
+bystander = {**chat, "id": "proj-bystander", "branch": "bystander", "path": str(wt7)}
+prs = [{"number": 535, "url": "https://github.com/x/proj/pull/535", "mergedAt": merged_at,
+        "headRefName": "dev-1341-empty-steps", "headRefOid": tip6, "baseRefName": "dev"}]
+new = am.merge_scan([ph, bystander])
+check(len(new) == 1 and new[0]["id"] == "proj-push-head" and new[0]["pr"] == 535,
+      f"PR pushed as HEAD:<other-branch> matched by commit SHA, not by a bystander ({new})")
+check(am.chat_merged("proj-push-head")["since"] == 0 and am.chat_merged("proj-bystander") is None,
+      "since is 0 at the squash-merged tip, and the bystander isn't merged")
+# After a squash merge, advancing main and resetting the chat to main still has since == 0;
+# making a new commit on main gives since == 1.
+(repo / "sq").write_text("sq"); git("add", ".", cwd=repo); git("commit", "-qm", "squash #535", cwd=repo)
+git("reset", "-q", "--hard", "main", cwd=wt6)
+am.merge_scan([ph])
+check(am.chat_merged("proj-push-head")["since"] == 0, "reset to main after a squash merge: still 0 unmerged commits")
+(wt6 / "h").write_text("h"); git("add", ".", cwd=wt6); git("commit", "-qm", "h", cwd=wt6)
+am.merge_scan([ph])
+check(am.chat_merged("proj-push-head")["since"] == 1, "one new commit after a squash merge: since == 1")
+
+# Pushed to a different remote branch, then GitHub added a web/update commit on top
+# (so headRefOid isn't local): the remote-tracking ref pointing at our commit
+# teaches merge_branches the remote branch name, so the PR still matches.
+bare = Path(home) / "bare.git"
+bare.mkdir()
+git("init", "-q", "--bare", "-b", "main", cwd=bare)
+repo2 = Path(home) / "Work" / "proj2"
+repo2.mkdir(parents=True)
+git("init", "-q", "-b", "main", cwd=repo2)
+git("remote", "add", "origin", str(bare), cwd=repo2)
+(repo2 / "a").write_text("a"); git("add", ".", cwd=repo2); git("commit", "-qm", "init", cwd=repo2)
+git("push", "-q", "-u", "origin", "main", cwd=repo2)
+wt8 = Path(home) / "wt" / "push-gh-edit"
+git("worktree", "add", "-q", "-b", "fancy-fabbri", str(wt8), "origin/main", cwd=repo2)
+p8 = {"id": "proj2-fancy-fabbri", "repo": "proj2", "branch": "fancy-fabbri", "base": "origin/main",
+      "path": str(wt8), "created": int(time.time()) - 60, "task": "Fancy"}
+(wt8 / "x").write_text("x"); git("add", ".", cwd=wt8); git("commit", "-qm", "x", cwd=wt8)
+git("push", "-q", "origin", "HEAD:refs/heads/dev-1339-workflows", cwd=wt8)
+prs2 = [{"number": 532, "url": "https://github.com/x/proj2/pull/532", "mergedAt": merged_at,
+         "headRefName": "dev-1339-workflows", "headRefOid": "0" * 40, "baseRefName": "main"},
+        {"number": 531, "url": "https://github.com/x/proj2/pull/531", "mergedAt": merged_at,
+         "headRefName": "main", "headRefOid": "1" * 40, "baseRefName": "release"}]
+am.merge_prs = lambda repo_dir, repo, fresh=False: prs2 if repo == "proj2" else prs
+new = am.merge_scan([p8])
+check(len(new) == 1 and new[0]["pr"] == 532, f"remote ref pointing at own commit learns PR branch even if GitHub added a commit ({new})")
+check(am.chat_merged("proj2-fancy-fabbri")["since"] == 0, "non-local PR tip at merge time still reports since == 0")
+
+# Branch renamed (git branch -m) and git pull --rebase: both still count.
+wt9 = Path(home) / "wt" / "rename-pull"
+git("worktree", "add", "-q", "-b", "rowdy-lum", str(wt9), "origin/main", cwd=repo2)
+p9 = {**p8, "id": "proj2-rowdy-lum", "branch": "rowdy-lum", "path": str(wt9)}
+(wt9 / "y").write_text("y"); git("add", ".", cwd=wt9); git("commit", "-qm", "y", cwd=wt9)
+(repo2 / "m").write_text("m"); git("add", ".", cwd=repo2); git("commit", "-qm", "m", cwd=repo2)
+git("push", "-q", "origin", "main", cwd=repo2)
+git("pull", "-q", "--rebase", "origin", "main", cwd=wt9)
+git("branch", "-m", "dev-1340-renamed", cwd=wt9)
+git("branch", "-m", "rowdy-lum", cwd=wt9)
+git("merge", "-q", "--ff-only", "rowdy-lum", cwd=repo2)
+new = am.merge_scan([p9], use_gh=False)
+check(len(new) == 1 and new[0]["via"] == "local", f"pull --rebase + fast-forward counted by merge_own ({new})")
+check("dev-1340-renamed" in am.merges_read()["proj2-rowdy-lum"]["branches"], "branch renamed with git branch -m recorded")
+# Upstream set with git push -u origin HEAD:<name> also teaches merge_branches, even if the remote ref was pruned.
+wt10 = Path(home) / "wt" / "push-u"
+git("worktree", "add", "-q", "-b", "cranky-graeber", str(wt10), "origin/main", cwd=repo2)
+p10 = {**p8, "id": "proj2-cranky-graeber", "branch": "cranky-graeber", "path": str(wt10)}
+(wt10 / "z").write_text("z"); git("add", ".", cwd=wt10); git("commit", "-qm", "z", cwd=wt10)
+git("push", "-q", "-u", "origin", "HEAD:dev-1239-parity", cwd=wt10)
+git("update-ref", "-d", "refs/remotes/origin/dev-1239-parity", cwd=repo2)
+am.merge_prs = lambda repo_dir, repo, fresh=False: [{"number": 529, "url": "https://github.com/x/proj2/pull/529",
+                                                     "mergedAt": merged_at, "headRefName": "dev-1239-parity",
+                                                     "headRefOid": "2" * 40, "baseRefName": "main"}]
+new = am.merge_scan([p10])
+check(len(new) == 1 and new[0]["pr"] == 529, f"upstream from git push -u HEAD:<name> matches even after remote ref pruned ({new})")
+am.merge_prs = lambda repo_dir, repo, fresh=False: prs
+
 # Merged before the score's start: the chat says so, the score doesn't count it.
 am.write_file(am.MISSIONS_SINCE, f"{int(time.time()) + 3600}\n")
 wt4 = Path(home) / "wt" / "old"
@@ -265,12 +350,14 @@ class Stop(Exception):
     pass
 calls, ticks = [], []
 class St:
-    view = {"sessions": [{"id": "a", "status": "working", "repo": "p"}, {"id": "b", "status": "idle", "repo": "p"}]}
+    view = {"sessions": [{"id": "a", "status": "working", "repo": "p"}, {"id": "b", "status": "waiting", "repo": "p"}]}
     class poke:
         set = staticmethod(lambda: calls.append("poke"))
 def fake_sleep(_):
     ticks.append(1)
     if len(ticks) == 2:
+        St.view = {"sessions": [{"id": "a", "status": "idle", "repo": "p"}, {"id": "b", "status": "waiting", "repo": "p"}]}
+    if len(ticks) == 3:
         St.view = {"sessions": [{"id": "a", "status": "idle", "repo": "p"}, {"id": "b", "status": "idle", "repo": "p"}]}
     if len(ticks) == 4:
         raise Stop
@@ -282,7 +369,8 @@ try:
 except Stop:
     pass
 am.merge_scan, am.time.sleep = was_scan, was_sleep
-check(calls == [(["a", "b"], False), (["a"], True), "poke"], f"a turn ended: that chat looked at now, GitHub fresh ({calls})")
+check(calls == [(["a", "b"], False), (["a"], True), "poke", (["b"], True), "poke"],
+      f"a turn ended (working or waiting -> idle): that chat looked at now, GitHub fresh ({calls})")
 
 # A reset: everything kept in a backup first, then from 0; a second one the same day kept apart.
 am.write_file(am.MISSION_BADGES, json.dumps({"five": 1}))

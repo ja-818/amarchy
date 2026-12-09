@@ -440,8 +440,8 @@ host's chats without anything else installed.
 - **Missions count once they're merged.** amarchy looks at every open chat each
   minute: its branch merged into its project's main (a merge commit naming the
   branch, or a fast-forward: amarchy's own "ship it"), or a GitHub pull request
-  from it merged (`gh`, every two minutes; a branch the chat moved to counts
-  too). Each merge is on your score as it happens, with its time: a flash by the
+  from it merged (`gh`, every two minutes; a branch the chat moved, renamed or
+  pushed to counts too). Each merge is on your score as it happens, with its time: a flash by the
   score, **Merged ✓**, and **Daily goal** when it gets you there. A closing chat
   is looked at once more before its worktree goes. Chats with no code (your
   assistant, research, call notes) and a commitment's **Done** don't count.

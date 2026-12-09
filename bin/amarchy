@@ -5133,18 +5133,60 @@ def merges_read():
     return _merges_seen["data"]
 
 
-def merge_branches(s, path, entry):
+def merge_keep_branches(names, own_branch):
+    """Keep at most 50 branch names, always keeping the chat's own branch."""
+    if len(names) <= 50:
+        return names
+    kept = [n for n in names if n != own_branch][-49:]
+    return ([own_branch] if own_branch else []) + kept
+
+
+def merge_branches(s, path, entry, own=(), targets=()):
     """Every name the chat's work went by: its branch, the one its worktree
-    is on now, the ones it moved between (its HEAD's reflog), and those seen
-    before (a branch made for a pull request: os-159-sidebar)."""
-    names = {s.get("branch") or "", *(entry.get("branches") or [])}
+    is on now, the ones it moved between or renamed (its HEAD's reflog),
+    its upstream, remote branches pointing at commits it made (git push
+    origin HEAD:<name>), and those seen before (a branch made for a pull
+    request: os-159-sidebar). Never its target branches (main, dev)."""
+    own_branch = s.get("branch") or ""
+    skip = {r for r, _ in targets} | {r.removeprefix("origin/") for r, _ in targets}
+    skip.discard(own_branch)
+    old = list(entry.get("branches") or [])
+    found = {own_branch}
     now = sh("git", "rev-parse", "--abbrev-ref", "HEAD", cwd=path).stdout.strip()
-    names.add(now)
-    for line in sh("git", "reflog", "-n", "200", "--format=%gs", cwd=path).stdout.splitlines():
+    found.add(now)
+    for b in {own_branch, now} - {"", "HEAD"}:
+        up = sh("git", "config", "--get", f"branch.{b}.merge", cwd=path).stdout.strip()
+        if up.startswith("refs/heads/"):
+            found.add(up.removeprefix("refs/heads/"))
+    for line in sh("git", "reflog", "-n", "200", "--format=%gs", "HEAD", cwd=path).stdout.splitlines():
         m = re.match(r"checkout: moving from (\S+) to (\S+)$", line)
         if m:
-            names.update(m.groups())
-    return sorted(n for n in names if n and n != "HEAD" and not re.fullmatch(r"[0-9a-f]{7,40}", n))
+            found.update(m.groups())
+        else:
+            m = re.match(r"Branch: renamed refs/heads/(\S+) to refs/heads/(\S+)$", line)
+            if m:
+                found.update(m.groups())
+    if own:
+        own_set = set(own)
+        for line in sh("git", "for-each-ref", "--format=%(refname)%00%(objectname)", "refs/remotes/", cwd=path).stdout.splitlines():
+            parts = line.split("\0")
+            if len(parts) == 2 and parts[1] in own_set:
+                ref = parts[0].split("/", 3)
+                if len(ref) == 4 and ref[3] != "HEAD":
+                    found.add(ref[3])
+    def ok(n):
+        return (bool(n) and n != "HEAD" and n not in skip and not n.startswith("origin/")
+                and not re.fullmatch(r"[0-9a-f]{7,40}", n))
+    out, seen = [], set()
+    for n in old:
+        if ok(n) and n not in seen:
+            seen.add(n)
+            out.append(n)
+    for n in sorted(found):
+        if ok(n) and n not in seen:
+            seen.add(n)
+            out.append(n)
+    return merge_keep_branches(out, own_branch)
 
 
 def merge_targets(repo_dir, s):
@@ -5164,20 +5206,23 @@ def merge_targets(repo_dir, s):
 
 
 # What in a worktree's reflog is a commit it made: a commit, an amend, a
-# merge it made, a rebase's or cherry-pick's new commit (not a fast-forward,
-# a reset or a checkout: those are commits made elsewhere).
-OWN_COMMIT = re.compile(r"^(commit( \([a-z]+\))?|rebase( -i)? \((pick|continue|squash|fixup|reword|edit)\)|cherry-pick|revert|"
-                        r"(merge|pull)\b[^:]*: Merge made)")
+# merge it made, a rebase's, pull --rebase's or cherry-pick's new commit
+# (not a fast-forward, a reset or a checkout: those are commits made elsewhere).
+OWN_COMMIT = re.compile(r"^(commit( \([a-z]+\))?|(?:rebase(?:\s+\S+)*|pull\b[^:(]*)\s*\((pick|continue|squash|fixup|reword|edit|merge)\)|"
+                        r"cherry-pick|revert|(merge|pull)\b[^:]*: Merge made)")
 
 
 def merge_own(path, created):
     """The commits a chat made itself since it opened, oldest first."""
     out, seen = [], set()
-    log = sh("git", "reflog", "-n", "500", "--format=%H%x00%gs%x00%ct", "HEAD", cwd=path).stdout
+    log = sh("git", "reflog", "-n", "1000", "--date=unix", "--format=%H%x00%gs%x00%gd%x00%ct", "HEAD", cwd=path).stdout
     for line in reversed(log.splitlines()):
         parts = line.split("\0")
-        if len(parts) == 3 and parts[0] not in seen and OWN_COMMIT.match(parts[1]) and parts[2].isdigit() \
-                and int(parts[2]) >= created - 60:
+        if len(parts) != 4 or parts[0] in seen or not OWN_COMMIT.match(parts[1]):
+            continue
+        m = re.search(r"@\{(\d+)\}$", parts[2])
+        at = int(m.group(1)) if m else (int(parts[3]) if parts[3].isdigit() else 0)
+        if at >= created - 60:
             seen.add(parts[0])
             out.append(parts[0])
     return out
@@ -5208,12 +5253,14 @@ def merge_prs(repo_dir, repo, fresh=False):
     prs = []
     if "github.com" in url and shutil.which("gh"):
         try:
-            r = subprocess.run(["gh", "pr", "list", "--state", "merged", "--limit", "60", "--json",
+            r = subprocess.run(["gh", "pr", "list", "--state", "merged", "--limit", "100", "--json",
                                 "number,url,mergedAt,headRefName,headRefOid,baseRefName"],
                                cwd=repo_dir, capture_output=True, text=True, timeout=20)
-            prs = json.loads(r.stdout) if r.returncode == 0 and r.stdout.strip() else []
+            if r.returncode != 0:
+                return was[1] if was else []
+            prs = json.loads(r.stdout) if r.stdout.strip() else []
         except (OSError, ValueError, subprocess.TimeoutExpired):
-            prs = was[1] if was else []
+            return was[1] if was else []
     _merge_gh[repo] = (time.time(), prs if isinstance(prs, list) else [])
     return _merge_gh[repo][1]
 
@@ -5233,9 +5280,11 @@ def merge_found(s, path, repo_dir, entry, use_gh, fresh):
     head = sh("git", "rev-parse", "--verify", "--quiet", "HEAD", cwd=path).stdout.strip()
     if not head:
         return []
-    branches = merge_branches(s, path, entry)
-    entry["branches"] = branches[-20:]
     targets = merge_targets(repo_dir, s)
+    own = merge_own(path, created)
+    branches = merge_branches(s, path, entry, own=own, targets=targets)
+    own_branch = s.get("branch") or ""
+    entry["branches"] = branches
     known = entry.setdefault("merges", [])
     tips = {m.get("tip") for m in known}
     found = []
@@ -5243,7 +5292,7 @@ def merge_found(s, path, repo_dir, entry, use_gh, fresh):
     def covered(tip):
         return tip in tips or any(is_ancestor(tip, t, path) for t in tips if t)
 
-    key = json.dumps([head, targets, branches])
+    key = json.dumps([head, targets, sorted(branches)])
     if key != entry.get("key"):
         # Merge commits into main naming its branch, since it was made.
         shas = set()
@@ -5268,7 +5317,7 @@ def merge_found(s, path, repo_dir, entry, use_gh, fresh):
         # merged (a fast-forward), when main took them (main's reflog). Each
         # time main took some, one merge; seen or not before (the app away).
         groups = {}
-        for sha in merge_own(path, created):
+        for sha in own:
             if covered(sha):
                 continue
             into = next((ref for ref, t in targets if is_ancestor(sha, t, repo_dir)), None)
@@ -5288,29 +5337,57 @@ def merge_found(s, path, repo_dir, entry, use_gh, fresh):
                 tips.add(pending)
             entry["pending"] = None
         # Its work not in main: waiting to be merged.
-        if targets and not any(is_ancestor(head, sha, repo_dir) for _, sha in targets):
+        if targets and not any(is_ancestor(head, sha, repo_dir) for _, sha in targets) and not covered(head):
             entry["pending"] = head
+        elif pending and covered(pending):
+            entry["pending"] = None
         entry["key"] = key
-    # Its pull requests merged on GitHub.
+    # Its pull requests merged on GitHub: matched by branch name or by a commit
+    # this chat made (git push origin HEAD:<other-branch>, without switching).
     if use_gh and has_origin(repo_dir):
+        own_set = set(own)
+        skip = {r for r, _ in targets} | {r.removeprefix("origin/") for r, _ in targets}
+        skip.discard(own_branch)
         for pr in merge_prs(repo_dir, s["repo"], fresh=fresh):
-            if not isinstance(pr, dict) or pr.get("headRefName") not in branches:
+            if not isinstance(pr, dict):
+                continue
+            head_ref = pr.get("headRefName") or ""
+            head_oid = pr.get("headRefOid") or ""
+            if head_ref not in branches and (not head_oid or head_oid not in own_set):
                 continue
             at = gh_time(pr.get("mergedAt"))
-            if at < created - 300 or any(k.get("url") == pr.get("url") for k in known + found):
+            url = pr.get("url") or ""
+            if not at or at < created - 300 or (url and any(k.get("url") == url for k in known + found)):
                 continue
-            rec = {"at": at, "tip": pr.get("headRefOid") or "", "via": "pr", "into": pr.get("baseRefName") or "",
-                   "pr": pr.get("number"), "url": pr.get("url") or ""}
+            if head_ref and head_ref not in branches and head_ref not in skip and not head_ref.startswith("origin/"):
+                branches = merge_keep_branches([*branches, head_ref], own_branch)
+                entry["branches"] = branches
+            rec = {"at": at, "tip": head_oid, "via": "pr", "into": pr.get("baseRefName") or "",
+                   "pr": pr.get("number"), "url": url}
             same = next((k for k in known + found if k.get("tip") and k["tip"] == rec["tip"]), None)
             if same:        # seen merged here already (a fast-forward fetched): the same merge, now its PR's
                 same.update(via="pr", pr=rec["pr"], url=rec["url"], into=rec["into"])
+                if any(same is k for k in found):
+                    same["at"] = rec["at"]
                 continue
             found.append(rec)
+            if rec["tip"]:
+                tips.add(rec["tip"])
+        if entry.get("pending") and covered(entry["pending"]):
+            entry["pending"] = None
     every = known + found
     last = max(reversed(every), key=lambda m: m["at"], default=None)      # (the same second: the newer)
-    if last and last.get("tip"):
-        n = sh("git", "rev-list", "--count", f"{last['tip']}..HEAD", cwd=path).stdout.strip()
-        entry["since"] = int(n) if n.isdigit() else 0
+    if last:
+        tip = last.get("tip") or ""
+        tshas = [sha for _, sha in targets]
+        if tip and sh("git", "rev-parse", "--verify", "--quiet", f"{tip}^{{commit}}", cwd=path).returncode == 0:
+            n = sh("git", "rev-list", "--count", "HEAD", "--not", tip, *tshas, cwd=path).stdout.strip()
+            entry["since"] = int(n) if n.isdigit() else 0
+        elif tshas and any(is_ancestor(head, sha, repo_dir) for sha in tshas):
+            entry["since"] = 0
+        else:
+            n = sh("git", "rev-list", "--count", f"--since=@{last['at'] + 1}", "HEAD", "--not", *tshas, cwd=path).stdout.strip()
+            entry["since"] = int(n) if n.isdigit() else 0
     return found
 
 
@@ -5385,16 +5462,16 @@ MERGE_TURN_EVERY = 5        # how often a chat's turn ending is looked for
 def app_merges(st):
     """Each minute, every open chat's merges (merge_scan): a merge is on its
     chat and on your score within a minute of it; GitHub's every two. A chat
-    whose turn just ended (working or running, now idle) is looked at within
-    seconds, GitHub too: the turn that merged its pull request or shipped it
-    ends on Merged ✓, not on "not merged" for minutes."""
+    whose turn just ended (working, running or waiting, now idle) is looked at
+    within seconds, GitHub too: the turn that merged its pull request or
+    shipped it ends on Merged ✓, not on "not merged" for minutes."""
     time.sleep(5)
     last, was = 0.0, {}
     while True:
         try:
             ss = [s for s in list(st.view.get("sessions") or []) if not s.get("setup")]
             now = {s["id"]: s.get("status") or "" for s in ss}
-            ended = [s for s in ss if now[s["id"]] == "idle" and was.get(s["id"]) in ("working", "running")]
+            ended = [s for s in ss if now[s["id"]] == "idle" and was.get(s["id"]) in ("working", "running", "waiting")]
             was = now
             found = False
             if time.time() - last >= MERGE_EVERY:
