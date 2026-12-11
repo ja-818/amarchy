@@ -23,8 +23,86 @@
 
 // ---- markdown, for what Claude says (escaped first: nothing in it becomes HTML of its own)
 
-const FILE_DOC_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
 const FILE_DIR_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+
+// Nerd Font v3 filetype logos (every \u{...} code point is swept by bin/amarchy
+// app_icons() into the fast .text.woff2 cut; hidden automatically via
+// --fileref-ic when the active font isn't a Nerd Font). Unknown files get no icon.
+const FILE_DIR_ICON = ["\u{f07b}", "accent"];
+const FILE_NAME_ICONS = {
+  dockerfile: ["\u{f0868}", "blue"], containerfile: ["\u{f0868}", "blue"],
+  "docker-compose.yml": ["\u{f0868}", "blue"], "docker-compose.yaml": ["\u{f0868}", "blue"],
+  "compose.yml": ["\u{f0868}", "blue"], "compose.yaml": ["\u{f0868}", "blue"],
+  makefile: ["\u{e673}", "orange"], gnumakefile: ["\u{e673}", "orange"], "cmakelists.txt": ["\u{e673}", "orange"],
+  ".gitignore": ["\u{e702}", "orange"], ".gitattributes": ["\u{e702}", "orange"],
+  ".gitmodules": ["\u{e702}", "orange"], ".gitconfig": ["\u{e702}", "orange"],
+  ".env": ["\u{f462}", "yellow"],
+  "package-lock.json": ["\u{f023}", "muted"], "yarn.lock": ["\u{f023}", "muted"],
+  "pnpm-lock.yaml": ["\u{f023}", "muted"], "bun.lock": ["\u{f023}", "muted"], "bun.lockb": ["\u{f023}", "muted"],
+  "cargo.lock": ["\u{f023}", "muted"], "poetry.lock": ["\u{f023}", "muted"],
+  "uv.lock": ["\u{f023}", "muted"], "gemfile.lock": ["\u{f023}", "muted"],
+  gemfile: ["\u{e739}", "red"], rakefile: ["\u{e739}", "red"],
+};
+const FILE_EXT_ICONS = {
+  ts: ["\u{f06e6}", "blue"], mts: ["\u{f06e6}", "blue"], cts: ["\u{f06e6}", "blue"],
+  tsx: ["\u{e7ba}", "blue"], jsx: ["\u{e7ba}", "cyan"],
+  js: ["\u{f031e}", "yellow"], mjs: ["\u{f031e}", "yellow"], cjs: ["\u{f031e}", "yellow"],
+  py: ["\u{e73c}", "yellow"], pyi: ["\u{e73c}", "yellow"], pyw: ["\u{e73c}", "yellow"],
+  rs: ["\u{e7a8}", "orange"],
+  go: ["\u{e627}", "cyan"],
+  rb: ["\u{e739}", "red"], erb: ["\u{e739}", "red"],
+  java: ["\u{e738}", "orange"],
+  kt: ["\u{e634}", "magenta"], kts: ["\u{e634}", "magenta"],
+  swift: ["\u{e755}", "orange"],
+  c: ["\u{e61e}", "blue"], h: ["\u{e61e}", "blue"],
+  cpp: ["\u{e61d}", "blue"], cc: ["\u{e61d}", "blue"], cxx: ["\u{e61d}", "blue"], hpp: ["\u{e61d}", "blue"], hh: ["\u{e61d}", "blue"],
+  cs: ["\u{f031b}", "green"],
+  php: ["\u{e73d}", "magenta"],
+  lua: ["\u{e620}", "blue"],
+  zig: ["\u{e6a9}", "yellow"],
+  dart: ["\u{e798}", "cyan"],
+  ex: ["\u{e62d}", "magenta"], exs: ["\u{e62d}", "magenta"],
+  nix: ["\u{f313}", "blue"],
+  tf: ["\u{e69a}", "magenta"], tfvars: ["\u{e69a}", "magenta"],
+  prisma: ["\u{e684}", "cyan"],
+  sh: ["\u{e795}", "green"], bash: ["\u{e795}", "green"], zsh: ["\u{e795}", "green"], fish: ["\u{e795}", "green"], ksh: ["\u{e795}", "green"],
+  html: ["\u{e736}", "orange"], htm: ["\u{e736}", "orange"],
+  css: ["\u{e749}", "blue"],
+  scss: ["\u{e603}", "magenta"], sass: ["\u{e603}", "magenta"], less: ["\u{e603}", "magenta"],
+  vue: ["\u{e6a0}", "green"],
+  svelte: ["\u{e697}", "orange"],
+  json: ["\u{e60b}", "yellow"], jsonc: ["\u{e60b}", "yellow"], jsonl: ["\u{e60b}", "yellow"], geojson: ["\u{e60b}", "yellow"],
+  yml: ["\u{e6a8}", "red"], yaml: ["\u{e6a8}", "red"],
+  toml: ["\u{e6b2}", "orange"],
+  xml: ["\u{f05c0}", "orange"], plist: ["\u{f05c0}", "orange"], xsl: ["\u{f05c0}", "orange"],
+  md: ["\u{f0354}", "cyan"], mdx: ["\u{f0354}", "cyan"], markdown: ["\u{f0354}", "cyan"],
+  sql: ["\u{e706}", "cyan"], sqlite: ["\u{e706}", "cyan"], db: ["\u{e706}", "cyan"],
+  graphql: ["\u{e662}", "magenta"], gql: ["\u{e662}", "magenta"],
+  dockerfile: ["\u{f0868}", "blue"],
+  mk: ["\u{e673}", "orange"],
+  ini: ["\u{e615}", "muted"], conf: ["\u{e615}", "muted"], cfg: ["\u{e615}", "muted"],
+  service: ["\u{e615}", "muted"], timer: ["\u{e615}", "muted"], socket: ["\u{e615}", "muted"],
+  lock: ["\u{f023}", "muted"],
+  pdf: ["\u{f1c1}", "red"],
+  png: ["\u{f03e}", "green"], jpg: ["\u{f03e}", "green"], jpeg: ["\u{f03e}", "green"], webp: ["\u{f03e}", "green"],
+  gif: ["\u{f03e}", "green"], svg: ["\u{f03e}", "green"], avif: ["\u{f03e}", "green"], ico: ["\u{f03e}", "green"], heic: ["\u{f03e}", "green"],
+  mp4: ["\u{f03d}", "magenta"], mov: ["\u{f03d}", "magenta"], webm: ["\u{f03d}", "magenta"], mkv: ["\u{f03d}", "magenta"], avi: ["\u{f03d}", "magenta"],
+  mp3: ["\u{f001}", "magenta"], wav: ["\u{f001}", "magenta"], ogg: ["\u{f001}", "magenta"], flac: ["\u{f001}", "magenta"], m4a: ["\u{f001}", "magenta"],
+  zip: ["\u{f410}", "yellow"], tar: ["\u{f410}", "yellow"], gz: ["\u{f410}", "yellow"], tgz: ["\u{f410}", "yellow"],
+  xz: ["\u{f410}", "yellow"], bz2: ["\u{f410}", "yellow"], "7z": ["\u{f410}", "yellow"], rar: ["\u{f410}", "yellow"],
+};
+
+function fileIcon(path, isDir) {
+  if (isDir) return FILE_DIR_ICON;
+  const name = baseName(path).toLowerCase();
+  if (!name) return null;
+  if (FILE_NAME_ICONS[name]) return FILE_NAME_ICONS[name];
+  if (name.startsWith(".env.")) return ["\u{f462}", "yellow"];
+  if (name.startsWith("dockerfile.")) return ["\u{f0868}", "blue"];
+  const dot = name.lastIndexOf(".");
+  if (dot > 0) return FILE_EXT_ICONS[name.slice(dot + 1)] || null;
+  return null;
+}
 
 // A file:// link (as Gemini writes them: file:///path/to/file.ts#L10-L20,
 // file://localhost/..., or path:10-20): {path, start, end, dir}, or null.
@@ -66,14 +144,16 @@ function fileRefHtml(label, info, plain) {
   const base = baseName(info.path) + (info.dir && !baseName(info.path).endsWith("/") ? "/" : "");
   let text = String(label || "").trim().replace(/^\*\*([^*]+)\*\*$/, "$1").trim();
   if (!text || /^(\/|~\/|[A-Za-z]:\/|file:\/\/)/i.test(text)) text = base || info.path;
+  text = text.replace(/([^/\s])\.md(?=$|[:#])/i, "$1");
   let lines = "";
   if (info.start !== null) {
     const hasLine = new RegExp(`(?:#L|:|lines?\\s+|L)${info.start}\\b`, "i").test(text);
     if (!hasLine) lines = info.end && info.end !== info.start ? `:${info.start}–${info.end}` : `:${info.start}`;
   }
   const tip = prettyFilePath(info.path) + (info.start !== null ? (info.end && info.end !== info.start ? `:${info.start}-${info.end}` : `:${info.start}`) : "");
-  const inner = `<span class="file-ref-ic" aria-hidden="true">${info.dir ? FILE_DIR_SVG : FILE_DOC_SVG}</span>` +
-                `<span class="file-ref-name">${esc(text)}</span>` +
+  const ic = fileIcon(info.path, info.dir);
+  const icHtml = ic ? `<span class="file-ref-ic t-${ic[1]}" aria-hidden="true">${ic[0]}</span>` : "";
+  const inner = `${icHtml}<span class="file-ref-name">${esc(text)}</span>` +
                 (lines ? `<span class="file-ref-lines">${esc(lines)}</span>` : "");
   if (plain) return `<span class="file-ref" title="${esc(tip)}">${inner}</span>`;
   return `<button type="button" class="file-ref" data-path="${esc(info.path)}"` +
@@ -1476,6 +1556,13 @@ function openFileSheet(chatId, filePath, { start = null, end = null } = {}) {
   const eLine = sLine && Number.isInteger(end) && end >= sLine ? end : sLine;
   let fullPath = String(filePath || "");
   const rangeText = sLine ? (eLine && eLine !== sLine ? `lines ${sLine}–${eLine}` : `line ${sLine}`) : "";
+  const iconEl = h("span", { class: "file-sheet-ic", "aria-hidden": "true" });
+  const setHeadIcon = (p, isDir) => {
+    const ic = fileIcon(p, isDir);
+    if (ic) { iconEl.className = `file-sheet-ic file-ref-ic t-${ic[1]}`; iconEl.textContent = ic[0]; iconEl.hidden = false; }
+    else { iconEl.className = "file-sheet-ic"; iconEl.textContent = ""; iconEl.hidden = true; }
+  };
+  setHeadIcon(fullPath, fullPath.endsWith("/") && fullPath.length > 1);
   const nameEl = h("span", { class: "file-sheet-name" }, baseName(fullPath) || fullPath || "File");
   const rangeEl = rangeText ? h("span", { class: "chip file-sheet-range" }, rangeText) : null;
   const pathEl = h("div", { class: "file-sheet-path", title: fullPath }, prettyFilePath(fullPath));
@@ -1490,7 +1577,7 @@ function openFileSheet(chatId, filePath, { start = null, end = null } = {}) {
   copyCodeBtn.hidden = true;
   const actionsEl = h("div", { class: "file-sheet-actions" }, copyPathBtn, copyCodeBtn);
   const head = h("div", { class: "head file-sheet-head" },
-    h("h2", { class: "file-sheet-title" }, nameEl, rangeEl), pathEl, actionsEl);
+    h("h2", { class: "file-sheet-title" }, iconEl, nameEl, rangeEl), pathEl, actionsEl);
   const body = h("div", { class: "file-sheet-body" },
     h("div", { class: "file-sheet-note" }, spinner(), h("span", {}, "Opening…")));
   const back = sheet({ cls: "file-sheet", key: "file-view" }, head, body);
@@ -1506,6 +1593,7 @@ function openFileSheet(chatId, filePath, { start = null, end = null } = {}) {
       if (!back.isConnected) return;
       if (d.path) fullPath = d.path;
       if (d.name) nameEl.textContent = d.name;
+      setHeadIcon(fullPath, d.kind === "dir");
       pathEl.textContent = d.short || prettyFilePath(fullPath);
       pathEl.title = fullPath;
 
@@ -1534,11 +1622,15 @@ function openFileSheet(chatId, filePath, { start = null, end = null } = {}) {
           body.replaceChildren(h("div", { class: "file-sheet-note" }, "This folder is empty."));
           return;
         }
-        const list = h("div", { class: "file-dir" }, ...entries.map((entry) =>
-          h("button", { class: `file-dir-row${entry.dir ? " dir" : ""}`, type: "button",
+        const list = h("div", { class: "file-dir" }, ...entries.map((entry) => {
+          const ic = fileIcon(entry.name, entry.dir);
+          const mark = ic ? h("span", { class: `file-dir-ic file-ref-ic t-${ic[1]}`, "aria-hidden": "true" }, ic[0])
+            : entry.dir ? h("span", { class: "file-dir-ic svg", "aria-hidden": "true", html: FILE_DIR_SVG }) : null;
+          return h("button", { class: `file-dir-row${entry.dir ? " dir" : ""}`, type: "button",
             onclick: () => openFileSheet(chatId, entry.path) },
-            h("span", { class: "file-dir-ic", "aria-hidden": "true", html: entry.dir ? FILE_DIR_SVG : FILE_DOC_SVG }),
-            h("span", { class: "file-dir-name" }, entry.name + (entry.dir ? "/" : "")))));
+            mark,
+            h("span", { class: "file-dir-name" }, entry.name + (entry.dir ? "/" : "")));
+        }));
         const foot = d.more ? `${d.total} items · showing the first ${entries.length}` : `${entries.length} item${entries.length === 1 ? "" : "s"}`;
         body.replaceChildren(list, h("div", { class: "file-sheet-foot" }, foot));
         return;

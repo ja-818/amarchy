@@ -10077,6 +10077,8 @@ def app_theme_css():
     family = f"amarchy-{look['font']['key']}"
     out.append(f'  --font: "{family}", ui-monospace, Menlo, monospace;' if files
                else '  --font: ui-monospace, Menlo, "SF Mono", monospace;')
+    if look["font"]["nerd"]:
+        out.append("  --fileref-ic: inline-block;")
     out.append("}")
     # One file: the browser makes the bold.
     weights = {"regular": "100 900" if "bold" not in files else "400", "bold": "700"}
@@ -10321,13 +10323,16 @@ _app_icons = {}
 
 
 def app_icons():
-    """The Nerd Font icons the app draws (app.js's NERD), as code points: a
-    font's text has them too, so the list never waits on its icons."""
-    f = APP_PAGES / "app.js"
+    """The Nerd Font icons the app draws (app.js, chat.js), as code points: a
+    font's text has them too, so the page never waits on .icons.woff2."""
+    files = (APP_PAGES / "app.js", APP_PAGES / "chat.js")
     try:
-        stamp = f.stat().st_mtime_ns
+        stamp = tuple(f.stat().st_mtime_ns if f.is_file() else 0 for f in files)
         if _app_icons.get("stamp") != stamp:
-            points = {int(c, 16) for c in re.findall(r"\\u\{([0-9A-Fa-f]{4,6})\}", f.read_text())}
+            points = set()
+            for f in files:
+                if f.is_file():
+                    points.update(int(c, 16) for c in re.findall(r"\\u\{([0-9A-Fa-f]{4,6})\}", f.read_text()))
             _app_icons.update(stamp=stamp, found=frozenset(c for c in points
                                                            if any(lo <= c <= hi for lo, hi in FONT_ICONS)))
     except OSError:
@@ -14323,6 +14328,7 @@ def file_link_words(label, url):
         text = text[1:-1].strip()
     if not text or re.match(r"^(?:/|~/|[A-Za-z]:/|file://)", text, re.I):
         text = name
+    text = re.sub(r"([^/\s])\.md(?=$|[:#])", r"\1", text, flags=re.I)
     if info["start"] is not None:
         has_line = re.search(rf"(?:#L|:|lines?\s+|L){info['start']}\b", text, re.I)
         if not has_line:

@@ -81,8 +81,26 @@ check(am.plain_links("[/home/ja/Work/src/documents.ts](file:///home/ja/Work/src/
 check(am.plain_links("See file:///home/ja/Work/documents.ts#L12-L14.") == "See documents.ts:12-14.",
       "bare file:/// URL collapsed without eating trailing period")
 
-check(am.plain_links("[my file.md](<file:///home/ja/My Files/my file.md#L3>)") == "my file.md:3",
-      "angle-bracketed link with spaces collapsed")
+check(am.plain_links("[my file.md](<file:///home/ja/My Files/my file.md#L3>)") == "my file:3",
+      "angle-bracketed .md link drops .md and keeps line")
+
+check(am.plain_links("[components.md](file:///home/ja/docs/components.md#L92) and [README.md](file:///home/ja/README.md) and [.md](file:///home/ja/.md)")
+      == "components:92 and README and .md",
+      "drops .md at the end unless stem would be empty")
+
+# ---- app_icons & Nerd Font flag in theme.css
+icons = am.app_icons()
+check({0xF06E6, 0xF031E, 0xF0354, 0xE73C, 0xE749}.issubset(icons),
+      f"app_icons sweeps filetype glyphs from chat.js ({len(icons)} total)")
+check("--fileref-ic: inline-block;" in am.app_theme_css(), "theme.css enables --fileref-ic on Nerd Font")
+orig_choice = am.look_choice
+am.look_choice = lambda: {**orig_choice(), "font": "system"}
+am._worn.clear()
+try:
+    check("--fileref-ic" not in am.app_theme_css(), "theme.css omits --fileref-ic on System font")
+finally:
+    am.look_choice = orig_choice
+    am._worn.clear()
 
 # ---- reply_outline / reply_issues / last_words / search_snippet
 

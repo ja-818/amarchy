@@ -46,6 +46,18 @@ function makeFixtures(home) {
   const mdPath = path.join(worktree, "README.md");
   fs.writeFileSync(mdPath, "# Houston Engine\n\nPhoto ingestion notes.\n");
 
+  const jsPath = path.join(src, "chat.js");
+  fs.writeFileSync(jsPath, "export function render() {}\n");
+
+  const cssPath = path.join(src, "ui.css");
+  fs.writeFileSync(cssPath, ".file-ref { border: 0; }\n");
+
+  const pyPath = path.join(src, "check.py");
+  fs.writeFileSync(pyPath, "print('ok')\n");
+
+  const binPath = path.join(worktree, "amarchy");
+  fs.writeFileSync(binPath, "#!/usr/bin/env python3\n");
+
   // Register a real session JSON in XDG_STATE_HOME so /api/session/houston-gem/file works against the real server!
   const sessionsDir = path.join(home, "state", "amarchy", "sessions");
   fs.mkdirSync(sessionsDir, { recursive: true });
@@ -53,7 +65,7 @@ function makeFixtures(home) {
     id: "houston-gem", repo: "houston-os", name: "feral-graeber", branch: "feral-graeber",
     path: worktree, engine: "chat", harness: "gemini", status: "idle",
   }));
-  return { worktree, src, docPath, notesPath, mdPath };
+  return { worktree, src, docPath, notesPath, mdPath, jsPath, cssPath, pyPath, binPath };
 }
 
 function makeReply(fx) {
@@ -61,7 +73,7 @@ function makeReply(fx) {
     `In [documents.ts](file://${fx.docPath}#L168-L176) and [file-notes.ts](file://${fx.notesPath}#L12-L43), Gemini reads the photo **once** before the agent runs.`,
     "",
     "```brief",
-    `Checked: Verified [documents.ts](file://${fx.docPath}#L168-L176) and [\`file-notes.ts\`](file://${fx.notesPath}#L12)`,
+    `Checked: Verified [chat.js](file://${fx.jsPath}#L1), [ui.css](file://${fx.cssPath}#L1), [README.md](file://${fx.mdPath}#L3), [check.py](file://${fx.pyPath}), and [amarchy](file://${fx.binPath}#L1)`,
     "You: Nothing",
     "```",
     "",
@@ -115,6 +127,8 @@ async function run(browser, port, fx, layout) {
   const info = await p.evaluate(() => {
     const conv = document.querySelector(".chat-conv");
     const refs = [...conv.querySelectorAll(".file-ref")];
+    const textOf = (r) => ((r.querySelector(".file-ref-name")?.textContent || "") + (r.querySelector(".file-ref-lines")?.textContent || ""));
+    const iconOf = (r) => { const ic = r.querySelector(".file-ref-ic"); return ic ? { ch: ic.textContent, cls: ic.className, shown: getComputedStyle(ic).display !== "none" } : null; };
     const nestedButtons = [...conv.querySelectorAll("button button")];
     const foldRef = document.querySelector(".ufold-head .file-ref");
     const codeLiteral = [...conv.querySelectorAll("code")].find((c) => c.textContent.includes("[not-a-link.ts]"));
@@ -123,9 +137,11 @@ async function run(browser, port, fx, layout) {
     const overflow = refs.filter((r) => r.getBoundingClientRect().right > vw + 1).length;
     const rawVisible = conv.innerText.replace(/\[not-a-link\.ts\]\(file:\/\/[^)]+\)/g, "");
     const fileBlockBtns = [...conv.querySelectorAll(".art-file .art-head .art-btn")].map((b) => b.textContent);
+    const byName = Object.fromEntries(refs.map((r) => [textOf(r), { border: getComputedStyle(r).borderTopWidth, icon: iconOf(r) }]));
     return {
       count: refs.length,
-      labels: refs.map((r) => r.textContent),
+      labels: refs.map(textOf),
+      byName,
       nestedButtons: nestedButtons.length,
       foldTag: foldRef && foldRef.tagName,
       codeLiteral: !!(codeLiteral && codeLiteral.textContent.includes("file://")),
@@ -138,9 +154,17 @@ async function run(browser, port, fx, layout) {
     };
   });
 
-  check(where, !info.rawFileLeak, `no raw file:// paths shown in prose (${info.labels.slice(0, 4).join(", ")})`);
+  check(where, !info.rawFileLeak, `no raw file:// paths shown in prose (${info.labels.slice(0, 6).join(", ")})`);
   check(where, info.labels[0] === "documents.ts:168–176" && info.labels[1] === "file-notes.ts:12–43",
     `clean filename + line range badges (${info.labels[0]}, ${info.labels[1]})`);
+  check(where, info.byName["documents.ts:168–176"]?.border === "0px", "borderless look (0px outer border)");
+  check(where, info.byName["documents.ts:168–176"]?.icon?.shown && info.byName["chat.js:1"]?.icon?.shown
+    && info.byName["ui.css:1"]?.icon?.shown && info.byName["README:3"]?.icon?.shown && info.byName["check.py"]?.icon?.shown,
+    "Nerd Font filetype logos shown for .ts, .js, .css, .md, .py");
+  check(where, "README:3" in info.byName && !info.labels.some((l) => /README\.md/i.test(l)),
+    "drops .md at the end of markdown filenames (README:3)");
+  check(where, info.byName["amarchy:1"] && info.byName["amarchy:1"].icon === null,
+    "unknown filetype (amarchy) renders with no generic file icon");
   check(where, info.foldTag === "SPAN" && info.nestedButtons === 0,
     `folded heading uses <span>, zero nested buttons (${info.foldTag}, nested=${info.nestedButtons})`);
   check(where, info.codeLiteral, "literal [not-a-link.ts](file://...) inside backticks stays code");
