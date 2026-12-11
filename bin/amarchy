@@ -14328,7 +14328,6 @@ def file_link_words(label, url):
         text = text[1:-1].strip()
     if not text or re.match(r"^(?:/|~/|[A-Za-z]:/|file://)", text, re.I):
         text = name
-    text = re.sub(r"([^/\s])\.md(?=$|[:#])", r"\1", text, flags=re.I)
     if info["start"] is not None:
         has_line = re.search(rf"(?:#L|:|lines?\s+|L){info['start']}\b", text, re.I)
         if not has_line:

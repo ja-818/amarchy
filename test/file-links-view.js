@@ -159,10 +159,10 @@ async function run(browser, port, fx, layout) {
     `clean filename + line range badges (${info.labels[0]}, ${info.labels[1]})`);
   check(where, info.byName["documents.ts:168–176"]?.border === "0px", "borderless look (0px outer border)");
   check(where, info.byName["documents.ts:168–176"]?.icon?.shown && info.byName["chat.js:1"]?.icon?.shown
-    && info.byName["ui.css:1"]?.icon?.shown && info.byName["README:3"]?.icon?.shown && info.byName["check.py"]?.icon?.shown,
+    && info.byName["ui.css:1"]?.icon?.shown && info.byName["README.md:3"]?.icon?.shown && info.byName["check.py"]?.icon?.shown,
     "Nerd Font filetype logos shown for .ts, .js, .css, .md, .py");
-  check(where, "README:3" in info.byName && !info.labels.some((l) => /README\.md/i.test(l)),
-    "drops .md at the end of markdown filenames (README:3)");
+  check(where, "README.md:3" in info.byName,
+    "keeps .md extension on markdown filenames (README.md:3)");
   check(where, info.byName["amarchy:1"] && info.byName["amarchy:1"].icon === null,
     "unknown filetype (amarchy) renders with no generic file icon");
   check(where, info.foldTag === "SPAN" && info.nestedButtons === 0,

@@ -81,12 +81,12 @@ check(am.plain_links("[/home/ja/Work/src/documents.ts](file:///home/ja/Work/src/
 check(am.plain_links("See file:///home/ja/Work/documents.ts#L12-L14.") == "See documents.ts:12-14.",
       "bare file:/// URL collapsed without eating trailing period")
 
-check(am.plain_links("[my file.md](<file:///home/ja/My Files/my file.md#L3>)") == "my file:3",
-      "angle-bracketed .md link drops .md and keeps line")
+check(am.plain_links("[my file.md](<file:///home/ja/My Files/my file.md#L3>)") == "my file.md:3",
+      "angle-bracketed link with spaces collapsed")
 
-check(am.plain_links("[components.md](file:///home/ja/docs/components.md#L92) and [README.md](file:///home/ja/README.md) and [.md](file:///home/ja/.md)")
-      == "components:92 and README and .md",
-      "drops .md at the end unless stem would be empty")
+check(am.plain_links("[components.md](file:///home/ja/docs/components.md#L92) and [README.md](file:///home/ja/README.md)")
+      == "components.md:92 and README.md",
+      "keeps .md extension in markdown filenames")
 
 # ---- app_icons & Nerd Font flag in theme.css
 icons = am.app_icons()

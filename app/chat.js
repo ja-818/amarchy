@@ -144,7 +144,6 @@ function fileRefHtml(label, info, plain) {
   const base = baseName(info.path) + (info.dir && !baseName(info.path).endsWith("/") ? "/" : "");
   let text = String(label || "").trim().replace(/^\*\*([^*]+)\*\*$/, "$1").trim();
   if (!text || /^(\/|~\/|[A-Za-z]:\/|file:\/\/)/i.test(text)) text = base || info.path;
-  text = text.replace(/([^/\s])\.md(?=$|[:#])/i, "$1");
   let lines = "";
   if (info.start !== null) {
     const hasLine = new RegExp(`(?:#L|:|lines?\\s+|L)${info.start}\\b`, "i").test(text);
