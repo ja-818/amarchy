@@ -1238,6 +1238,54 @@ the environment it started with, so a secret saved during a Gemini chat
 (`amarchy secret ask`) reaches its commands run as `amarchy secret exec --
 <command>`; it knows to.
 
+## Chats on Codex
+
+A chat can run on **Codex** instead of Claude or Gemini: OpenAI's
+[Codex CLI](https://developers.openai.com/codex/cli/) (`codex`), using your
+OpenAI / ChatGPT subscription, does the work and amarchy runs it the way it runs
+Claude Code. Everything else is the same chat: its card on the board, its
+briefings, its questions, permissions and plans as buttons, Stop, the queue,
+pictures, sleep, moves. Only its name changes ("Codex wants to run a command").
+
+**Starting one.** In New chat, the model picker lists OpenAI's Codex models
+after Claude's and Gemini's once `codex` is set up on that machine (the default
+model, e.g. GPT-6.3-Astra, first; legacy versions under Other versions…). On a
+machine without it, it lists those of another paired machine that has it, each
+saying where ("On amarchy"): pick one and the chat runs there. Pick one and the
+chat runs on Codex for good: its model menu then offers Codex models only. From
+the CLI: `amarchy new <project> --model gpt-6.3-astra --prompt "..."`. The
+effort picker sets Codex's reasoning effort (including Ultra and Persistent when
+the model supports them).
+
+**Setting it up on a machine.** `amarchy codex install` installs or updates
+`@openai/codex` in `~/.local/bin`, links the amarchy skill into
+`~/.codex/skills`, and asks `codex` which models your account has (`amarchy
+codex check`). Sign in with your ChatGPT / OpenAI subscription from the app
+(Settings → Machines → the machine → Sign in to OpenAI: copy the one-time code,
+open `auth.openai.com/codex/device`, and it finishes by itself) or in a terminal
+with `codex login --device-auth`. `amarchy codex` says how it stands; Settings
+in the app has a Codex line too.
+
+**When its sign-in ends.** If Codex can't authenticate (signed out, or an
+expired session returns 401), the chat waits on you: its card on the board says
+**Sign in**, and its chat has a card, "Sign in to OpenAI again", over what you
+sent. Sign in there (or, if you already signed in from a terminal or another
+chat, it goes on automatically), and every Codex chat on that machine that
+waited starts again on the same conversation with what you sent.
+
+**How it asks and works.** A Codex chat starts in the mode your Claude chats
+start in (`start_mode`: Don't ask if your claude arguments have
+`--dangerously-skip-permissions`, else your `--permission-mode` or Ask before
+changes). Every command and file change goes through amarchy's broker
+(`codex app-server --stdio`) with `approvalPolicy: "untrusted"` and
+`approvalsReviewer: "user"`, so amarchy's guards on the secrets' and boards'
+folders hold in every mode, Don't ask included. Plan mode uses Codex's native
+plan collaboration mode and shows an approval card; `requestUserInput` shows
+your question card; `/compact` compacts the thread; and Codex's own classic
+terminal (`codex resume`) syncs any turns back into the chat when you return.
+A secret saved during a Codex chat (`amarchy secret ask`) reaches its commands
+run as `amarchy secret exec -- <command>`; it knows to.
+
 ## Claude knows it's in amarchy
 
 **Preview.** What a chat serves for you to look at (a dev server) is its
@@ -2192,8 +2240,9 @@ amarchy new <project> [name]          create a session (a name like wobbly-bakun
 amarchy new <project> [name] --prompt <text|->   the same, with the first thing its Claude is asked (- reads stdin)
 amarchy new <project> [name] --model <model>     on that model (opus, sonnet, haiku, a model id) instead of the
                                       new chat's default (the app's new chat picks it; Opus until you do);
-                                      a Gemini model (gemini-4-neon...) makes it a chat on Gemini
-amarchy new <project> [name] --effort <effort>   thinking that hard (low, medium, high, xhigh, max, auto) instead
+                                      a Gemini model (gemini-4-neon...) makes it a chat on Gemini; a Codex model
+                                      (gpt-6.3-astra...) makes it a chat on Codex
+amarchy new <project> [name] --effort <effort>   thinking that hard (low, medium, high, xhigh, max, ultra, persistent, auto) instead
                                       of the new chat's (the app's new chat picks it, beside the model)
 amarchy new <project> [name] --agent <name>      one of your agents from its start, called that (the app's
                                       New agent); --prompt gives it its job
@@ -2203,6 +2252,9 @@ amarchy send <id> <text|-> [--no-wait] [--timeout <minutes>]   a message for its
 amarchy gemini [--json]               chats on Gemini (Google's Antigravity CLI): how it stands on this machine
 amarchy gemini install | check        install or update agy / ask it which models you have
 amarchy gemini env [KEY=VALUE...] [--unset KEY] [--clear]   what agy signs in with (~/.config/amarchy/gemini.env)
+amarchy codex [--json]                chats on Codex (OpenAI's Codex CLI): how it stands on this machine
+amarchy codex install | check         install or update codex / ask it which models you have
+amarchy codex env [KEY=VALUE...] [--unset KEY] [--clear]   what codex runs with (~/.config/amarchy/codex.env)
 amarchy list [--compact]              sessions as JSON, in list order (task, age, agent, engine...)
 amarchy close [id] [--force]          close a session (the current one if no id); --force discards uncommitted changes
 amarchy close <machine>:<id> [--force]   the same for a chat on another machine of yours (or <id> --on <machine>)

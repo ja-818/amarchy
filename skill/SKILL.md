@@ -3,7 +3,8 @@ name: amarchy
 description: >
   You are running inside amarchy when AMARCHY=1 / AMARCHY_SESSION is set or your
   session started with "This Claude Code session runs inside amarchy" (or, on
-  Gemini, "This chat runs inside amarchy, on Gemini"). Use this
+  Gemini, "This chat runs inside amarchy, on Gemini"; on Codex, "This chat runs
+  inside amarchy, on Codex"). Use this
   skill before running any `amarchy` command, and whenever the work involves this
   session's worktree or branch, other sessions (starting one with a task,
   messaging another session's Claude), the session's terminal
@@ -20,10 +21,11 @@ chat needs you and what for, replies that open with a briefing, answers and
 shipping with a tap, from a phone, on a box that never sleeps.
 
 amarchy runs the user's Claude Code sessions in parallel, on a machine that
-stays on (a server, or a PC at home). A chat can run on **Gemini** instead
-(Google's Antigravity CLI, picked with a Gemini model in New chat: `harness`
-is `gemini` in `amarchy list --compact`); everything here holds for it, except
-that it has no ListAgents or SendMessage: a Gemini chat messages others with
+stays on (a server, or a PC at home). A chat can run on **Gemini** (Google's
+Antigravity CLI, `harness` is `gemini` in `amarchy list --compact`) or **Codex**
+(OpenAI's Codex CLI, `harness` is `codex`) instead, picked with a Gemini or
+OpenAI model in New chat; everything here holds for them, except that they have
+no ListAgents or SendMessage: a Gemini or Codex chat messages others with
 `amarchy send`, and others message it the same way. The user reaches them from their phone
 (an app on the home screen) or a computer's browser. In the app each session
 is a **chat**. Each session is:
@@ -492,11 +494,11 @@ it for them (`--in-background` returns at once; `amarchy dictation` shows how fa
 
 ## Talking to other sessions
 
-Every session is a Claude Code of its own (or a Gemini: `harness` is `gemini`
-in `amarchy list --compact`), and you can message it. Never tell the user to
-paste something into another session: send it yourself. A Gemini chat isn't in
-`ListAgents` and can't take `SendMessage`: `amarchy send <id> "<text>"` reaches
-it (and is how a Gemini chat reaches the others).
+Every session is a Claude Code of its own (or a Gemini / Codex chat: `harness`
+is `gemini` or `codex` in `amarchy list --compact`), and you can message it.
+Never tell the user to paste something into another session: send it yourself.
+Gemini and Codex chats aren't in `ListAgents` and can't take `SendMessage`:
+`amarchy send <id> "<text>"` reaches them (and is how they reach the others).
 
 - **`ListAgents`** lists the Claude sessions running on this machine. An amarchy
   session shows under its own name plus a short suffix, e.g.

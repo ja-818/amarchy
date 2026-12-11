@@ -468,7 +468,7 @@ function todayAskParts(s) {
     return { pill: uiPill(TODAY_PILLS[tone], "ask"),
       body: [h("p", { class: "tcard-text" }, secret ? "Asks you for a secret" : s.asks || "Needs your answer")],
       actions: s.permission ? [uiButton("Allow", () => todayPermit(s, "allow"), false, "today-opt"), uiButton("Deny", () => todayPermit(s, "deny"), false, "today-opt"), uiButton("Open", () => todayOpen(s)), uiPreview(s)]
-             : signin ? [uiButton(signin === "google" ? "Sign in" : "Try again", () => signinGemini(s), true), uiButton("Open", () => todayOpen(s)), uiPreview(s)]
+             : signin ? [uiButton(signin === "google" || signin === "openai" ? "Sign in" : "Try again", () => signinGemini(s), true), uiButton("Open", () => todayOpen(s)), uiPreview(s)]
                             : [uiButton("Answer", () => todayOpen(s), true), uiPreview(s)] };
   }
   const key = JSON.stringify(qs);

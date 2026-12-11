@@ -903,8 +903,11 @@ function isAgent(s) { return !!s && (s.assistant === "main" || s.assistant === "
 
 // What a chat's box says before you type: your assistant or an agent by its name.
 function composerPlaceholder(s) { return isAgent(s) ? `Message ${s.assistant_name || "Assistant"}` : `Message ${agentWord(s)}`; }
-// Which coding agent a chat runs on (its row's harness, bin/amarchy "Gemini"): what the chat calls it.
-function agentWord(s) { return s && s.harness === "gemini" ? "Gemini" : "Claude"; }
+// Which coding agent a chat runs on (its row's harness, bin/amarchy "Gemini" / "Codex"): what the chat calls it.
+function agentWord(s) {
+  if (!s) return "Claude";
+  return s.harness === "gemini" ? "Gemini" : s.harness === "codex" ? "Codex" : "Claude";
+}
 // Words written about Claude, said of the chat's own agent (a Gemini chat's say Gemini).
 function asAgent(text, s) {
   const w = agentWord(s);

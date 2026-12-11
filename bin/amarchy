@@ -32,10 +32,11 @@ Sessions:
                                         on that model (opus, sonnet, haiku, a model id) instead of the new
                                         chat's default (the app's new chat picks it; Opus until you do).
                                         A Gemini model (gemini-4-neon...) makes it a chat on Gemini: Google's
-                                        Antigravity CLI instead of Claude Code (amarchy gemini)
+                                        Antigravity CLI instead of Claude Code (amarchy gemini). A Codex model
+                                        (gpt-6.3-astra...) makes it a chat on Codex: OpenAI's Codex CLI (amarchy codex)
   amarchy new <project> [name] --effort <effort>
-                                        thinking that hard (low, medium, high, xhigh, max, or auto: Claude
-                                        Code's default) instead of the new chat's (the app's new chat picks it)
+                                        thinking that hard (low, medium, high, xhigh, max, ultra, persistent, or
+                                        auto: the model's default) instead of the new chat's (the app's new chat picks it)
   amarchy new <project> [name] --prompt <text|-> --attach <image>...
                                         with pictures (PNG, JPEG, GIF or WebP files) going with that first
                                         message (the app's new chat: a screenshot pasted into it)
@@ -485,11 +486,15 @@ Plumbing:
   amarchy dictation worker              keeps the dictation model loaded for the app's server (Transcriber)
   amarchy agent <id>                    the chat engine's broker in a session's Claude pane: Claude Code on
                                         claude -p, with a live state, a socket and a log of the conversation
-                                        (docs/agent-protocol.md); a chat on Gemini: agy acp, the same way
+                                        (docs/agent-protocol.md); a chat on Gemini: agy acp; on Codex: codex app-server
   amarchy gemini [--json]               chats on Gemini (Google's Antigravity CLI): how it stands here
   amarchy gemini install|check          install or update agy / ask it which models you have
   amarchy gemini env [KEY=VALUE...] [--unset KEY] [--clear]
                                         what agy runs with (~/.config/amarchy/gemini.env): how it signs in
+  amarchy codex [--json]                chats on Codex (OpenAI's Codex CLI): how it stands here
+  amarchy codex install|check           install or update codex / ask it which models you have
+  amarchy codex env [KEY=VALUE...] [--unset KEY] [--clear]
+                                        what codex runs with (~/.config/amarchy/codex.env)
   amarchy agent engine <id> [chat|terminal] [--force]
                                         which engine a session's Claude runs on (prints it without one):
                                         its Claude starts again on the other one, the conversation kept,
@@ -502,7 +507,7 @@ Plumbing:
                                         answer what Claude asks (--json <response> for a question's answers)
   amarchy agent interrupt <id> [--all]  Stop (--all: and drop what's queued)
   amarchy agent mode|model <id> <value> switch the permission mode or the model
-  amarchy agent effort <id> <effort>    how hard it thinks: low, medium, high, xhigh, max, or auto
+  amarchy agent effort <id> <effort>    how hard it thinks: low, medium, high, xhigh, max, ultra, persistent, or auto
   amarchy agent control <id> <json>     any other control request, e.g. '{"subtype": "get_context_usage"}'
   amarchy app serve                     the app's server (amarchy-app.service runs it)
   amarchy migrate                       bring the state from before (a desktop's) up to date, once (the app's
@@ -3061,8 +3066,16 @@ def new_model():
 # (new-effort), "auto" (Claude Code's default for the model) until you pick
 # one. A chat's own lives in its chosen.json, and its Claude wakes in it.
 
-EFFORTS = ("low", "medium", "high", "xhigh", "max")
+EFFORTS = ("low", "medium", "high", "xhigh", "max", "ultra", "persistent")
+CLAUDE_EFFORTS = ("low", "medium", "high", "xhigh", "max")
 NEW_EFFORT_FILE = STATE / "new-effort"      # one of EFFORTS, or "auto"
+
+
+def claude_effort(e):
+    """e as Claude Code takes it (ultra/persistent from a Codex default clamp to max)."""
+    if e not in EFFORTS:
+        return None
+    return e if e in CLAUDE_EFFORTS else CLAUDE_EFFORTS[-1]
 
 
 def effort_choice(e):
@@ -3326,10 +3339,15 @@ def create(repo, name, prompt=None, model=None, images=None, effort=None, agent=
     if gemini_model(model) and not agy_path():
         fail("Gemini needs the Antigravity CLI (agy) on this machine: amarchy gemini install")
         return None
+    if codex_model(model) and not codex_path():
+        fail("Codex needs OpenAI's Codex CLI (codex) on this machine: amarchy codex install")
+        return None
     s = {"id": sid, "repo": repo, "name": name, "branch": name, "base": default_base(repo_dir),
          "path": str(WORKTREES / repo / name), "created": int(time.time()), "setup": True, "engine": "chat"}
     if gemini_model(model):
         s["harness"] = "gemini"     # a Gemini chat for good (see "Gemini")
+    elif codex_model(model):
+        s["harness"] = "codex"      # a Codex chat for good (see "Codex")
     if prompt is not None:
         s["prompt"] = prompt      # taken (once) by `amarchy claude` when Claude starts
     if by:
@@ -3457,7 +3475,7 @@ def setup_session(sid):
         return "closed"     # while it was being set up
     set_trust(Path(s["path"]), True)
     host_start(s)       # the terminal beside it, now that the worktree is there
-    print("  \033[32m✓\033[0m Starting Claude Code", flush=True)
+    print(f"  \033[32m✓\033[0m Starting {agent_word(s)}", flush=True)
     return None
 
 
@@ -3531,9 +3549,9 @@ def claude_argv(s, prefill="", prompt=None):
     first = ["--", prompt] if prompt is not None else []
     # A new session's first start: on the model it was made with (create).
     model = chosen_model(s["id"]) if prompt is not None else None
-    effort = chosen_effort(s["id"]) if prompt is not None else None
+    effort = claude_effort(chosen_effort(s["id"])) if prompt is not None else None
     return ["claude", *CLAUDE_ARGS, *(["--model", model] if model else []),
-            *(["--effort", effort] if effort in EFFORTS else []), *claude_resume(s),
+            *(["--effort", effort] if effort else []), *claude_resume(s),
             *(["--prefill", prefill] if prefill and prompt is None else []),
             *reply_format_args(s), "--settings", hook_settings(s["id"]), *first]
 
@@ -3547,14 +3565,23 @@ def pane_loop(pane, procs):
 
 def pane_claude(pane, procs):
     """The pid of the agent running in a session's pane, if it is: its
-    Claude Code, or a Gemini chat's agy (the broker's own, or its classic
-    terminal's: never one an agent runs as a command, further down)."""
+    Claude Code, a Gemini chat's agy, or a Codex chat's codex (the broker's
+    own, or its classic terminal's: never one an agent runs as a command,
+    further down)."""
     kids = descendants(pane["pid"], procs)
     found = next((p for p in kids if procs[p][1] == "claude"), None)
     if found:
         return found
     near = {pane["pid"], *(p for p in kids if procs[p][0] == pane["pid"])}
-    return next((p for p in kids if procs[p][1] == "agy" and procs[p][0] in near), None)
+    found = next((p for p in kids if procs[p][1] in ("agy", "codex") and procs[p][0] in near), None)
+    if found:
+        return found
+    # npm-installed codex runs via a node wrapper (`codex.js`) which spawns the native codex binary.
+    for p in kids:
+        if procs[p][0] in near and procs[p][1] == "node" and "codex" in " ".join(cmdline(p)):
+            return p
+    return next((p for p in kids if procs[p][1] == "codex" and procs[p][0] in kids
+                 and procs[procs[p][0]][0] in near), None)
 
 
 def take(f):
@@ -3582,9 +3609,11 @@ def cmd_claude(sid):
         return 0
     s = settle_engine(s)
     if engine(s) == "chat":
-        return agent_class(s)(s).run()       # amarchy agent: see "the chat engine" (and "Gemini")
+        return agent_class(s)(s).run()       # amarchy agent: see "the chat engine" (and "Gemini", "Codex")
     if harness(s) == "gemini":
         return gemini_classic(s)
+    if harness(s) == "codex":
+        return codex_classic(s)
     other = claim_driver(sid, "terminal")
     if other:
         print(f"\n  \033[31mThis conversation is open in another Claude already (pid {other.get('pid')}, "
@@ -6703,9 +6732,9 @@ def session_view():
         s["unseen"] = s["status"] == "idle" and not s.get("setup") and not s["interrupted"] and unseen(s["id"])
         # The secrets its Claude asks you for (amarchy secret ask): a card each.
         s["secret_asks"] = secret_asks(s["id"])
-        # A Gemini chat that can't go on until you sign in (GeminiAgent.needs_signin):
-        # "google" (its card signs in from the app) or "agy" (its own, in its terminal).
-        s["signin"] = live.get("signin") if s["status"] == "waiting" and live.get("signin") in ("google", "agy") else None
+        # A Gemini or Codex chat that can't go on until you sign in (needs_signin):
+        # "google" / "openai" (its card signs in from the app) or "agy" (its own, in its terminal).
+        s["signin"] = live.get("signin") if s["status"] == "waiting" and live.get("signin") in ("google", "agy", "openai") else None
         # Its work merged (merge_scan): when last, how many times, what's new since.
         s["merged"] = chat_merged(s["id"], merges)
         # Moving to another machine (see "moving a chat"), or what stopped it.
@@ -12341,6 +12370,8 @@ def composer_info(s):
     other projects' own, and this project's read off its folder."""
     if harness(s) == "gemini":
         return gemini_composer(s)
+    if harness(s) == "codex":
+        return codex_composer(s)
     sid, chat = s["id"], engine(s) == "chat"
     told, its = {}, chat and (claude_dir(sid) / "agent.json").exists()
     if its:
@@ -14086,13 +14117,14 @@ def app_watch(st):
                     "sleep_after": "off" if sleep_after() is None else sleep_after(),
                     "dictation": dictate_status(), "show_terminals": show_terminals(),
                     "new_model": new_model(), "new_effort": new_effort(),
-                    "default_efforts": default_efforts(), "models": known_models() + (gemini_models() if agy_path() else []),
-                    "gemini": gemini_state(), "share": share_state(),
+                    "default_efforts": default_efforts(),
+                    "models": known_models() + (gemini_models() if agy_path() else []) + (codex_models() if codex_path() else []),
+                    "gemini": gemini_state(), "codex": codex_state(), "share": share_state(),
                     "engine_problem": protocol_problem(), "today": today_view(), "needs": needs_you(ss),
                     "missions": missions_view(), "ghostty": ghostty_here(), "moved": moved_shared(),
                     # A cloud machine (track F): the ones made here, and this machine's sign-ins.
                     "cloud": cloud_view(), "signin": {"claude": signin_brief("claude"), "github": signin_brief("github"),
-                                                         "google": signin_brief("google")}}
+                                                         "google": signin_brief("google"), "openai": signin_brief("openai")}}
         except Exception as e:      # a half-written file, say: the next second will do
             print(f"amarchy app: couldn't read the sessions: {e}", file=sys.stderr)
             time.sleep(1)
@@ -14146,9 +14178,10 @@ def secret_words(name):
     return SECRET_WORDS.get(name) or name
 
 
-# What a Gemini chat waiting on a sign-in asks you (ask_line; the app's card says the same).
+# What a Gemini or Codex chat waiting on a sign-in asks you (ask_line; the app's card says the same).
 SIGNIN_ASK = {"google": "Sign in to Google again: Gemini can't go on until you do",
-              "agy": "Sign Gemini in: it can't go on until you do"}
+              "agy": "Sign Gemini in: it can't go on until you do",
+              "openai": "Sign in to OpenAI again: Codex can't go on until you do"}
 
 
 def ask_line(s):
@@ -17512,11 +17545,11 @@ def hello():
             "dictation": {"ready": dictate_ready(), "engine": DICTATE_MODEL["name"]},
             # A cloud machine (track F): its Claude and GitHub signed in, and whether amarchy made it in a cloud.
             "claude": signin_brief("claude"), "github": signin_brief("github"), "cloud": cloud_self(),
-            # Google's sign-in for Gemini (gcloud's): out, its chats wait on you to sign in again.
-            "google": signin_brief("google"),
-            # Whether a chat on Gemini can run here (see "Gemini"), and on which models: another
-            # machine's new chat offers them (a chat made there), and a Gemini chat moves only here if so.
-            "gemini": gemini_brief()}
+            # Google's sign-in for Gemini (gcloud's), and OpenAI's for Codex (ChatGPT login): out, their chats wait on you.
+            "google": signin_brief("google"), "openai": signin_brief("openai"),
+            # Whether a chat on Gemini or Codex can run here, and on which models: another
+            # machine's new chat offers them (a chat made there), and a chat moves only here if so.
+            "gemini": gemini_brief(), "codex": codex_brief()}
 
 
 def machine_url_ok(url):
@@ -18287,7 +18320,8 @@ def board_view(st):
     machines = [{"name": me, "label": machine_label(), "icon": machine_icon(), "me": True, "on": True, "since": None, "error": None,
                  "update": None, "version": amarchy_version(), "seen": True,
                  "claude": signin.get("claude"), "github": signin.get("github"), "google": signin.get("google"),
-                 "cloud": cloud_brief(own) if own else None, "gemini": gemini_brief(),
+                 "openai": signin.get("openai"),
+                 "cloud": cloud_brief(own) if own else None, "gemini": gemini_brief(), "codex": codex_brief(),
                  "projects": [{"name": p["name"], "github": p.get("github")} for p in view.get("projects") or []]}]
     sessions = list(view.get("sessions") or [])
     tasks = list((view.get("today") or {}).get("tasks") or [])
@@ -18308,9 +18342,10 @@ def board_view(st):
                          "claude": h.get("claude") if h.get("claude") in ("in", "out") else None,
                          "github": h.get("github") if h.get("github") in ("in", "out") else None,
                          "google": h.get("google") if h.get("google") in ("in", "out") else None,
+                         "openai": h.get("openai") if h.get("openai") in ("in", "out") else None,
                          "cloud": ({**made[name], "made_here": True} if name in made else
                                    cloud_brief(h["cloud"]) if isinstance(h.get("cloud"), dict) else None),
-                         "gemini": gemini_of(h),
+                         "gemini": gemini_of(h), "codex": codex_of(h),
                          "projects": [{"name": x.get("name"), "github": x.get("github")} for x in p.get("projects") or []
                                       if isinstance(x, dict) and isinstance(x.get("name"), str)]})
         if p.get("update"):
@@ -18329,7 +18364,7 @@ def board_view(st):
             continue
         machines.append({"name": r["name"], "label": r["name"], "me": False, "icon": "cloud", "on": False, "since": None,
                          "error": None, "update": None, "version": "", "seen": False, "making": True,
-                         "claude": None, "github": None, "google": None, "projects": [], "cloud": {**r, "made_here": True}})
+                         "claude": None, "github": None, "google": None, "openai": None, "projects": [], "cloud": {**r, "made_here": True}})
     # Moved chats (see "moving a chat"): every machine's, each old key to
     # the one it's under now; and one that moved a moment ago, as it was,
     # under its new key, until its new machine's list has it (its card keeps
@@ -19004,6 +19039,9 @@ def move_check(s, to=None):
             if not why and harness(s) == "gemini" and not (h.get("gemini") or {}).get("ready"):
                 why = (f"This chat runs on Gemini, which isn't set up on {label}: "
                        + ((h.get("gemini") or {}).get("why") or "update amarchy there, then amarchy gemini install"))
+            if not why and harness(s) == "codex" and not (h.get("codex") or {}).get("ready"):
+                why = (f"This chat runs on Codex, which isn't set up on {label}: "
+                       + ((h.get("codex") or {}).get("why") or "update amarchy there, then amarchy codex install"))
             out["on"] = not why
             if why:
                 out["refused"] = why
@@ -21873,7 +21911,7 @@ def cmd_cloud(args, as_json=False):
 
 SIGNIN_DIR = STATE / "signin"
 SIGNIN_TMUX = f"{TMUX_SOCKET}-signin"      # its own tmux server (a test's amarchy: its own too)
-SIGNIN_WHAT = ("claude", "github", "google")
+SIGNIN_WHAT = ("claude", "github", "google", "openai")
 SIGNIN_ENDED = "[amarchy: it ended, exit "     # what its screen says once the sign-in's CLI is done
 SIGNIN_GOOGLE_EVERY = 300       # seconds between reading Google's (gcloud is slow to start)
 _signin_memo = {}       # what -> (when, {"signed_in", "who", "plan"})
@@ -21965,6 +22003,8 @@ def signin_status(what, fresh=False):
             pass
     elif what == "google":
         out = google_status(hit[1] if hit else None)
+    elif what == "openai":
+        out = openai_status(hit[1] if hit else None)
     elif what == "github" and shutil.which("gh"):
         try:
             r = subprocess.run(["gh", "auth", "status", "--hostname", "github.com"], capture_output=True, text=True,
@@ -21990,17 +22030,20 @@ def signin_brief(what):
 
 
 def signin_tend_loop(st):
-    """Whether Claude, GitHub and Google are signed in here, read again each
-    minute (Google's every SIGNIN_GOOGLE_EVERY): the board and hello say it;
-    a sign-in from the app reads it at once. Google's signed in again some
-    other way (gcloud in a terminal): the Gemini chats that wait on it go on,
-    and awake ones started before it reload once idle so agy has the fresh token."""
+    """Whether Claude, GitHub, Google and OpenAI are signed in here, read again
+    each minute (Google's every SIGNIN_GOOGLE_EVERY): the board and hello say it;
+    a sign-in from the app reads it at once. Google's or OpenAI's signed in again
+    some other way (in a terminal): the chats that wait on it go on, and awake
+    ones started before it reload once idle so they have the fresh token."""
     google_at = 0
     adc_seen = google_adc_mtime()
+    openai_seen = openai_auth_mtime()
     while True:
         for what in SIGNIN_WHAT:
             adc_now = google_adc_mtime() if what == "google" else 0.0
             adc_fresh = what == "google" and adc_now > adc_seen
+            oa_now = openai_auth_mtime() if what == "openai" else 0.0
+            oa_fresh = what == "openai" and oa_now > openai_seen
             if what == "google" and not adc_fresh and time.time() - google_at < SIGNIN_GOOGLE_EVERY and not gemini_waiting_signin():
                 continue
             try:
@@ -22015,6 +22058,14 @@ def signin_tend_loop(st):
                         gemini_signed_in(refresh_awake=adc_fresh or was is False)
                     elif now is False and was is not False:
                         print("amarchy app: Google's sign-in for Gemini has ended: sign in again from the app",
+                              file=sys.stderr, flush=True)
+                elif what == "openai":
+                    if oa_now > openai_seen:
+                        openai_seen = oa_now
+                    if now and (was is not True or oa_fresh):
+                        codex_signed_in(refresh_awake=oa_fresh or was is False)
+                    elif now is False and was is not False:
+                        print("amarchy app: OpenAI's sign-in for Codex has ended: sign in again from the app",
                               file=sys.stderr, flush=True)
             except Exception as e:      # never stops the app
                 print(f"amarchy app: sign-in: {e}", file=sys.stderr, flush=True)
@@ -22083,6 +22134,10 @@ def signin_state(what):
             login = None
             if what == "google":
                 gemini_signed_in(refresh_awake=True)
+            elif what == "openai":
+                if not codex_models():
+                    threading.Thread(target=codex_check, args=(lambda *_: None,), daemon=True).start()
+                s = {**s, "restarted": codex_signed_in(refresh_awake=True)}
         else:
             login = {**login, "error": login.get("error") or "the sign-in stopped before it was done: start it again"}
     return {**s, "login": login}
@@ -22110,21 +22165,24 @@ def signin_start(what):
                              "terminal (its menu → Advanced) and sign in there")
         if not shutil.which("gcloud"):
             raise CloudError("gcloud (Google Cloud's CLI) isn't installed on this machine: install it, then sign in")
+    if what == "openai" and not codex_path():
+        raise CloudError("Codex (OpenAI's CLI) isn't installed on this machine: amarchy codex install")
     signin_tmux("kill-session", "-t", f"={what}")
     argv = (["claude", "auth", "login", "--claudeai"] if what == "claude" else
             ["gh", "auth", "login", "--hostname", "github.com", "--git-protocol", "https", "--web", "--skip-ssh-key"]
             if what == "github" else
+            [codex_path(), "login", "--device-auth"] if what == "openai" else
             # (The project Gemini bills is amarchy gemini env's GOOGLE_CLOUD_QUOTA_PROJECT, when it says one:
             # not gcloud's own project written into the sign-in.)
             ["gcloud", "auth", "application-default", "login", "--no-launch-browser",
              *(["--disable-quota-project"] if gemini_env_file().get("GOOGLE_CLOUD_QUOTA_PROJECT") else [])])
-    env = {**(gcloud_env() if what == "google" else clean_env()), "BROWSER": "true", "GH_BROWSER": "true",
-           "TERM": "xterm-256color"}
+    env = {**(gcloud_env() if what == "google" else codex_env() if what == "openai" else clean_env()),
+           "BROWSER": "true", "GH_BROWSER": "true", "TERM": "xterm-256color"}
     env.pop("CLOUDSDK_CORE_DISABLE_PROMPTS", None)      # (its one prompt is the code)
     r = signin_tmux("new-session", "-d", "-s", what, "-x", "250", "-y", "50",
                     *(f"-e{k}={v}" for k, v in env.items() if k in ("HOME", "PATH", "LANG", "BROWSER", "GH_BROWSER",
                                                                        "XDG_CONFIG_HOME", "CLAUDE_CONFIG_DIR", "GH_CONFIG_DIR",
-                                                                       "CLOUDSDK_CONFIG")),
+                                                                       "CLOUDSDK_CONFIG", "CODEX_HOME")),
                     shlex.join(argv) + f"; echo; echo {shlex.quote(SIGNIN_ENDED)}$?']'; sleep 300")
     if r.returncode != 0:
         raise CloudError(f"couldn't start the sign-in ({gist(r.stderr) or 'tmux'})")
@@ -22145,6 +22203,14 @@ def signin_start(what):
             # (Whole once it asks for the code: the link comes before.)
             m = re.search(r"https://accounts\.google\.com/o/oauth2/\S*auth\?\S+", screen)
             url = m.group(0) if m and re.search(r"(?i)verification code|authorization code", screen) else None
+        elif what == "openai":
+            um = re.search(r"https://auth\.openai\.com/\S+", screen)
+            cm = re.search(r"(?i)one-time code[^\n]*\n\s*([A-Z0-9]{4,5}-[A-Z0-9]{4,6})", screen)
+            if not cm:
+                cm = re.search(r"\b([A-Z0-9]{4}-[A-Z0-9]{5})\b", screen)
+            code = cm.group(1) if cm else code
+            if um and code:
+                url = um.group(0).rstrip(".,)")
         else:
             m = re.search(r"one-time code:\s*([A-Z0-9]{4}-[A-Z0-9]{4})", screen)
             code = m.group(1) if m else code
@@ -22173,7 +22239,7 @@ def signin_code(what, code):
     then whether it took (signed in, or what it said)."""
     code = (code or "").strip()
     if what not in ("claude", "google"):
-        raise CloudError("only Claude's and Google's sign-ins take a code (GitHub's ends by itself)")
+        raise CloudError("only Claude's and Google's sign-ins take a code (GitHub's and OpenAI's end by itself)")
     if not code or len(code) > 1000 or any(c.isspace() for c in code):
         raise CloudError("paste the code the sign-in page gave you")
     if not signin_live(what):
@@ -22211,13 +22277,17 @@ def signin_cancel(what):
 
 
 def signin_check(what):
-    """Read it again now (signed in some other way: gcloud in a terminal);
-    Google's signed in, the Gemini chats that wait on it go on."""
+    """Read it again now (signed in some other way: in a terminal);
+    signed in, the Gemini or Codex chats that wait on it go on."""
     signin_status(what, fresh=True)
     s = dict(signin_state(what))
     # (Signed in with agy's own sign-in instead, in its terminal: they start again to try, as you asked.)
     if what == "google" and (s.get("signed_in") or not gemini_via_gcloud()):
         s["restarted"] = gemini_signed_in(only_fresh_adc=bool(s.get("signed_in") and gemini_via_gcloud()))
+    elif what == "openai" and s.get("signed_in"):
+        if not codex_models():
+            threading.Thread(target=codex_check, args=(lambda *_: None,), daemon=True).start()
+        s["restarted"] = codex_signed_in(only_fresh_auth=True)
     return s
 
 
@@ -23362,7 +23432,7 @@ def app_handler(st, users, address):
             return self.error(403, why) if why else self.send(200, {})
 
         def signin_post(self, what, data):
-            """POST /api/signin/<claude|github|google> {do: login | code (code) | cancel | check}."""
+            """POST /api/signin/<claude|github|google|openai> {do: login | code (code) | cancel | check}."""
             try:
                 if data.get("do") == "check":
                     return self.send(200, signin_check(what))
@@ -24032,7 +24102,7 @@ def app_handler(st, users, address):
                 return self.send(200, {"found": machines_found()})
             if path in ("/api/cloud", "/api/cloud/options"):    # Add a cloud machine (track F; see "a cloud machine")
                 return self.cloud_get(path)
-            if re.fullmatch(r"/api/signin/(claude|github|google)", path):     # signing in here, to Claude, GitHub or Google (Gemini)
+            if re.fullmatch(r"/api/signin/(claude|github|google|openai)", path):     # signing in here, to Claude, GitHub, Google or OpenAI
                 return self.send(200, signin_state(path.rsplit("/", 1)[1]))
             if path == "/api/state":
                 view = dict(board_view(st))
@@ -24629,7 +24699,7 @@ def app_handler(st, users, address):
                     return self.error(409, f"{machine_label()} isn't a cloud machine amarchy made")
                 cloud_leave()
                 return self.send(200, {"leaving": True})
-            if re.fullmatch(r"/api/signin/(claude|github|google)", self.path):    # signing in here, to Claude, GitHub or Google (Gemini)
+            if re.fullmatch(r"/api/signin/(claude|github|google|openai)", self.path):    # signing in here, to Claude, GitHub, Google or OpenAI
                 return self.signin_post(self.path.rsplit("/", 1)[1], self.body())
             big = self.path in ("/api/clip", "/api/assistant/picture", "/api/sound/add", "/api/look/wallpaper", "/api/new") \
                 or bool(re.fullmatch(r"/api/session/[^/]+/(send|agent/picture)", self.path))      # images, on the chat engine; an agent's picture
@@ -24927,8 +24997,10 @@ def app_handler(st, users, address):
             if engine(s) != "chat":
                 return self.error(409, "It's on Claude's classic terminal")
             if what == "agent":
+                h = harness(s)
+                fname = "gemini.json" if h == "gemini" else "codex.json" if h == "codex" else "agent.json"
                 try:
-                    told = json.loads((claude_dir(sid) / "agent.json").read_text())
+                    told = json.loads((claude_dir(sid) / fname).read_text())
                 except (OSError, ValueError):
                     told = {}
                 return self.send(200, {"agent": told, "live": chat_live(agent_live(sid), s)})
@@ -28112,11 +28184,11 @@ def start_mode(args=None):
 
 def bypass_allowed(s):
     """Whether a chat can be put in Don't ask (bypassPermissions) from the
-    app: a Gemini chat always (its broker answers agy's requests itself); a
+    app: a Gemini or Codex chat always (its broker answers requests itself); a
     Claude one when your claude arguments let it (Claude Code refuses the
     mode otherwise)."""
-    return harness(s) == "gemini" or any(a in CLAUDE_ARGS for a in ("--dangerously-skip-permissions",
-                                                                     "--allow-dangerously-skip-permissions"))
+    return harness(s) in ("gemini", "codex") or any(a in CLAUDE_ARGS for a in ("--dangerously-skip-permissions",
+                                                                               "--allow-dangerously-skip-permissions"))
 
 
 ENGINES = ("chat", "terminal")
@@ -29116,17 +29188,20 @@ def claude_reload(sid, asked=False):
 
 
 def gemini_reload(sid, auto=False):
-    """amarchy claude-reload <id> --signed-in [--auto]: a Gemini chat that
-    waited on you to sign in (or auto-reloads on fresh Google credentials)
-    starts again now, so agy signs in anew, picks its conversation up, and
-    goes on with what you said meanwhile (its queue, kept in send as it
-    stops). Asleep or stopped, its next message starts it as well."""
+    """amarchy claude-reload <id> --signed-in [--auto]: a Gemini or Codex chat
+    that waited on you to sign in (or auto-reloads on fresh credentials) starts
+    again now, picks its conversation up, and goes on with what you said meanwhile
+    (its queue, kept in send as it stops). Asleep or stopped, its next message
+    starts it as well."""
     s = session(sid)
-    if not s or harness(s) != "gemini":
+    h = harness(s) if s else ""
+    if not s or h not in ("gemini", "codex"):
         return 0
-    if not auto and sid not in gemini_waiting_signin():
+    waiting = gemini_waiting_signin() if h == "gemini" else codex_waiting_signin()
+    retry_file = claude_dir(sid) / ("gemini-retry" if h == "gemini" else "codex-retry")
+    if not auto and sid not in waiting:
         return 0
-    if auto and sid not in gemini_waiting_signin() and not (claude_dir(sid) / "gemini-retry").exists():
+    if auto and sid not in waiting and not retry_file.exists():
         return 0
     held = open(claude_dir(sid) / "signin-reload.lock", "a")
     try:
@@ -29637,8 +29712,8 @@ class Agent:
             res = self.control({"subtype": "set_model", "model": chosen["model"]})
             if res.get("subtype") == "success":
                 self.live["model"] = (res.get("response") or {}).get("model") or chosen["model"]
-        if chosen.get("effort") in EFFORTS:
-            self.control({"subtype": "apply_flag_settings", "settings": {"effortLevel": chosen["effort"]}})
+        if claude_effort(chosen.get("effort")):
+            self.control({"subtype": "apply_flag_settings", "settings": {"effortLevel": claude_effort(chosen["effort"])}})
         self.read_effort()
 
     def read_effort(self):
@@ -29664,7 +29739,7 @@ class Agent:
         """effort (EFFORTS, or "auto": Claude Code's default) for this chat,
         from now on and when it wakes."""
         res = self.control({"subtype": "apply_flag_settings",
-                            "settings": {"effortLevel": effort if effort in EFFORTS else None}})
+                            "settings": {"effortLevel": claude_effort(effort)}})
         ok = res.get("subtype") == "success"
         if ok:
             self.remember(effort=effort)
@@ -30450,8 +30525,11 @@ GEMINI_PROMPT_TIMEOUT = 0       # no limit on a turn (a long one is fine: Stop e
 
 
 def harness(s):
-    """Which coding agent a chat runs on: "gemini" (agy) or "claude"."""
-    return "gemini" if isinstance(s, dict) and s.get("harness") == "gemini" else "claude"
+    """Which coding agent a chat runs on: "gemini" (agy), "codex" (codex) or "claude"."""
+    if not isinstance(s, dict):
+        return "claude"
+    h = s.get("harness")
+    return h if h in ("gemini", "codex") else "claude"
 
 
 def gemini_model(m):
@@ -30460,12 +30538,14 @@ def gemini_model(m):
 
 
 def agent_class(s):
-    return GeminiAgent if harness(s) == "gemini" else Agent
+    h = harness(s)
+    return GeminiAgent if h == "gemini" else CodexAgent if h == "codex" else Agent
 
 
 def agent_word(s):
-    """The agent's name, for what a chat says to you: "Gemini" or "Claude"."""
-    return "Gemini" if harness(s) == "gemini" else "Claude"
+    """The agent's name, for what a chat says to you: "Gemini", "Codex" or "Claude"."""
+    h = harness(s)
+    return "Gemini" if h == "gemini" else "Codex" if h == "codex" else "Claude"
 
 
 def gemini_env_file():
@@ -30558,7 +30638,7 @@ def gemini_level(effort, levels):
         return None
     if effort in levels:
         return effort
-    if effort == "max" or effort == "xhigh":
+    if effort in ("max", "xhigh", "ultra", "persistent"):
         return levels[-1]
     return levels[0] if effort == "low" else levels[min(1, len(levels) - 1)]
 
@@ -30740,7 +30820,7 @@ def gemini_context(s):
                         "parallel chats with coding agents (Claude Code, and you),")
     text = text.replace("The other chats are Claude Code sessions too: you can message them (ListAgents, SendMessage), "
                         "and start one with a task of its own (amarchy new <project> --prompt).",
-                        "The other chats are coding agents too (Claude Code, or Gemini like you): `amarchy list --compact` "
+                        "The other chats are coding agents too (Claude Code, Gemini, or Codex): `amarchy list --compact` "
                         "lists them, `amarchy send <id> \"<text>\"` messages one (it reaches it as the user's own "
                         "message), and `amarchy new <project> --prompt \"<brief>\"` starts one with a task of its own.")
     skill = HOME / ".gemini/skills/amarchy/SKILL.md"
@@ -32468,6 +32548,2342 @@ def cmd_gemini(args):
     return 0 if ok else 1
 
 
+# ------------------------------------------------------------------ Codex: a third agent (OpenAI's Codex CLI over app-server)
+#
+# A chat can run on Codex instead of Claude or Gemini: OpenAI's Codex CLI
+# (`codex app-server --stdio`, JSON-RPC v2 on stdio), using your ChatGPT
+# subscription login (or API key if you logged Codex in that way). Its broker,
+# CodexAgent, is the chat engine's broker speaking app-server instead of
+# Claude's stream-json: the same live.json, socket, pane and status file, and a
+# transcript written as Claude Code writes one (its tools named as Claude's:
+# commandExecution as Bash/Read/Glob/Grep, fileChange as Edit/Write, update_plan
+# as TodoWrite, plan as ExitPlanMode, requestUserInput as AskUserQuestion...), so
+# the app, the board, search, moves and reply checks read a Codex chat as any
+# other.
+#
+# A chat's harness ("codex") comes with its model when it's made (gpt-6.3-astra,
+# gpt-6.2-sol...) and stays. Every command and file change routes through our
+# broker (approvalPolicy "untrusted", approvalsReviewer "user", sandbox
+# "danger-full-access" so worktree git dirs, network and amarchy commands work),
+# where codex_guard enforces amarchy's secrets and boards folder rules even in
+# Don't ask mode.
+
+CODEX = os.environ.get("AMARCHY_CODEX") or "codex"       # OpenAI's Codex CLI (a test's fake one)
+CODEX_ENV = HOME / ".config/amarchy/codex.env"           # KEY=VALUE lines codex runs with (e.g. CODEX_HOME)
+CODEX_MODELS = STATE / "codex-models.json"               # the models codex offered last (codex_models)
+CODEX_NEW_MODEL = "gpt-6.3-astra"                        # fallback default when codex-models.json has no default
+CODEX_RE = r"(?:gpt-[\w.:-]{1,90}|codex-[\w.:-]{1,90}|o[1-9][\w.:-]{0,80})"
+CODEX_MODE_WORDS = {"bypassPermissions": "Don't ask", "dontAsk": "Only what's allowed",
+                    "acceptEdits": "Accept edits", "auto": "Auto"}
+CODEX_SIGNIN_RE = re.compile(
+    r"(?i)unauthorized|unauthenticated|missing bearer|not logged in|not signed in|"
+    r"authentication|invalid[_ ]token|token[_ ]expired|refresh[_ ]token|sign in|log in|\b401\b"
+)
+CODEX_RISKY_RE = re.compile(
+    r"(?i)(?:^|[;&|(\s])(?:sudo|su|doas|mkfs|fdisk|parted|dd|shutdown|reboot|poweroff|halt|systemctl\s+(?:poweroff|reboot))\b|"
+    r"\brm\s+-[a-z]*r[a-z]*f[a-z]*\s+(?:/|~|\$HOME|\.\.)|"
+    r"\bgit\s+(?:push\s+[^\n]*--force(?:-with-lease)?|push\s+[^\n]*\s-f\b|reset\s+--hard|clean\s+-[a-z]*f)|"
+    r"\bchmod\s+-R\s+777\b|\bcurl\b[^|\n]*\|\s*(?:ba)?sh\b|\bwget\b[^|\n]*\|\s*(?:ba)?sh\b"
+)
+
+
+def codex_model(m):
+    """Whether a model (as amarchy keeps it: chosen.json, new-model) is an OpenAI Codex model."""
+    return isinstance(m, str) and re.fullmatch(CODEX_RE, m) is not None
+
+
+def codex_env_file():
+    """What `amarchy codex env` set: {KEY: value}."""
+    out = {}
+    try:
+        lines = CODEX_ENV.read_text().splitlines()
+    except OSError:
+        return out
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, _, v = line.partition("=")
+        k = k.strip()
+        if k.startswith("export "):
+            k = k[7:].strip()
+        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", k):
+            out[k] = v.strip().strip('"').strip("'")
+    return out
+
+
+def codex_home():
+    """Codex's home folder (~/.codex, or CODEX_HOME from codex.env / env)."""
+    conf = codex_env_file().get("CODEX_HOME") or os.environ.get("CODEX_HOME")
+    return Path(os.path.expanduser(conf)) if conf else HOME / ".codex"
+
+
+def codex_env(s=None):
+    """The environment codex runs in: a chat's (agent_env: its project's
+    secrets, never Anthropic's credentials or an ambient CODEX_API_KEY) and
+    what `amarchy codex env` set."""
+    env = agent_env(s)
+    env.pop("CODEX_API_KEY", None)
+    env.update({k: os.path.expanduser(v) if v.startswith("~") else v for k, v in codex_env_file().items()})
+    return env
+
+
+def codex_path():
+    """The codex amarchy runs, or None when it isn't installed."""
+    found = shutil.which(CODEX)
+    if found:
+        return found
+    local = HOME / ".local/bin/codex"
+    return str(local) if CODEX == "codex" and os.access(local, os.X_OK) else None
+
+
+def codex_signin_error(why, err_info=None):
+    """Whether a Codex error means you need to sign in to OpenAI again."""
+    if err_info == "unauthorized":
+        return True
+    if isinstance(err_info, dict):
+        for v in err_info.values():
+            if isinstance(v, dict) and v.get("httpStatusCode") == 401:
+                return True
+    if not why:
+        return False
+    return CODEX_SIGNIN_RE.search(str(why)) is not None
+
+
+def codex_level(effort, levels):
+    """amarchy's effort (EFFORTS, or auto) as one of this model's reasoning efforts, or None for default."""
+    if effort not in EFFORTS or not levels:
+        return None
+    if effort in levels:
+        return effort
+    idx = EFFORTS.index(effort)
+    # Closest supported effort at or below requested, else lowest supported.
+    below = [lv for lv in levels if lv in EFFORTS and EFFORTS.index(lv) <= idx]
+    return below[-1] if below else levels[0]
+
+
+def codex_models():
+    """The Codex models codex offered last ([] before it said), as the app has models."""
+    try:
+        d = json.loads(CODEX_MODELS.read_text())
+    except (OSError, ValueError):
+        return []
+    return [m for m in d.get("models") or [] if isinstance(m, dict) and codex_model(m.get("value"))] \
+        if isinstance(d, dict) else []
+
+
+def codex_default_model(models=None):
+    """The default Codex model (isDefault first, else the first listed, else CODEX_NEW_MODEL)."""
+    ms = codex_models() if models is None else models
+    for m in ms:
+        if m.get("isDefault") and codex_model(m.get("value")):
+            return m["value"]
+    return ms[0]["value"] if ms and codex_model(ms[0].get("value")) else CODEX_NEW_MODEL
+
+
+def codex_models_from(items):
+    """The models from Codex app-server's model/list response (`data`), as amarchy keeps them."""
+    out = []
+    seen = set()
+    for i, m in enumerate(items or []):
+        if not isinstance(m, dict) or m.get("hidden"):
+            continue
+        mid = str(m.get("id") or m.get("model") or "").strip()
+        if not codex_model(mid) or mid in seen:
+            continue
+        seen.add(mid)
+        efforts = []
+        for e in m.get("supportedReasoningEfforts") or []:
+            lv = e.get("reasoningEffort") if isinstance(e, dict) else e
+            if isinstance(lv, str) and lv in EFFORTS and lv not in efforts:
+                efforts.append(lv)
+        default_eff = m.get("defaultReasoningEffort")
+        default_eff = default_eff if isinstance(default_eff, str) and default_eff in EFFORTS else None
+        desc = str(m.get("description") or "").strip()
+        is_def = bool(m.get("isDefault"))
+        legacy = bool(re.match(r"(?i)^(legacy|previous generation)\b", desc))
+        out.append({"value": mid, "displayName": str(m.get("displayName") or mid), "description": desc,
+                    "supportsEffort": bool(efforts), "supportedEffortLevels": efforts,
+                    **({"defaultEffort": default_eff} if default_eff else {}),
+                    "harness": "codex", "main": is_def or not legacy, "isDefault": is_def, "_i": i})
+    if out and not any(m["main"] for m in out):
+        for m in out[:3]:
+            m["main"] = True
+    out.sort(key=lambda m: (not m["isDefault"], not m["main"], m["_i"]))
+    for m in out:
+        m.pop("_i", None)
+    return out
+
+
+def codex_ready():
+    """Whether Codex can start here: (True, "") or (False, why not)."""
+    if not codex_path():
+        return False, "OpenAI's Codex CLI (codex) isn't installed here: amarchy codex install"
+    if not codex_models():
+        return False, "codex hasn't said which models you have yet: amarchy codex check"
+    return True, ""
+
+
+def openai_auth_mtime():
+    """When Codex's auth.json was last written (mtime), or 0 if none (stat only)."""
+    try:
+        return (codex_home() / "auth.json").stat().st_mtime
+    except OSError:
+        return 0.0
+
+
+def codex_probe(methods, timeout=30):
+    """Run a quick ephemeral `codex app-server --stdio` handshake and execute
+    `[(method, params), ...]`; returns `{method: response_msg}` or raises OSError."""
+    import queue
+    exe = codex_path()
+    if not exe:
+        raise OSError("codex isn't installed")
+    p = subprocess.Popen([exe, "app-server", "--stdio"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE, text=True, bufsize=1, env=codex_env(), cwd=str(HOME))
+    q = queue.Queue()
+
+    def reader():
+        try:
+            for line in p.stdout:
+                try:
+                    m = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(m, dict) and "id" in m and "method" not in m:
+                    q.put(m)
+        except (OSError, ValueError):
+            pass
+        finally:
+            q.put(None)
+
+    threading.Thread(target=reader, daemon=True).start()
+    out = {}
+    try:
+        def send(msg):
+            p.stdin.write(json.dumps(msg) + "\n")
+            p.stdin.flush()
+
+        def read_until(want_ids, deadline):
+            pending = set(want_ids)
+            while pending and time.time() < deadline:
+                wait = max(0.05, min(1.0, deadline - time.time()))
+                try:
+                    m = q.get(timeout=wait)
+                except queue.Empty:
+                    if p.poll() is not None:
+                        break
+                    continue
+                if m is None:
+                    break
+                if m.get("id") in pending:
+                    out[m["id"]] = m
+                    pending.discard(m["id"])
+
+        deadline = time.time() + timeout
+        send({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+              "params": {"clientInfo": {"name": "amarchy", "version": amarchy_version() or "0.1.0"},
+                         "capabilities": {"experimentalApi": True}}})
+        read_until({1}, deadline)
+        if 1 not in out or "error" in out[1]:
+            return {"initialize": out.get(1) or {"error": {"message": "codex app-server didn't answer initialize"}}}
+        send({"jsonrpc": "2.0", "method": "initialized", "params": {}})
+        id_map = {}
+        rid = 2
+        for method, params in methods:
+            id_map[rid] = method
+            send({"jsonrpc": "2.0", "id": rid, "method": method, "params": params})
+            rid += 1
+        read_until(set(id_map), deadline)
+        res = {"initialize": out[1]}
+        for k, meth in id_map.items():
+            res[meth] = out.get(k) or {"error": {"message": f"codex didn't answer {meth}"}}
+        return res
+    finally:
+        try:
+            p.stdin.close()
+        except OSError:
+            pass
+        try:
+            p.terminate()
+            p.wait(3)
+        except (OSError, subprocess.TimeoutExpired):
+            try:
+                p.kill()
+            except OSError:
+                pass
+
+
+def openai_status(was=None):
+    """OpenAI's sign-in for Codex: {signed_in (None: codex not installed), who, plan}."""
+    out = {"signed_in": None, "who": None, "plan": None}
+    exe = codex_path()
+    if not exe:
+        return out
+    try:
+        r = subprocess.run([exe, "login", "status"], capture_output=True, text=True, timeout=20,
+                           stdin=subprocess.DEVNULL, env=codex_env())
+    except (OSError, subprocess.TimeoutExpired):
+        return was or out
+    said = (r.stdout + r.stderr).strip()
+    if r.returncode == 0 and re.search(r"(?i)logged in", said):
+        who = (was or {}).get("who") if (was or {}).get("signed_in") else None
+        plan = (was or {}).get("plan") if (was or {}).get("signed_in") else None
+        if not who and not plan:
+            if re.search(r"(?i)api key", said):
+                plan = "API key"
+            else:
+                try:
+                    probed = codex_probe([("account/read", {"refreshToken": False})], timeout=15)
+                    acct = ((probed.get("account/read") or {}).get("result") or {}).get("account")
+                    if isinstance(acct, dict):
+                        who = acct.get("email") if isinstance(acct.get("email"), str) else None
+                        plan = acct.get("planType") if isinstance(acct.get("planType"), str) else None
+                except OSError:
+                    pass
+        return {"signed_in": True, "who": who, "plan": plan}
+    if r.returncode != 0 or re.search(r"(?i)not logged in|logged out|no credentials", said):
+        return {"signed_in": False, "who": None, "plan": None}
+    return was or out
+
+
+def codex_waiting_signin():
+    """This machine's Codex chats that wait on you to sign in to OpenAI: their ids."""
+    out = []
+    for s in sessions():
+        if harness(s) != "codex":
+            continue
+        live = agent_live(s["id"])
+        if live.get("signin") == "openai" or (live.get("state") not in (None, "exited") and not live.get("conversation")
+                                              and codex_signin_error(live.get("error"))):
+            out.append(s["id"])
+    return out
+
+
+def codex_signed_in(refresh_awake=False, only_fresh_auth=False):
+    """You signed OpenAI in again: each Codex chat that waited on it starts
+    again (claude-reload --signed-in), with what you said meanwhile. Other
+    awake Codex chats whose broker started before the new sign-in reload once
+    idle so codex picks up the fresh credentials."""
+    auth_t = openai_auth_mtime()
+    waiting = codex_waiting_signin()
+    restarted = []
+    for sid in waiting:
+        if only_fresh_auth:
+            tried = agent_live(sid).get("signin_auth")
+            if tried is not None and (not auth_t or auth_t <= tried):
+                continue
+        detach([ENTRY, "claude-reload", sid, "--signed-in"])
+        restarted.append(sid)
+    cutoff = max(auth_t, time.time() if refresh_awake else 0.0)
+    if cutoff:
+        for s in sessions():
+            sid = s["id"]
+            if sid in waiting or harness(s) != "codex" or asleep_since(sid) is not None:
+                continue
+            drv = claude_driver(sid)
+            if drv and (drv.get("since") or 0) < cutoff and host_pane(s):
+                detach([ENTRY, "claude-reload", sid, "--asked"])
+    return restarted
+
+
+def codex_unwrap_cmd(cmd):
+    """Strip Codex's `/bin/bash -lc '...'` or `/bin/sh -c '...'` wrapper for readable display."""
+    s = str(cmd or "").strip()
+    m = re.match(r"^(?:/usr)?/bin/(?:ba|z|da)?sh\s+-[a-z]*c\s+(.+)$", s, re.DOTALL)
+    if not m:
+        return s
+    inner = m.group(1).strip()
+    try:
+        parts = shlex.split(inner)
+        if len(parts) == 1:
+            return parts[0]
+    except ValueError:
+        pass
+    if len(inner) >= 2 and inner[0] == inner[-1] and inner[0] in ("'", '"'):
+        return inner[1:-1]
+    return inner
+
+
+def codex_parse_diff(diff_text):
+    """Parse Codex's unified diff string into Claude Code's structuredPatch hunks,
+    plus (old_string, new_string) for Edit/Write display."""
+    hunks = []
+    old_lines, new_lines = [], []
+    cur = None
+    for line in (diff_text or "").replace("\r\n", "\n").splitlines():
+        m = re.match(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", line)
+        if m:
+            cur = {"oldStart": int(m.group(1)), "oldLines": int(m.group(2)) if m.group(2) is not None else 1,
+                   "newStart": int(m.group(3)), "newLines": int(m.group(4)) if m.group(4) is not None else 1,
+                   "lines": []}
+            hunks.append(cur)
+        elif cur is not None:
+            if line.startswith((" ", "-", "+")):
+                cur["lines"].append(line)
+                if line[0] in (" ", "-"):
+                    old_lines.append(line[1:])
+                if line[0] in (" ", "+"):
+                    new_lines.append(line[1:])
+            elif line.startswith("\\"):
+                continue
+        elif line.startswith(("+++", "---", "diff ", "index ")):
+            continue
+    if not hunks and (diff_text or "").strip():
+        raw = (diff_text or "").replace("\r\n", "\n").splitlines()
+        hunks = [{"oldStart": 0, "oldLines": 0, "newStart": 1, "newLines": len(raw),
+                  "lines": [l if l.startswith(("+", "-", " ")) else "+" + l for l in raw]}]
+        new_lines = [l[1:] if l.startswith("+") else l for l in raw if not l.startswith("-")]
+    return hunks, "\n".join(old_lines), "\n".join(new_lines)
+
+
+def codex_command_tool(cmd, actions=None, cwd=""):
+    """Map a Codex commandExecution item to Claude Code's (tool_name, tool_input)."""
+    acts = [a for a in (actions or []) if isinstance(a, dict)]
+    if len(acts) == 1:
+        a = acts[0]
+        kind = a.get("type")
+        if kind == "read" and a.get("path"):
+            return "Read", {"file_path": str(a["path"])}
+        if kind == "listFiles":
+            return "Glob", {"pattern": "*", "path": str(a.get("path") or cwd or "")}
+        if kind == "search":
+            return "Grep", {"pattern": str(a.get("query") or ""), "path": str(a.get("path") or cwd or "")}
+    given = {"command": codex_unwrap_cmd(cmd)}
+    if cwd:
+        given["cwd"] = str(cwd)
+    return "Bash", given
+
+
+def codex_file_tool(changes):
+    """Map a Codex fileChange item's changes list to Claude Code's (tool_name, tool_input, toolUseResult)."""
+    items = [c for c in (changes or []) if isinstance(c, dict)]
+    if not items:
+        return "Edit", {"file_path": "", "old_string": "", "new_string": ""}, {}
+    c0 = items[0]
+    path = str(c0.get("path") or "")
+    kind = (c0.get("kind") or {}).get("type") if isinstance(c0.get("kind"), dict) else "update"
+    hunks, old_s, new_s = codex_parse_diff(c0.get("diff") or "")
+    result = {"filePath": path, "structuredPatch": hunks, "type": "create" if kind == "add" else "update"} if hunks else {}
+    if len(items) == 1:
+        if kind == "add":
+            return "Write", {"file_path": path, "content": new_s}, result
+        return "Edit", {"file_path": path, "old_string": old_s, "new_string": new_s}, result
+    edits = []
+    for c in items:
+        _, o, n = codex_parse_diff(c.get("diff") or "")
+        edits.append({"old_string": o, "new_string": n})
+    return "MultiEdit", {"file_path": path, "edits": edits}, result
+
+
+def codex_guard(command="", actions=None, paths=None):
+    """What Codex may not do, as Claude's hooks and settings refuse it to Claude
+    (secret_guard, board_guard, the secrets' and boards' folders): reason, or None."""
+    if command:
+        ev = {"tool_name": "Bash", "tool_input": {"command": str(command)}}
+        refused = secret_guard(ev) or board_guard(ev)
+        if refused:
+            return refused
+    check_paths = list(paths or [])
+    for a in actions or []:
+        if isinstance(a, dict) and a.get("path"):
+            check_paths.append(str(a["path"]))
+    for p in check_paths:
+        if not p:
+            continue
+        try:
+            real = Path(p).expanduser().resolve()
+        except (OSError, RuntimeError):
+            real = Path(p)
+        for folder, why in ((SECRETS, "amarchy keeps secrets out of the conversation: use them by name ($NAME, see "
+                                      "`amarchy secret list`), never read their folder"),
+                            (BOARDS, "the boards' files are the user's, from the app: an agent's side is `amarchy board`")):
+            try:
+                real.relative_to(folder.resolve())
+                return why
+            except (ValueError, OSError):
+                continue
+    return None
+
+
+def codex_risky_command(cmd):
+    """Whether a command should ask the user even in Auto mode."""
+    return bool(CODEX_RISKY_RE.search(codex_unwrap_cmd(cmd)))
+
+
+def codex_context(s):
+    """What Codex is told when its chat starts: agent_context, said for Codex
+    (it reaches other chats with `amarchy send`), and the amarchy skill's path."""
+    text = agent_context(s)
+    text = text.replace("This Claude Code session runs inside amarchy: the user's parallel chats with Claude Code,",
+                        "This chat runs inside amarchy, on Codex (OpenAI's Codex CLI): amarchy is the user's "
+                        "parallel chats with coding agents (Claude Code, Gemini, and you),")
+    text = text.replace("The other chats are Claude Code sessions too: you can message them (ListAgents, SendMessage), "
+                        "and start one with a task of its own (amarchy new <project> --prompt).",
+                        "The other chats are coding agents too (Claude Code, Gemini, or Codex like you): `amarchy list --compact` "
+                        "lists them, `amarchy send <id> \"<text>\"` messages one (it reaches it as the user's own "
+                        "message), and `amarchy new <project> --prompt \"<brief>\"` starts one with a task of its own.")
+    skill = codex_home() / "skills/amarchy/SKILL.md"
+    if not skill.exists():
+        skill = Path(ENTRY).resolve().parent.parent / "skill/SKILL.md"
+    return text + (f" The amarchy skill is {skill}: read it before you run `amarchy` or work with other chats. "
+                   "Your commands have the project's secrets as they were when this chat started: one saved since "
+                   "(amarchy secret ask) reaches a command run as `amarchy secret exec -- <command>`. "
+                   "Never write the reply format's blocks about yourself as Claude: you're Codex.")
+
+
+def codex_instructions(s):
+    """Codex's developer instructions: the reply format and amarchy context."""
+    return f"{reply_format(s)}\n\n{codex_context(s)}"
+
+
+def codex_skill():
+    """The amarchy skill where Codex reads skills (~/.codex/skills), a link to
+    this checkout's, as install.sh makes Claude's. Never over one of yours."""
+    skill = Path(ENTRY).resolve().parent.parent / "skill"
+    link = codex_home() / "skills/amarchy"
+    if not (skill / "SKILL.md").exists() or (link.exists() and not link.is_symlink()):
+        return
+    try:
+        if link.is_symlink() and Path(os.readlink(link)) == skill:
+            return
+        link.parent.mkdir(parents=True, exist_ok=True)
+        tmp = link.with_name(".amarchy.link")
+        tmp.unlink(missing_ok=True)
+        os.symlink(skill, tmp)
+        os.replace(tmp, link)
+    except OSError:
+        pass
+
+
+class CodexAgent(Agent):
+    """The broker of a Codex chat: OpenAI's `codex app-server --stdio`, as Agent is Claude's."""
+
+    def __init__(self, s):
+        super().__init__(s)
+        self.rpc_next = 0
+        self.rpc_waiting = {}       # our requests to codex: id -> [Event, message]
+        self.session_id = None      # codex's threadId: amarchy's conversation id too
+        self.turn_id = None         # active turnId while a turn is under way
+        self.turn_done = None       # Event set when turn/completed arrives for the active turn
+        self.turn_result = None     # Turn object from turn/completed
+        self.models = []            # codex's model/list entries (amarchy's format)
+        self.text = []              # agentMessage text streaming now, until a tool or turn end
+        self.reply = []             # final answer text since last tool call (for reply_fix / quiet_stop)
+        self.streamed_items = set() # item ids that received deltas (avoid duplicating on item/completed)
+        self.calls = {}             # itemId -> {type, name, input, raw_changes, done, silent, ...}
+        self.asks = {}              # request_id -> {rpc, kind, ...}
+        self.allowed = []           # what you said always to allow this conversation: (tool, value)
+        self.plan = None            # plan item produced in plan mode: {id, text}
+        self.sent_back = False      # reply format sent this turn's reply back once already
+        self.after = []             # reminders sent to codex after turn ends (refused guard, deny reason)
+        self.carry = ""             # old conversation's words if thread was lost (move / deleted)
+        self.parent = None          # transcript's last record uuid
+        self.turn_at = 0.0
+        self.seen_turns = set()     # turn ids already recorded in our transcript (classic terminal sync)
+        self.prompting = False
+        self.codex_title = ""
+        self.started_format = format_version(s)
+        self.record_lock = threading.Lock()
+        self.told_lock = threading.Lock()
+        self.internal = set()
+        self.start_lock = threading.Lock()
+        self.last_prompt = None
+        self.turn_tools = False
+        self.auto_signin_tries = 0
+        self.reloading = False
+        self.live["signin"] = None
+        self.live["signin_auth"] = None
+
+    # ---- transcript (Claude Code's format: app_items reads it)
+
+    def transcript_file(self):
+        if not self.session_id:
+            return None
+        return projects_dir(self.s["path"]) / f"{self.session_id}.jsonl"
+
+    def record(self, kind, message=None, **extra):
+        f = self.transcript_file()
+        if not f:
+            return None
+        uid = str(uuid.uuid4())
+        r = {"parentUuid": self.parent, "isSidechain": False, "type": kind, "uuid": uid,
+             "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+             "sessionId": self.session_id, "cwd": self.s["path"], "userType": "external", "entrypoint": "amarchy-codex",
+             "version": f"codex {self.live.get('version') or ''}".strip()}
+        if message is not None:
+            r["message"] = message
+        r.update(extra)
+        line = mask_secrets(json.dumps(r)) + "\n"
+        with self.record_lock:
+            try:
+                f.parent.mkdir(parents=True, exist_ok=True)
+                with open(f, "a") as fh:
+                    fh.write(line)
+            except OSError as e:
+                self.out(f"  (amarchy agent: couldn't write the conversation: {e})", dim=True)
+                return None
+            self.parent = uid
+        return uid
+
+    def wrote(self, blocks):
+        return self.record("assistant", {"model": self.live.get("model") or "codex", "id": f"msg_{uuid.uuid4().hex[:24]}",
+                                         "type": "message", "role": "assistant", "content": blocks,
+                                         "stop_reason": None, "stop_sequence": None})
+
+    def flush_text(self):
+        with self.lock:
+            text, self.text = "".join(self.text), []
+            self.live["partial"] = ""
+        if text.strip():
+            self.wrote([{"type": "text", "text": text}])
+        self.changed()
+
+    def load_parent(self):
+        f = self.transcript_file()
+        if not f or not f.exists():
+            return
+        try:
+            with open(f, "rb") as fh:
+                fh.seek(max(0, f.stat().st_size - 200_000))
+                lines = fh.read().splitlines()
+        except OSError:
+            return
+        for line in reversed(lines):
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(r, dict) and r.get("uuid"):
+                self.parent = r["uuid"]
+                return
+
+    # ---- talking to codex app-server (JSON-RPC v2 over stdio)
+
+    def rpc_send(self, o):
+        line = json.dumps(o) + "\n"
+        with self.write_lock:
+            self.claude.stdin.write(line)
+            self.claude.stdin.flush()
+
+    def rpc(self, method, params, timeout=60):
+        with self.lock:
+            self.rpc_next += 1
+            rid = self.rpc_next
+            slot = self.rpc_waiting[rid] = [threading.Event(), None]
+        try:
+            self.rpc_send({"jsonrpc": "2.0", "id": rid, "method": method, "params": params})
+        except (OSError, ValueError) as e:
+            with self.lock:
+                self.rpc_waiting.pop(rid, None)
+            return {"error": {"message": f"codex isn't running: {e}"}}
+        if method != "turn/start":
+            self.log({"codex_out": {"method": method, "id": rid}})
+        while not slot[0].wait(1 if timeout is None or timeout <= 0 else min(timeout, 1)):
+            if self.done.is_set() or self.claude.poll() is not None:
+                break
+            if timeout and timeout > 0:
+                timeout -= 1
+                if timeout <= 0:
+                    break
+        with self.lock:
+            self.rpc_waiting.pop(rid, None)
+        if slot[1] is None:
+            return {"error": {"message": f"codex didn't answer {method}"}}
+        return slot[1]
+
+    def notify(self, method, params):
+        try:
+            self.rpc_send({"jsonrpc": "2.0", "method": method, "params": params})
+        except (OSError, ValueError):
+            pass
+
+    def write(self, o):
+        if o.get("type") == "user":
+            threading.Thread(target=self.prompt, args=(o,), daemon=True).start()
+
+    def stop(self):
+        try:
+            self.claude.stdin.close()
+        except (OSError, AttributeError):
+            pass
+        try:
+            self.claude.terminate()
+            self.claude.wait(8)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(self.claude.pid, signal.SIGKILL)
+            except OSError:
+                self.claude.kill()
+        except AttributeError:
+            pass
+
+    def model_info(self, mid=None):
+        want = mid or self.live.get("model")
+        for m in self.models or codex_models():
+            if m.get("value") == want:
+                return m
+        return None
+
+    def model_efforts(self, mid=None):
+        m = self.model_info(mid)
+        return (m.get("supportedEffortLevels") or []) if m else []
+
+    def model_default_effort(self, mid=None):
+        m = self.model_info(mid)
+        e = m.get("defaultEffort") if m else None
+        return e if e in EFFORTS else None
+
+    def wanted_effort(self):
+        """Reasoning effort to send on turn/start (mapped to current model's levels, or None for default)."""
+        e = chosen_effort(self.sid)
+        if e not in EFFORTS:
+            return None
+        levels = self.model_efforts()
+        return codex_level(e, levels) if levels else e
+
+    def read_effort(self):
+        e = chosen_effort(self.sid)
+        levels = self.model_efforts()
+        eff = codex_level(e, levels) if e in EFFORTS and levels else (e if e in EFFORTS else self.model_default_effort())
+        with self.lock:
+            if self.live.get("effort") == eff:
+                return
+            self.live["effort"] = eff if eff in EFFORTS else None
+        self.changed()
+
+    def set_effort(self, effort):
+        if effort == "auto":
+            self.remember(effort="auto")
+            self.read_effort()
+            return {"ok": True, "response": {"effort": self.live.get("effort")}, "error": None}
+        levels = self.model_efforts()
+        mapped = codex_level(effort, levels) if levels else (effort if effort in EFFORTS else None)
+        if not mapped:
+            return {"ok": False, "response": None, "error": "this model has no reasoning effort levels"}
+        self.remember(effort=effort)
+        with self.lock:
+            self.live["effort"] = mapped
+        self.changed(True)
+        return {"ok": True, "response": {"effort": mapped}, "error": None}
+
+    def control(self, request, timeout=30):
+        sub = request.get("subtype")
+        sid = self.session_id
+        if sub == "interrupt":
+            tid = self.turn_id
+            if sid and tid:
+                self.rpc("turn/interrupt", {"threadId": sid, "turnId": tid}, timeout=10)
+            self.drop_asks()
+            return {"subtype": "success", "response": {}}
+        if sub == "set_model":
+            model = request.get("model")
+            if not codex_model(model):
+                return {"subtype": "error", "error": f"{model!r} isn't a Codex model (a Codex chat stays on Codex)"}
+            with self.lock:
+                self.live["model"] = model
+            self.read_effort()
+            self.changed(True)
+            return {"subtype": "success", "response": {"model": model}}
+        if sub == "set_permission_mode":
+            mode = request.get("mode")
+            if mode not in AGENT_MODES:
+                return {"subtype": "error", "error": f"mode is one of {', '.join(AGENT_MODES)}"}
+            with self.lock:
+                self.set_mode(mode)
+            if mode in ("bypassPermissions", "acceptEdits", "auto", "dontAsk"):
+                self.settle_asks(mode)
+            self.changed(True)
+            return {"subtype": "success", "response": {"mode": mode}}
+        if sub == "apply_flag_settings":
+            effort = (request.get("settings") or {}).get("effortLevel")
+            res = self.set_effort(effort if effort in EFFORTS else "auto")
+            return {"subtype": "success" if res["ok"] else "error",
+                    "response": res.get("response") or {}, "error": res.get("error")}
+        if sub == "get_settings":
+            return {"subtype": "success", "response": {"applied": {"model": self.live.get("model"),
+                                                                   "effort": self.live.get("effort")}}}
+        return {"subtype": "error", "error": f"Codex doesn't do {sub}"}
+
+    def write_told(self, models=None, commands=None):
+        f = self.dir / "codex.json"
+        with self.told_lock:
+            try:
+                had = json.loads(f.read_text())
+            except (OSError, ValueError):
+                had = {}
+            had = had if isinstance(had, dict) else {}
+            now = {**had, "harness": "codex", "codex_version": self.live.get("version"),
+                   **({"models": models} if models is not None else {}),
+                   **({"commands": commands} if commands is not None else {})}
+            if now != had:
+                write_file(f, json.dumps(now))
+
+    # ---- what codex says
+
+    def read_claude(self):
+        for line in self.claude.stdout:
+            try:
+                m = json.loads(line)
+            except ValueError:
+                self.out(line.rstrip(), dim=True)
+                continue
+            if not isinstance(m, dict):
+                continue
+            meth = m.get("method")
+            if meth not in ("item/reasoning/summaryTextDelta", "item/reasoning/textDelta",
+                            "rawResponseItem/completed", "rawResponse/completed", "turn/moderationMetadata"):
+                self.log({"codex": m})
+            try:
+                self.handle(m)
+            except Exception as e:
+                self.out(f"  (amarchy agent: couldn't handle codex's {meth or 'answer'}: {e})", dim=True)
+            self.broadcast(m)
+
+    def handle(self, m):
+        if "id" in m and "method" not in m:
+            with self.lock:
+                slot = self.rpc_waiting.get(m["id"])
+            if slot:
+                slot[1] = m
+                slot[0].set()
+            return
+        method = m.get("method")
+        if "id" in m:
+            if method in ("item/commandExecution/requestApproval", "execCommandApproval"):
+                self.on_command_approval(m)
+            elif method in ("item/fileChange/requestApproval", "applyPatchApproval"):
+                self.on_file_approval(m)
+            elif method == "item/permissions/requestApproval":
+                self.on_permissions_approval(m)
+            elif method == "item/tool/requestUserInput":
+                self.on_user_input(m)
+            elif method == "mcpServer/elicitation/request":
+                self.rpc_send({"jsonrpc": "2.0", "id": m["id"], "result": {"action": "decline"}})
+            else:
+                self.rpc_send({"jsonrpc": "2.0", "id": m["id"],
+                               "error": {"code": -32601, "message": f"amarchy doesn't do {method}"}})
+            return
+        self.on_notification(method, m.get("params") or {})
+
+    def on_notification(self, method, params):
+        if not isinstance(params, dict):
+            return
+        if method == "item/agentMessage/delta":
+            delta = params.get("delta")
+            iid = params.get("itemId")
+            if not isinstance(delta, str) or not delta:
+                return
+            with self.lock:
+                if not self.prompting:
+                    return
+                if iid:
+                    self.streamed_items.add(iid)
+                self.text.append(delta)
+                self.reply.append(delta)
+                self.live["partial"] += delta
+                self.live["thinking"] = False
+            self.out(delta, newline=False)
+            self.changed()
+        elif method in ("item/reasoning/summaryTextDelta", "item/reasoning/textDelta"):
+            with self.lock:
+                was, self.live["thinking"] = self.live["thinking"], True
+            if not was:
+                self.changed()
+        elif method == "item/plan/delta":
+            with self.lock:
+                was, self.live["thinking"] = self.live["thinking"], True
+            if not was:
+                self.changed()
+        elif method == "item/started":
+            self.on_item_started(params.get("item") or {})
+        elif method == "item/completed":
+            self.on_item_completed(params.get("item") or {})
+        elif method == "turn/plan/updated":
+            steps = [x for x in params.get("plan") or [] if isinstance(x, dict)]
+            st_map = {"completed": "completed", "inProgress": "in_progress", "in_progress": "in_progress", "pending": "pending"}
+            todos = [{"content": str(x.get("step") or ""), "status": st_map.get(str(x.get("status") or ""), "pending"),
+                      "activeForm": str(x.get("step") or "")} for x in steps if x.get("step")]
+            if todos:
+                self.flush_text()
+                tid = f"plan_{uuid.uuid4().hex[:12]}"
+                self.wrote([{"type": "tool_use", "id": tid, "name": "TodoWrite", "input": {"todos": todos}}])
+                self.record("user", {"role": "user", "content": [{"type": "tool_result", "tool_use_id": tid,
+                                                                    "content": "Todos have been modified successfully."}]})
+        elif method == "item/fileChange/patchUpdated":
+            iid = params.get("itemId")
+            changes = params.get("changes")
+            if iid and isinstance(changes, list):
+                with self.lock:
+                    if iid in self.calls:
+                        self.calls[iid]["raw_changes"] = changes
+        elif method == "serverRequest/resolved":
+            req_id = params.get("requestId")
+            if req_id is not None:
+                self.resolve_rpc_ask(req_id)
+        elif method == "thread/name/updated":
+            name = params.get("threadName")
+            if isinstance(name, str) and name.strip():
+                self.codex_title = name.strip()
+        elif method == "thread/tokenUsage/updated":
+            tu = params.get("tokenUsage") or {}
+            if isinstance(tu, dict):
+                last = tu.get("last") or {}
+                total = tu.get("total") or {}
+                with self.lock:
+                    if isinstance(last, dict) and last.get("totalTokens") is not None:
+                        self.live["context"] = {"used": last.get("totalTokens"), "size": tu.get("modelContextWindow")}
+                    if isinstance(total, dict) and total:
+                        self.live["usage"] = total
+                self.changed()
+        elif method == "account/rateLimits/updated":
+            rl = params.get("rateLimits")
+            if isinstance(rl, dict):
+                with self.lock:
+                    self.live["rate_limits"] = rl
+                self.changed()
+        elif method == "error":
+            err = params.get("error") or {}
+            msg = err.get("message") if isinstance(err, dict) else str(err)
+            if msg and params.get("willRetry"):
+                self.out(f"  · {msg}", dim=True)
+        elif method == "turn/completed":
+            turn = params.get("turn") or {}
+            tid = turn.get("id") if isinstance(turn, dict) else None
+            with self.lock:
+                if self.turn_done and (not self.turn_id or not tid or tid == self.turn_id):
+                    self.turn_result = turn
+                    self.turn_done.set()
+
+    def on_item_started(self, item):
+        if not isinstance(item, dict):
+            return
+        kind = item.get("type")
+        iid = item.get("id") or f"call_{uuid.uuid4().hex[:12]}"
+        if kind in ("userMessage", "hookPrompt"):
+            return
+        if kind == "agentMessage":
+            if item.get("phase") == "final_answer":
+                self.flush_text()
+                with self.lock:
+                    self.reply = []
+            return
+        if kind == "reasoning":
+            with self.lock:
+                self.live["thinking"] = True
+            self.changed()
+            return
+        if kind == "plan":
+            self.flush_text()
+            return
+        if kind == "contextCompaction":
+            self.flush_text()
+            self.out("  · compacted conversation", dim=True)
+            return
+        self.flush_text()
+        with self.lock:
+            self.reply = []
+            self.turn_tools = True
+            self.live["thinking"] = False
+        if kind == "commandExecution":
+            tool, given = codex_command_tool(item.get("command") or "", item.get("commandActions"), item.get("cwd") or "")
+            entry = {"type": kind, "name": tool, "input": given, "raw_cmd": item.get("command") or "",
+                     "actions": item.get("commandActions") or [], "done": False}
+        elif kind == "fileChange":
+            changes = item.get("changes") or []
+            tool, given, res = codex_file_tool(changes)
+            entry = {"type": kind, "name": tool, "input": given, "raw_changes": changes, "tool_result": res, "done": False}
+        elif kind == "webSearch":
+            tool, given = "WebSearch", {"query": str(item.get("query") or "")}
+            entry = {"type": kind, "name": tool, "input": given, "done": False}
+        elif kind == "imageView":
+            tool, given = "Read", {"file_path": str(item.get("path") or "")}
+            entry = {"type": kind, "name": tool, "input": given, "done": False}
+        elif kind == "mcpToolCall":
+            srv = str(item.get("server") or "mcp")
+            tname = str(item.get("tool") or "tool")
+            tool = f"mcp__{srv}__{tname}"
+            given = item.get("arguments") if isinstance(item.get("arguments"), dict) else {}
+            entry = {"type": kind, "name": tool, "input": given, "done": False}
+        elif kind == "collabAgentToolCall":
+            tool = "Agent"
+            prompt = str(item.get("prompt") or "")
+            given = {"description": prompt[:120] or str(item.get("tool") or "a helper"), "prompt": prompt}
+            entry = {"type": kind, "name": tool, "input": given, "done": False}
+        else:
+            return
+        with self.lock:
+            self.calls[iid] = entry
+            self.live["activity"] = {"tool": tool, "input": given, "id": iid, "since": time.time()}
+        self.wrote([{"type": "tool_use", "id": iid, "name": tool, "input": given}])
+        self.out(f"  ⏺ {tool_line(tool, given)}"[:400], dim=True)
+        self.changed()
+
+    def on_item_completed(self, item):
+        if not isinstance(item, dict):
+            return
+        kind = item.get("type")
+        iid = item.get("id")
+        if kind == "agentMessage":
+            text = item.get("text")
+            if isinstance(text, str) and text:
+                with self.lock:
+                    streamed = iid in self.streamed_items
+                    if not streamed and self.prompting:
+                        self.text.append(text)
+                        self.reply.append(text)
+                        self.live["partial"] += text
+                        self.live["thinking"] = False
+                if not streamed:
+                    self.out(text, newline=False)
+            self.flush_text()
+            return
+        if kind == "plan":
+            text = str(item.get("text") or "").strip()
+            if text:
+                cid = iid or f"plan_{uuid.uuid4().hex[:12]}"
+                with self.lock:
+                    self.plan = {"id": cid, "text": text}
+                    self.calls[cid] = {"type": "plan", "name": "ExitPlanMode", "input": {"plan": text}, "done": True, "silent": True}
+                self.wrote([{"type": "tool_use", "id": cid, "name": "ExitPlanMode", "input": {"plan": text}}])
+            return
+        with self.lock:
+            call = self.calls.get(iid) if iid else None
+        if not call:
+            # Completed without item/started (e.g. fast tool): record start now.
+            if kind in ("commandExecution", "fileChange", "webSearch", "imageView", "mcpToolCall", "collabAgentToolCall"):
+                self.on_item_started(item)
+                with self.lock:
+                    call = self.calls.get(iid)
+        if not call or call.get("done") or call.get("silent"):
+            return
+        call["done"] = True
+        failed = False
+        extra = {}
+        text = ""
+        if kind == "commandExecution":
+            status = item.get("status")
+            code = item.get("exitCode")
+            failed = status in ("failed", "declined") or code not in (0, None)
+            out = str(item.get("aggregatedOutput") or "").replace("\r\n", "\n").strip("\n")
+            if status == "declined":
+                text = out or "Command was declined."
+            else:
+                text = (out or "(no output)") + (f"\n(exit code {code})" if code not in (0, None) else "")
+        elif kind == "fileChange":
+            status = item.get("status")
+            failed = status in ("failed", "declined")
+            changes = item.get("changes") or call.get("raw_changes") or []
+            _, _, res = codex_file_tool(changes)
+            if res and not failed:
+                extra["toolUseResult"] = res
+            paths = [str(c.get("path")) for c in changes if isinstance(c, dict) and c.get("path")]
+            if status == "declined":
+                text = "Edit was declined."
+            elif failed:
+                text = f"Failed to edit {', '.join(paths) or 'file'}"
+            else:
+                text = f"Edited {', '.join(paths) or 'file'}"
+        elif kind == "webSearch":
+            text = f"Searched: {item.get('query') or ''}"
+        elif kind == "imageView":
+            text = f"Viewed {item.get('path') or 'image'}"
+        elif kind == "mcpToolCall":
+            failed = item.get("status") == "failed" or bool(item.get("error"))
+            if item.get("error"):
+                err = item["error"]
+                text = err.get("message") if isinstance(err, dict) else str(err)
+            elif item.get("result"):
+                res = item["result"]
+                parts = []
+                if isinstance(res, dict) and isinstance(res.get("content"), list):
+                    for c in res["content"]:
+                        if isinstance(c, dict) and c.get("type") == "text":
+                            parts.append(str(c.get("text") or ""))
+                text = "\n".join(parts) or json.dumps(res)[:4000]
+            else:
+                text = "Done"
+        elif kind == "collabAgentToolCall":
+            failed = item.get("status") == "failed"
+            text = str(item.get("status") or "Done")
+        self.record("user", {"role": "user", "content": [{"type": "tool_result", "tool_use_id": iid,
+                                                          "content": text[:200_000], **({"is_error": True} if failed else {})}]},
+                    **extra)
+        with self.lock:
+            act = self.live["activity"]
+            if act and act.get("id") == iid:
+                self.live["activity"] = None
+        if failed:
+            first = text.splitlines()[0][:160] if text else "failed"
+            self.out(f"    ✗ {first}", dim=True)
+        self.changed()
+
+    # ---- what codex asks (permissions & questions)
+
+    def resolve_rpc_ask(self, rpc_id):
+        with self.lock:
+            gone = [p for p in self.live["pending"] if self.asks.get(p["request_id"], {}).get("rpc") == rpc_id]
+            for p in gone:
+                self.live["pending"].remove(p)
+                self.asks.pop(p["request_id"], None)
+        if gone:
+            self.set_state()
+            self.changed(True)
+
+    def on_command_approval(self, m):
+        params = m.get("params") or {}
+        raw_cmd = params.get("command") or (" ".join(params["command"]) if isinstance(params.get("command"), list) else "")
+        if isinstance(params.get("command"), list):
+            raw_cmd = shlex.join(str(x) for x in params["command"])
+        actions = params.get("commandActions") or []
+        cwd = str(params.get("cwd") or self.s["path"])
+        display_cmd = codex_unwrap_cmd(raw_cmd)
+        refused = codex_guard(command=raw_cmd, actions=actions)
+        if refused:
+            self.rpc_send({"jsonrpc": "2.0", "id": m["id"], "result": {"decision": "decline"}})
+            self.out(f"  ↳ not allowed: {refused[:120]}", dim=True)
+            with self.lock:
+                self.after.append(f"(amarchy refused that: {refused})")
+            return
+        mode = self.live.get("permission_mode") or "default"
+        is_read = bool(actions) and all(isinstance(a, dict) and a.get("type") in ("read", "listFiles", "search") for a in actions)
+        if mode == "bypassPermissions" or self.always("Bash", {"command": display_cmd}):
+            self.rpc_send({"jsonrpc": "2.0", "id": m["id"], "result": {"decision": "accept"}})
+            self.out("  ↳ allowed", dim=True)
+            return
+        if is_read and mode in ("default", "acceptEdits", "auto", "plan"):
+            self.rpc_send({"jsonrpc": "2.0", "id": m["id"], "result": {"decision": "accept"}})
+            return
+        if mode == "auto" and not codex_risky_command(raw_cmd):
+            self.rpc_send({"jsonrpc": "2.0", "id": m["id"], "result": {"decision": "accept"}})
+            return
+        if mode == "dontAsk":
+            self.rpc_send({"jsonrpc": "2.0", "id": m["id"], "result": {"decision": "decline"}})
+            self.out(f"  ↳ not allowed ({CODEX_MODE_WORDS[mode]})", dim=True)
+            return
+        rid = f"cdx-{m['id']}"
+        given = {"command": display_cmd, **({"description": str(params["reason"])} if params.get("reason") else {})}
+        suggestions = [{"type": "addRules", "rules": [{"toolName": "Bash", "ruleContent": display_cmd}],
+                        "behavior": "allow", "destination": "session"}] if display_cmd else []
+        pending = {"request_id": rid, "tool": "Bash", "input": given, "description": str(params.get("reason") or display_cmd),
+                   "suggestions": suggestions, "reason": params.get("reason"), "tool_use_id": params.get("itemId"),
+                   "at": time.time(), "answered": {}}
+        with self.lock:
+            self.asks[rid] = {"rpc": m["id"], "kind": "command", "amendment": params.get("proposedExecpolicyAmendment")}
+            self.live["pending"].append(pending)
+            if self.live["turn"]:
+                self.live["turn"]["asked"] = True
+        self.draw_request(pending)
+        self.set_state()
+        self.status_as(lambda: "waiting" if self.live["pending"] else None)
+        self.changed(True)
+
+    def on_file_approval(self, m):
+        params = m.get("params") or {}
+        iid = params.get("itemId")
+        with self.lock:
+            call = self.calls.get(iid) if iid else None
+        changes = (call or {}).get("raw_changes") or []
+        paths = []
+        for c in changes:
+            if isinstance(c, dict):
+                if c.get("path"):
+                    paths.append(str(c["path"]))
+                if isinstance(c.get("kind"), dict) and c["kind"].get("move_path"):
+                    paths.append(str(c["kind"]["move_path"]))
+        if params.get("grantRoot"):
+            paths.append(str(params["grantRoot"]))
+        refused = codex_guard(paths=paths)
+        if refused:
+            self.rpc_send({"jsonrpc": "2.0", "id": m["id"], "result": {"decision": "decline"}})
+            self.out(f"  ↳ not allowed: {refused[:120]}", dim=True)
+            with self.lock:
+                self.after.append(f"(amarchy refused that: {refused})")
+            return
+        mode = self.live.get("permission_mode") or "default"
+        tool, given = ((call["name"], call["input"]) if call else codex_file_tool(changes)[:2])
+        if mode in ("bypassPermissions", "acceptEdits", "auto") or self.always(tool, given):
+            self.rpc_send({"jsonrpc": "2.0", "id": m["id"], "result": {"decision": "accept"}})
+            self.out("  ↳ allowed", dim=True)
+            return
+        if mode == "dontAsk":
+            self.rpc_send({"jsonrpc": "2.0", "id": m["id"], "result": {"decision": "decline"}})
+            self.out(f"  ↳ not allowed ({CODEX_MODE_WORDS[mode]})", dim=True)
+            return
+        rid = f"cdx-{m['id']}"
+        suggestions = [{"type": "setMode", "mode": "acceptEdits", "destination": "session"}]
+        pending = {"request_id": rid, "tool": tool, "input": given, "description": str(params.get("reason") or ""),
+                   "suggestions": suggestions, "reason": params.get("reason"), "tool_use_id": iid,
+                   "at": time.time(), "answered": {}}
+        with self.lock:
+            self.asks[rid] = {"rpc": m["id"], "kind": "fileChange"}
+            self.live["pending"].append(pending)
+            if self.live["turn"]:
+                self.live["turn"]["asked"] = True
+        self.draw_request(pending)
+        self.set_state()
+        self.status_as(lambda: "waiting" if self.live["pending"] else None)
+        self.changed(True)
+
+    def on_permissions_approval(self, m):
+        params = m.get("params") or {}
+        perms = params.get("permissions") if isinstance(params.get("permissions"), dict) else {}
+        fs = perms.get("fileSystem") if isinstance(perms.get("fileSystem"), dict) else {}
+        paths = [*(fs.get("read") or []), *(fs.get("write") or [])]
+        refused = codex_guard(paths=[str(p) for p in paths if p])
+        if refused:
+            self.rpc_send({"jsonrpc": "2.0", "id": m["id"], "result": {"permissions": {}, "scope": "turn"}})
+            with self.lock:
+                self.after.append(f"(amarchy refused that: {refused})")
+            return
+        mode = self.live.get("permission_mode") or "default"
+        if mode == "bypassPermissions":
+            self.rpc_send({"jsonrpc": "2.0", "id": m["id"], "result": {"permissions": perms, "scope": "session"}})
+            return
+        if mode == "dontAsk":
+            self.rpc_send({"jsonrpc": "2.0", "id": m["id"], "result": {"permissions": {}, "scope": "turn"}})
+            return
+        rid = f"cdx-{m['id']}"
+        desc = str(params.get("reason") or "Additional permissions")
+        pending = {"request_id": rid, "tool": "Permissions", "input": perms, "description": desc,
+                   "suggestions": [], "reason": params.get("reason"), "tool_use_id": params.get("itemId"),
+                   "at": time.time(), "answered": {}}
+        with self.lock:
+            self.asks[rid] = {"rpc": m["id"], "kind": "permissions", "permissions": perms}
+            self.live["pending"].append(pending)
+            if self.live["turn"]:
+                self.live["turn"]["asked"] = True
+        self.draw_request(pending)
+        self.set_state()
+        self.status_as(lambda: "waiting" if self.live["pending"] else None)
+        self.changed(True)
+
+    def on_user_input(self, m):
+        params = m.get("params") or {}
+        raw_qs = [q for q in (params.get("questions") or []) if isinstance(q, dict) and q.get("question")]
+        if not raw_qs:
+            self.rpc_send({"jsonrpc": "2.0", "id": m["id"], "result": {"answers": {}}})
+            return
+        questions = []
+        for q in raw_qs:
+            opts = [o for o in (q.get("options") or []) if isinstance(o, dict)]
+            questions.append({"question": str(q["question"]), "header": str(q.get("header") or "")[:12],
+                              "options": [{"label": str(o.get("label") or ""), "description": str(o.get("description") or "")}
+                                          for o in opts],
+                              "multiSelect": False})
+        cid = params.get("itemId") or f"ask_{uuid.uuid4().hex[:12]}"
+        self.flush_text()
+        self.wrote([{"type": "tool_use", "id": cid, "name": "AskUserQuestion", "input": {"questions": questions}}])
+        rid = f"cdx-{m['id']}"
+        pending = {"request_id": rid, "tool": "AskUserQuestion", "input": {"questions": questions}, "description": "",
+                   "suggestions": [], "reason": None, "tool_use_id": cid, "at": time.time(), "answered": {}}
+        with self.lock:
+            self.asks[rid] = {"rpc": m["id"], "kind": "user_input", "questions": raw_qs, "tool_use_id": cid}
+            self.live["pending"].append(pending)
+            if self.live["turn"]:
+                self.live["turn"]["asked"] = True
+        self.draw_request(pending)
+        self.set_state()
+        self.status_as(lambda: "waiting" if self.live["pending"] else None)
+        self.changed(True)
+
+    def drop_asks(self):
+        with self.lock:
+            gone = [p for p in self.live["pending"] if "rpc" in self.asks.get(p["request_id"], {})]
+            for p in gone:
+                self.live["pending"].remove(p)
+                ask = self.asks.pop(p["request_id"])
+                if ask["kind"] == "user_input":
+                    self.rpc_send({"jsonrpc": "2.0", "id": ask["rpc"], "result": {"answers": {}}})
+                elif ask["kind"] == "permissions":
+                    self.rpc_send({"jsonrpc": "2.0", "id": ask["rpc"], "result": {"permissions": {}, "scope": "turn"}})
+                else:
+                    self.rpc_send({"jsonrpc": "2.0", "id": ask["rpc"], "result": {"decision": "cancel"}})
+        if gone:
+            self.set_state()
+            self.changed(True)
+
+    def settle_asks(self, mode):
+        """Settle waiting approval cards that the newly picked mode handles automatically."""
+        with self.lock:
+            settled = []
+            for p in list(self.live["pending"]):
+                ask = self.asks.get(p["request_id"])
+                if not ask or "rpc" not in ask or ask["kind"] == "user_input":
+                    continue
+                if mode == "bypassPermissions":
+                    allow = True
+                elif mode == "dontAsk":
+                    allow = False
+                elif mode in ("acceptEdits", "auto") and ask["kind"] == "fileChange":
+                    allow = True
+                elif mode == "auto" and ask["kind"] == "command" and not codex_risky_command((p.get("input") or {}).get("command") or ""):
+                    allow = True
+                else:
+                    continue
+                self.live["pending"].remove(p)
+                self.asks.pop(p["request_id"])
+                if ask["kind"] == "permissions":
+                    res = {"permissions": ask["permissions"] if allow else {}, "scope": "session" if allow else "turn"}
+                else:
+                    res = {"decision": "accept" if allow else "decline"}
+                self.rpc_send({"jsonrpc": "2.0", "id": ask["rpc"], "result": res})
+                settled.append(allow)
+        for allow in settled:
+            self.out(f"  ↳ {'allowed' if allow else 'not allowed'} ({CODEX_MODE_WORDS.get(mode, mode)})", dim=True)
+        if settled:
+            self.set_state()
+            self.changed(True)
+
+    def always(self, tool, given):
+        for t, value in self.allowed:
+            if t == tool and (value is None or value == given.get("command")):
+                return True
+        return False
+
+    def ask_later(self, kind, tool, given):
+        rid = f"{kind}-{uuid.uuid4().hex[:10]}"
+        pending = {"request_id": rid, "tool": tool, "input": given, "description": "", "suggestions": [],
+                   "reason": None, "tool_use_id": given.pop("_id", None), "at": time.time(), "answered": {}}
+        with self.lock:
+            self.asks[rid] = {"kind": kind, "tool_use_id": pending["tool_use_id"]}
+            self.live["pending"].append(pending)
+        self.draw_request(pending)
+        return pending
+
+    def answer(self, request_id, response):
+        with self.lock:
+            pending = next((p for p in self.live["pending"] if p["request_id"] == request_id), None)
+            ask = self.asks.pop(request_id, None)
+            if not pending or not ask:
+                return {"ok": False, "error": "Codex doesn't wait for that answer anymore", "gone": True}
+            self.live["pending"].remove(pending)
+        allow = response.get("behavior") == "allow"
+        why = response.get("message") if not allow else ""
+        if "rpc" in ask:
+            if ask["kind"] == "user_input":
+                answers = (response.get("updatedInput") or {}).get("answers") or {}
+                notes = (response.get("updatedInput") or {}).get("annotations") or {}
+                rpc_answers = {}
+                for q in ask["questions"]:
+                    qtext = str(q.get("question") or "")
+                    val = answers.get(qtext, "")
+                    note = (notes.get(qtext) or {}).get("notes") if isinstance(notes.get(qtext), dict) else ""
+                    vals = [val] if val else []
+                    if note:
+                        vals.append(f"(Note: {note})")
+                    rpc_answers[q["id"]] = {"answers": vals}
+                text = "\n".join(f"{q} → {a}" for q, a in answers.items())
+                self.record("user", {"role": "user", "content": [{"type": "tool_result", "tool_use_id": ask["tool_use_id"],
+                                                                  "content": f"User has answered your questions: {text}"}]},
+                            toolUseResult={"answers": answers, **({"annotations": notes} if notes else {})})
+                self.rpc_send({"jsonrpc": "2.0", "id": ask["rpc"], "result": {"answers": rpc_answers}})
+                self.status_as(lambda: "working" if self.busy and not self.live["pending"] else None)
+            elif ask["kind"] == "permissions":
+                self.rpc_send({"jsonrpc": "2.0", "id": ask["rpc"],
+                               "result": {"permissions": ask["permissions"] if allow else {},
+                                          "scope": "session" if allow else "turn"}})
+                self.out(f"  ↳ {'allowed' if allow else 'not allowed'}", dim=True)
+            else:
+                rules = response.get("updatedPermissions") or []
+                if allow and rules:
+                    decision = "acceptForSession"
+                else:
+                    decision = "accept" if allow else "decline"
+                self.rpc_send({"jsonrpc": "2.0", "id": ask["rpc"], "result": {"decision": decision}})
+                for rule in rules:
+                    if rule.get("type") == "setMode" and rule.get("mode") in AGENT_MODES:
+                        threading.Thread(target=self.control, args=({"subtype": "set_permission_mode", "mode": rule["mode"]},),
+                                         daemon=True).start()
+                        self.remember(mode=rule["mode"])
+                    elif rule.get("type") == "addRules":
+                        for r in rule.get("rules") or []:
+                            if isinstance(r, dict) and r.get("toolName"):
+                                self.allowed.append((r["toolName"], r.get("ruleContent")))
+                if not allow:
+                    said = why.split("The user said:\n", 1)[-1].strip() if why and "The user said:" in why else ""
+                    if said:
+                        with self.lock:
+                            self.after.append(f"I didn't allow that ({pending['tool']}). Why: {said}")
+                self.out(f"  ↳ {'allowed' if allow else 'not allowed'}", dim=True)
+                self.status_as(lambda: "working" if self.busy and not self.live["pending"] else None)
+        elif ask["kind"] == "plan":
+            rules = response.get("updatedPermissions") or []
+            mode = next((r.get("mode") for r in rules if r.get("type") == "setMode"), None)
+            if allow:
+                go = mode or self.live.get("before_plan") or "default"
+                self.record("user", {"role": "user", "content": [{"type": "tool_result", "tool_use_id": ask["tool_use_id"],
+                                                                  "content": "User has approved your plan. You can now start coding."}]})
+                self.control({"subtype": "set_permission_mode", "mode": go})
+                self.remember(mode=go)
+                self.send_internal("I approve the plan. Go ahead and implement it now.")
+            else:
+                said = why.split("The user said:\n", 1)[-1].strip() if why and "The user said:" in why else ""
+                self.record("user", {"role": "user", "content": [{"type": "tool_result", "tool_use_id": ask["tool_use_id"],
+                                                                  "content": f"The user doesn't want to proceed with this plan. {said}".strip(),
+                                                                  "is_error": True}]})
+                self.send_internal(f"Keep planning: don't start yet. What I'd change: {said}" if said else
+                                   "Keep planning: don't start yet.")
+        self.set_state()
+        self.changed(True)
+        return {"ok": True}
+
+    def send_internal(self, text):
+        message = {"uuid": str(uuid.uuid4()), "content": text, "at": time.time(), "elsewhere": False, "internal": True}
+        with self.lock:
+            busy = self.busy
+            if busy:
+                self.queue.insert(0, message)
+        if busy:
+            self.queue_changed()
+        else:
+            self.deliver(message)
+
+    def send(self, content, when="idle", uid=None):
+        with self.lock:
+            later = [p for p in self.live["pending"] if not self.asks.get(p["request_id"], {}).get("rpc")]
+        for p in later:
+            ask = self.asks.pop(p["request_id"], None)
+            with self.lock:
+                if p in self.live["pending"]:
+                    self.live["pending"].remove(p)
+            if ask and ask.get("tool_use_id"):
+                self.record("user", {"role": "user", "content": [{"type": "tool_result", "tool_use_id": ask["tool_use_id"],
+                                                                  "content": "The user answered in their own words (next message)."}]})
+        if later:
+            self.set_state()
+        signed_in = False
+        if self.live.get("signin") and not self.reloading:
+            signed_in = self.retry_start()
+        if (self.live.get("signin") and not signed_in) or self.reloading:
+            uid = uid or str(uuid.uuid4())
+            if isinstance(content, str):
+                content = content.replace("\r\n", "\n").strip("\n")
+            with self.lock:
+                if self.attached:
+                    content = [*self.attached, *([{"type": "text", "text": content}] if isinstance(content, str) else content)]
+                    self.attached = []
+                    self.save_attached()
+                self.queue.append({"uuid": uid, "content": content, "at": time.time(),
+                                   "elsewhere": sent_by_taken(self.sid, message_text(content), self.taken)})
+            self.queue_changed()
+            self.keep_queue()
+            if self.live.get("signin") == "openai" and not self.reloading:
+                threading.Thread(target=self.maybe_reload_if_signed_in, daemon=True).start()
+            return {"ok": True, "uuid": uid, "queued": True}
+        if when in ("next", "now") and self.busy:
+            uid = uid or str(uuid.uuid4())
+            if isinstance(content, str):
+                content = content.replace("\r\n", "\n").strip("\n")
+            elsewhere = sent_by_taken(self.sid, message_text(content), self.taken)
+            message = {"uuid": uid, "content": content, "at": time.time(), "elsewhere": elsewhere}
+            with self.lock:
+                if self.attached:
+                    message["content"] = [*self.attached, *([{"type": "text", "text": content}] if isinstance(content, str) else content)]
+                    self.attached = []
+                    self.save_attached()
+                self.queue.insert(0, message)
+            self.queue_changed()
+            if when == "now":
+                self.control({"subtype": "interrupt"})
+            return {"ok": True, "uuid": uid, "queued": True}
+        res = super().send(content, "idle" if when in ("next", "now") else when, uid)
+        if signed_in:
+            self.next_queued()
+        return res
+
+    def deliver(self, message, priority=None):
+        with self.lock:
+            if not message_text(message["content"]).startswith(HOOK_FEEDBACK):
+                self.sent_back = False
+            if not message.get("internal"):
+                self.auto_signin_tries = 0
+            after, carry = ([], "") if message.get("internal") else (self.after, self.carry)
+            if not message.get("internal"):
+                self.after, self.carry = [], ""
+        if after or carry:
+            content = message["content"]
+            blocks = [{"type": "text", "text": content}] if isinstance(content, str) else list(content)
+            before = [{"type": "text", "text": f"<system-reminder>\n{carry}\n</system-reminder>"}] if carry else []
+            later = [{"type": "text", "text": "<system-reminder>\n" + "\n\n".join(after) + "\n</system-reminder>"}] if after else []
+            message = {**message, "content": [*before, *blocks, *later]}
+        if message.get("internal"):
+            with self.lock:
+                self.internal.add(message["uuid"])
+        super().deliver(message, None)
+
+    def prompt(self, o):
+        content = (o.get("message") or {}).get("content")
+        uid = o.get("uuid") or str(uuid.uuid4())
+        with self.lock:
+            internal = uid in self.internal
+            self.internal.discard(uid)
+            gone = self.done.is_set() or self.claude.poll() is not None
+            if gone:
+                if not internal:
+                    self.queue.insert(0, {"uuid": uid, "content": content, "at": time.time(), "elsewhere": False})
+                self.busy = False
+        if gone:
+            return
+        if not self.session_id and not self.retry_start():
+            with self.lock:
+                if not internal:
+                    self.queue.insert(0, {"uuid": uid, "content": content, "at": time.time(), "elsewhere": False})
+                self.busy = False
+                self.live["turn"] = None
+            self.queue_changed()
+            self.keep_queue()
+            self.set_state()
+            self.status_as(lambda: "waiting" if self.live.get("signin") else "idle", done=False)
+            return
+        plain = message_text(content).strip()
+        if not internal and (plain == "/compact" or plain.startswith("/compact ")):
+            self.record("user", {"role": "user", "content": content}, promptId=uid)
+            with self.lock:
+                self.busy = True
+                self.turn_started(uid)
+                self.turn_at = time.time()
+            self.set_state()
+            self.changed(True)
+            r = self.rpc("thread/compact/start", {"threadId": self.session_id}, timeout=120)
+            err = (r.get("error") or {}).get("message") if isinstance(r, dict) and r.get("error") else None
+            self.wrote([{"type": "text", "text": f"Couldn't compact the conversation: {err}" if err else "Compacted the conversation."}])
+            self.turn_end({"status": "failed" if err else "completed", "error": {"message": err} if err else None}, skip_check=True)
+            return
+        blocks = [{"type": "text", "text": content}] if isinstance(content, str) else [b for b in content or [] if isinstance(b, dict)]
+        given = []
+        for b in blocks:
+            if b.get("type") == "text" and b.get("text"):
+                given.append({"type": "text", "text": b["text"], "text_elements": []})
+            elif b.get("type") == "image":
+                src = b.get("source") or {}
+                if src.get("type") == "base64" and src.get("data"):
+                    mime = src.get("media_type") or "image/png"
+                    given.append({"type": "image", "url": f"data:{mime};base64,{src['data']}"})
+        if not given:
+            given = [{"type": "text", "text": "(nothing)", "text_elements": []}]
+        if internal:
+            text = message_text(content)
+            if text.startswith(HOOK_FEEDBACK):
+                self.record("user", {"role": "user", "content": text}, isMeta=True)
+        else:
+            self.record("user", {"role": "user", "content": content}, promptId=uid)
+        self.log({"_sent": {"type": "user", "uuid": uid}})
+        done_ev = threading.Event()
+        with self.lock:
+            self.busy = True
+            self.turn_started(uid)
+            self.reply = []
+            self.streamed_items = set()
+            self.turn_tools = False
+            self.plan = None
+            self.turn_done = done_ev
+            self.turn_result = None
+            self.turn_id = None
+            self.prompting = True
+            self.last_prompt = {"uuid": uid, "content": content, "internal": internal}
+            if not internal or not self.turn_at:
+                self.turn_at = time.time()
+            model = self.live.get("model") or codex_default_model(self.models)
+            mode = self.live.get("permission_mode") or "default"
+        self.set_state()
+        self.changed(True)
+        effort = self.wanted_effort()
+        params = {"threadId": self.session_id, "input": given, "cwd": self.s["path"],
+                  "approvalPolicy": "untrusted", "approvalsReviewer": "user",
+                  "model": model, **({"effort": effort} if effort else {}),
+                  "sandboxPolicy": {"type": "readOnly", "networkAccess": False} if mode == "plan" else {"type": "dangerFullAccess"},
+                  "collaborationMode": {"mode": "plan" if mode == "plan" else "default",
+                                        "settings": {"model": model, "reasoning_effort": effort,
+                                                     "developer_instructions": codex_instructions(self.s)}}}
+        r = self.rpc("turn/start", params, timeout=60)
+        if "error" in r:
+            with self.lock:
+                self.prompting = False
+                self.turn_done = None
+                self.turn_id = None
+            err = r["error"] if isinstance(r.get("error"), dict) else {"message": str(r.get("error"))}
+            self.drop_asks()
+            self.turn_end({"status": "failed", "error": {"message": err.get("message") or "codex refused the turn"}})
+            return
+        tid = ((r.get("result") or {}).get("turn") or {}).get("id")
+        with self.lock:
+            self.turn_id = tid
+            if isinstance(tid, str) and tid:
+                self.seen_turns.add(tid)
+                self.save_seen_turns()
+        while not done_ev.wait(1):
+            if self.done.is_set() or self.claude.poll() is not None:
+                break
+        with self.lock:
+            self.prompting = False
+            turn = self.turn_result
+            self.turn_done = None
+            self.turn_result = None
+            self.turn_id = None
+        self.drop_asks()
+        if turn is None:
+            turn = {"status": "failed", "error": {"message": "codex exited before finishing the turn"}}
+        self.turn_end(turn)
+
+    def signin_retry_content(self, turn_tools):
+        last = self.last_prompt
+        if not last or message_text(last["content"]).startswith(HOOK_FEEDBACK):
+            return None
+        if turn_tools:
+            return ("amarchy: your previous turn stopped mid-work because OpenAI authentication expired. "
+                    "You are signed in again now — continue where you left off without redoing completed work.")
+        return last["content"]
+
+    def try_auto_signin_reload(self, error, retry_content):
+        if self.auto_signin_tries >= 1:
+            return False
+        if self.done.is_set() or asleep_since(self.sid) is not None or not host_pane(self.s):
+            return False
+        if openai_status()["signed_in"] is not True:
+            return False
+        with self.lock:
+            if self.reloading:
+                return True
+            self.reloading = True
+            self.last_prompt = None
+        write_file(self.dir / "codex-retry", json.dumps({"content": retry_content or "", "at": time.time(), "auto": 1}))
+        self.out("  · OpenAI is signed in already: restarting Codex to pick up the fresh credentials…", dim=True)
+        detach([ENTRY, "claude-reload", self.sid, "--signed-in", "--auto"])
+        threading.Thread(target=self.reload_fallback, args=(error,), daemon=True).start()
+        return True
+
+    def reload_fallback(self, error):
+        if self.done.wait(20):
+            return
+        with self.lock:
+            if not self.reloading:
+                return
+            self.reloading = False
+            self.busy = False
+            self.live["turn"] = None
+            self.live["signin_auth"] = openai_auth_mtime()
+        self.record("assistant", {"model": self.live.get("model") or "codex", "id": f"msg_{uuid.uuid4().hex[:24]}",
+                                  "type": "message", "role": "assistant",
+                                  "content": [{"type": "text", "text": f"Codex can't go on until you sign in again ({error}). "
+                                                                       "Once you have, it goes on from your last message."}]},
+                    isApiErrorMessage=True)
+        self.needs_signin(error)
+
+    def maybe_reload_if_signed_in(self):
+        if self.done.is_set() or self.reloading or self.live.get("signin") != "openai":
+            return
+        if not host_pane(self.s) or asleep_since(self.sid) is not None:
+            return
+        tried = self.live.get("signin_auth")
+        auth_t = openai_auth_mtime()
+        if tried is not None and (not auth_t or auth_t <= tried):
+            return
+        if openai_status()["signed_in"] is True and self.live.get("signin") == "openai" and not self.reloading:
+            detach([ENTRY, "claude-reload", self.sid, "--signed-in"])
+
+    def turn_end(self, turn, skip_check=False):
+        status = (turn or {}).get("status") if isinstance(turn, dict) else "failed"
+        err_obj = (turn or {}).get("error") if isinstance(turn, dict) else None
+        error = None
+        err_info = None
+        if isinstance(err_obj, dict):
+            error = err_obj.get("message") or err_obj.get("additionalDetails") or None
+            err_info = err_obj.get("codexErrorInfo")
+        elif isinstance(err_obj, str) and err_obj:
+            error = err_obj
+        if status == "failed" and not error:
+            error = "Codex's turn failed"
+        cancelled = status == "interrupted"
+        with self.lock:
+            plan = self.plan
+            self.plan = None
+            reply = "".join(self.reply).strip()
+            self.reply = []
+            turn_tools, self.turn_tools = self.turn_tools, False
+            self.live["activity"] = None
+            self.live["thinking"] = False
+        self.flush_text()
+        if not cancelled and not error:
+            with self.lock:
+                self.auto_signin_tries = 0
+            if plan and plan["text"].strip():
+                self.ask_later("plan", "ExitPlanMode", {"plan": plan["text"], "_id": plan["id"]})
+            elif not skip_check and not self.sent_back:
+                back = self.checked(reply)
+                if back:
+                    with self.lock:
+                        self.sent_back = True
+                    self.deliver({"uuid": str(uuid.uuid4()), "content": f"{HOOK_FEEDBACK}\n{back}", "at": time.time(),
+                                  "elsewhere": False, "internal": True})
+                    return
+        signin = bool(error) and codex_signin_error(error, err_info)
+        retry_content = self.signin_retry_content(turn_tools) if signin else None
+        if signin and self.try_auto_signin_reload(error, retry_content):
+            return
+        if error:
+            self.out(f"  \033[31m{error}\033[0m", dim=False)
+            said = (f"Codex can't go on until you sign in again ({error}). Once you have, it goes on from your last message."
+                    if signin else f"Codex couldn't go on: {error}")
+            self.record("assistant", {"model": self.live.get("model") or "codex", "id": f"msg_{uuid.uuid4().hex[:24]}",
+                                      "type": "message", "role": "assistant",
+                                      "content": [{"type": "text", "text": said}]},
+                        isApiErrorMessage=True)
+        if signin and retry_content:
+            write_file(self.dir / "codex-retry", json.dumps({"content": retry_content, "at": time.time(),
+                                                             "auto": self.auto_signin_tries}))
+        took = int((time.time() - (self.turn_at or time.time())) * 1000)
+        o = {"type": "result", "subtype": "error_during_execution" if cancelled else "error" if error else "success",
+             "is_error": bool(error), "duration_ms": took, "num_turns": 1, "total_cost_usd": 0,
+             "stop_reason": status, "session_id": self.session_id, "result": error or ""}
+        self.log(o)
+        with self.lock:
+            self.turn_at = 0.0
+            self.last_prompt = None
+            waiting = bool(self.live["pending"])
+            if signin:
+                self.live["signin"] = "openai"
+                if self.auto_signin_tries >= 1:
+                    self.live["signin_auth"] = openai_auth_mtime()
+        if not self.live.get("title") and self.codex_title:
+            title = self.codex_title[:1] + self.codex_title[1:].lower()
+            self.set_title(title)
+            f = self.transcript_file()
+            if f:
+                write_file(self.dir / "title", json.dumps({"conversation": f.stem, "title": title}))
+        self.on_result(o)
+        if waiting:
+            self.status_as(lambda: "waiting" if self.live["pending"] else None)
+        if signin:
+            self.needs_signin(error)
+        if self.started_format != format_version(session(self.sid) or self.s):
+            detach([ENTRY, "claude-reload", self.sid])
+
+    def checked(self, reply):
+        if not reply:
+            return None
+        s = session(self.sid) or self.s
+        self.flush_live()
+        event = {"last_assistant_message": reply, "hook_event_name": "Stop"}
+        quiet = quiet_stop(s, event)
+        if quiet is True:
+            with self.lock:
+                self.live["quiet"] = True
+            return None
+        if quiet:
+            return quiet
+        return reply_fix(event, chat=is_agent(s))
+
+    def on_result(self, o):
+        quiet = self.live.pop("quiet", False)
+        super().on_result(o)
+        if quiet:
+            agent_status(self.sid, "idle", done=False)
+
+    def next_queued(self):
+        with self.lock:
+            if self.busy or self.live["pending"] or self.live["state"] == "starting":
+                return
+            if self.done.is_set() or self.claude.poll() is not None:
+                return
+            if not self.session_id or self.live.get("signin") or self.reloading:
+                return
+            if not self.queue and self.after:
+                self.queue.append({"uuid": str(uuid.uuid4()), "content": "\n\n".join(self.after), "at": time.time(),
+                                   "elsewhere": False, "internal": True})
+                self.after = []
+            if not self.queue:
+                return
+            message = self.queue.pop(0)
+        self.queue_changed()
+        self.deliver(message)
+
+    def draw_request(self, p):
+        tool, given = p["tool"], p["input"]
+        if tool in ("AskUserQuestion", "ExitPlanMode"):
+            return super().draw_request(p)
+        self.out(f"\n  \033[1m? Codex wants to use {tool_line(tool, given)}\033[0m")
+        self.out("  y: allow · a: always allow · n [why]: don't allow", dim=True)
+
+    # ---- the conversation
+
+    def load_seen_turns(self):
+        try:
+            d = json.loads((self.dir / "codex-turns.json").read_text())
+            self.seen_turns = {str(x) for x in d} if isinstance(d, list) else set()
+        except (OSError, ValueError):
+            self.seen_turns = set()
+
+    def save_seen_turns(self):
+        write_file(self.dir / "codex-turns.json", json.dumps(sorted(self.seen_turns)[-2000:]))
+
+    def sync_turns(self, turns):
+        """Write turns added in Codex's classic terminal into our JSONL transcript."""
+        for turn in turns or []:
+            if not isinstance(turn, dict):
+                continue
+            tid = turn.get("id")
+            if isinstance(tid, str) and tid:
+                self.seen_turns.add(tid)
+            for item in turn.get("items") or []:
+                if not isinstance(item, dict):
+                    continue
+                kind = item.get("type")
+                if kind == "userMessage":
+                    texts = [c.get("text") for c in item.get("content") or [] if isinstance(c, dict) and c.get("type") == "text" and c.get("text")]
+                    if texts:
+                        self.record("user", {"role": "user", "content": "\n".join(texts)})
+                elif kind == "agentMessage" and item.get("text"):
+                    self.wrote([{"type": "text", "text": str(item["text"])}])
+                elif kind in ("commandExecution", "fileChange", "webSearch", "imageView", "mcpToolCall"):
+                    self.on_item_started(item)
+                    self.on_item_completed(item)
+        self.save_seen_turns()
+
+    def start_session(self):
+        """Start or resume Codex's thread. Returns None on success, or an error string."""
+        acct_r = self.rpc("account/read", {"refreshToken": False}, timeout=30)
+        if "error" in acct_r:
+            said = (acct_r.get("error") or {}).get("message")
+            if codex_signin_error(said):
+                return said
+        elif "result" in acct_r and isinstance(acct_r["result"], dict):
+            res_a = acct_r["result"]
+            acct = res_a.get("account")
+            if res_a.get("requiresOpenaiAuth") and not acct:
+                return "Not signed in to OpenAI"
+            if isinstance(acct, dict):
+                with self.lock:
+                    self.live["account"] = {"email": acct.get("email"), "plan": acct.get("planType") or acct.get("type")}
+        mod_r = self.rpc("model/list", {"limit": 100}, timeout=30)
+        if "result" in mod_r and isinstance(mod_r["result"], dict):
+            ms = codex_models_from(mod_r["result"].get("data"))
+            if ms:
+                self.models = ms
+                with self.told_lock:
+                    if ms != codex_models():
+                        write_file(CODEX_MODELS, json.dumps({"models": ms, "at": time.time()}))
+                    for m in ms:
+                        if m.get("defaultEffort"):
+                            saw_default_effort(m["value"], m["defaultEffort"])
+                self.write_told(models=ms)
+        sk_r = self.rpc("skills/list", {"cwds": [self.s["path"]]}, timeout=15)
+        if "result" in sk_r and isinstance(sk_r["result"], dict):
+            cmds = []
+            for entry in sk_r["result"].get("data") or []:
+                for sk in (entry.get("skills") or []) if isinstance(entry, dict) else []:
+                    if isinstance(sk, dict) and sk.get("name") and sk.get("enabled", True):
+                        cmds.append({"name": str(sk["name"]), "description": str(sk.get("description") or ""),
+                                     "argumentHint": "", "builtin": False})
+            if cmds:
+                self.write_told(commands=cmds)
+        model = chosen_model(self.sid)
+        model = model if codex_model(model) else codex_default_model(self.models)
+        base = {"cwd": self.s["path"], "model": model, "approvalPolicy": "untrusted",
+                "approvalsReviewer": "user", "sandbox": "danger-full-access",
+                "developerInstructions": codex_instructions(self.s)}
+        conversation = conversation_id(self.sid)
+        had = transcript(self.s)
+        self.load_seen_turns()
+        if conversation:
+            r = self.rpc("thread/resume", {"threadId": conversation, **base}, timeout=60)
+            if "result" in r and isinstance(r["result"], dict):
+                self.session_id = conversation
+                self.load_parent()
+                turns = (r["result"].get("thread") or {}).get("turns") or []
+                unseen = [t for t in turns if isinstance(t, dict) and t.get("id") not in self.seen_turns]
+                if unseen:
+                    self.sync_turns(unseen)
+                return self.started(r["result"])
+            said = (r.get("error") or {}).get("message")
+            if codex_signin_error(said):
+                return said
+            self.out(f"  · codex couldn't pick the conversation up ({said}): a new one goes on from it", dim=True)
+        r = self.rpc("thread/start", base, timeout=60)
+        if "result" not in r or not isinstance(r["result"], dict):
+            return (r.get("error") or {}).get("message") or "codex didn't start a conversation"
+        res = r["result"]
+        new = (res.get("thread") or {}).get("id")
+        if not isinstance(new, str) or not re.fullmatch(r"[0-9a-f-]{36}", new):
+            return f"codex's conversation id isn't one amarchy can keep: {new!r}"
+        self.session_id = new
+        if had:
+            f = self.transcript_file()
+            try:
+                f.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(had, f)
+            except OSError:
+                pass
+            self.load_parent()
+            words = conversation_words(had)
+            if words:
+                self.carry = ("amarchy: codex lost this chat's conversation (it moved here from another machine, or "
+                              "codex's files went), so this is a new one. The conversation so far, for you to go on "
+                              "from:\n\n" + words)
+        self.seen_turns = set()
+        self.save_seen_turns()
+        set_conversation_id(self.sid, new)
+        return self.started(res)
+
+    def started(self, res):
+        with self.lock:
+            self.live["conversation"] = self.session_id
+            model = res.get("model") or (res.get("thread") or {}).get("model")
+            if codex_model(model):
+                self.live["model"] = model
+            self.set_mode(self.live.get("permission_mode") or "default")
+        return None
+
+    def needs_signin(self, why):
+        with self.lock:
+            self.live.update(signin="openai", error=why)
+            self.busy = False
+        self.out("  \033[31mCodex needs you to sign in to OpenAI again (from the app: this chat's card, or `codex login`)\033[0m")
+        self.status_as(lambda: "waiting", done=False)
+        self.changed(True)
+
+    def queue_changed(self):
+        super().queue_changed()
+        if self.live.get("signin") or self.reloading or (self.live.get("error") and not self.session_id):
+            self.keep_queue()
+
+    def keep_queue(self):
+        with self.lock:
+            text = "\n\n".join(t for t in (message_text(m["content"]).strip() for m in self.queue
+                                            if not m.get("internal")) if t)
+        if text:
+            write_file(self.dir / "send", text)
+        else:
+            (self.dir / "send").unlink(missing_ok=True)
+
+    def retry_start(self):
+        with self.start_lock:
+            if self.session_id:
+                return not self.live.get("signin")
+            if self.done.is_set() or self.claude.poll() is not None:
+                return False
+            why = self.start_session()
+            if why:
+                with self.lock:
+                    self.live.update(error=why)
+                if codex_signin_error(why):
+                    self.needs_signin(why)
+                return False
+            with self.lock:
+                self.live.update(error=None, signin=None, signin_auth=None)
+            self.restore()
+            (self.dir / "send").unlink(missing_ok=True)
+        self.changed(True)
+        return True
+
+    def restore(self):
+        try:
+            chosen = json.loads((self.dir / "chosen.json").read_text())
+        except (OSError, ValueError):
+            chosen = {}
+        chosen = chosen if isinstance(chosen, dict) else {}
+        model = chosen.get("model") if codex_model(chosen.get("model")) else codex_default_model(self.models)
+        with self.lock:
+            self.live["model"] = model
+        mode = chosen.get("mode") if chosen.get("mode") in AGENT_MODES else start_mode()
+        with self.lock:
+            self.set_mode(mode)
+        self.read_effort()
+
+    def run(self):
+        s = self.s
+        self.dir.mkdir(parents=True, exist_ok=True)
+        other = claim_driver(self.sid, "chat")
+        if other:
+            print(f"\n  \033[31mThis conversation is open somewhere else already (pid {other.get('pid')}, "
+                  f"the {other.get('engine')} engine).\033[0m\n", flush=True)
+            return 1
+        self.load_attached()
+        path = Path(s["path"])
+        os.chdir(path)
+        os.environ["PWD"] = str(path)
+        prompt = s.pop("prompt", None)
+        if prompt is not None:
+            save_session(s)
+        sent = take(self.dir / "send")
+        first = [m for m in (prompt, sent) if m is not None and m.strip()]
+        if first or (self.dir / "codex-retry").exists():
+            agent_status(self.sid, "working")
+        if sys.stdin.isatty():
+            sh("stty", "sane", "-echoctl")
+            print("\033[H\033[2J\033[3J", end="")
+        print(f"\033]0;amarchy:{s['id']}\007", end="")
+        if transcript(s) and sys.stdout.isatty():
+            try:
+                width = os.get_terminal_size().columns
+            except OSError:
+                width = 100
+            self.out("\n".join(conversation_lines(s, width)))
+        self.out(f"\n  \033[1m{s['repo']} · {s['name']}\033[0m \033[2m· Codex (OpenAI) on amarchy's chat engine\033[0m\n")
+        exe = codex_path()
+        if not exe:
+            self.live.update(state="exited", error="OpenAI's Codex CLI (codex) isn't installed on this machine")
+            self.flush_live()
+            self.out("  \033[31mCodex needs OpenAI's Codex CLI (codex) on this machine: amarchy codex install\033[0m")
+            if first:
+                write_file(self.dir / "send", "\n\n".join(first))
+            agent_status(self.sid, "idle", done=False)
+            return 1
+        codex_skill()
+        try:
+            self.claude = subprocess.Popen([exe, "app-server", "--stdio"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                           stderr=subprocess.PIPE, text=True, bufsize=1, env=codex_env(s), cwd=path,
+                                           start_new_session=True)
+        except OSError as e:
+            self.out(f"  \033[31mCouldn't start Codex: {e}\033[0m")
+            return 1
+        self.live["claude_pid"] = self.claude.pid
+        write_file(self.dir / "driver", json.dumps({"pid": os.getpid(), "claude_pid": self.claude.pid,
+                                                    "engine": "chat", "since": time.time()}))
+        self.flush_live()
+        self.name_soon(you_said(first[0]) if first else None)
+        for target in (self.read_claude, self.read_claude_err, self.serve, self.live_writer):
+            threading.Thread(target=target, daemon=True).start()
+        for sig in (signal.SIGTERM, signal.SIGHUP):
+            signal.signal(sig, lambda *_: threading.Thread(target=self.stop, daemon=True).start())
+        signal.signal(signal.SIGINT, lambda *_: threading.Thread(
+            target=lambda: self.busy and self.control({"subtype": "interrupt"}), daemon=True).start())
+        info = self.rpc("initialize", {"clientInfo": {"name": "amarchy", "version": amarchy_version() or "0.1.0"},
+                                       "capabilities": {"experimentalApi": True}}, timeout=60)
+        why = (info.get("error") or {}).get("message") if "error" in info else None
+        with self.start_lock:
+            if not why:
+                ua = str(((info.get("result") or {}).get("userAgent")) or "")
+                vm = re.search(r"/([\d.]+)", ua)
+                self.live["version"] = vm.group(1) if vm else None
+                self.notify("initialized", {})
+                why = self.start_session()
+            if why:
+                with self.lock:
+                    self.live.update(state="idle", error=why)
+                self.out(f"  \033[31mCodex couldn't start: {why}\033[0m")
+                self.out("  (amarchy codex says how Codex signs in here)", dim=True)
+            else:
+                with self.lock:
+                    self.live.update(state="idle", error=None, signin=None, signin_auth=None)
+                self.restore()
+        clear_waking(self.sid)
+        retry = None
+        if not why:
+            try:
+                retry = json.loads(take(self.dir / "codex-retry") or "null")
+            except ValueError:
+                retry = None
+        has_retry = bool(retry and isinstance(retry, dict) and retry.get("content"))
+        self.status_as(lambda: None if first or self.queue or self.busy or has_retry else "idle", done=False)
+        self.changed(True)
+        if has_retry:
+            with self.lock:
+                self.auto_signin_tries = int(retry.get("auto") or 0)
+            self.deliver({"uuid": str(uuid.uuid4()), "content": retry["content"], "at": time.time(),
+                          "elsewhere": False, "internal": True})
+        if not why:
+            for text in first:
+                self.send(text)
+        elif first:
+            with self.lock:
+                self.queue[:0] = [{"uuid": str(uuid.uuid4()), "content": text, "at": time.time(), "elsewhere": False}
+                                  for text in first]
+            self.queue_changed()
+            self.keep_queue()
+        if why and codex_signin_error(why):
+            try:
+                prev_retry = json.loads((self.dir / "codex-retry").read_text())
+            except (OSError, ValueError):
+                prev_retry = None
+            if isinstance(prev_retry, dict) and int(prev_retry.get("auto") or 0) >= 1:
+                with self.lock:
+                    self.live["signin_auth"] = openai_auth_mtime()
+            self.needs_signin(why)
+        elif why:
+            self.status_as(lambda: "idle", done=False)
+        (self.dir / "send-quiet").unlink(missing_ok=True)
+        self.next_queued()
+        if sys.stdin.isatty():
+            sys.stdout.write("\033[?2004h")
+            sys.stdout.flush()
+            threading.Thread(target=self.read_tty, daemon=True).start()
+        code = self.claude.wait()
+        self.done.set()
+        with self.lock:
+            for slot in self.rpc_waiting.values():
+                slot[0].set()
+            if self.turn_done:
+                self.turn_done.set()
+        self.claude_ended(code)
+        with self.lock:
+            queued, self.queue = [m for m in self.queue if not m.get("internal")], []
+            self.attached = [b for m in queued if isinstance(m["content"], list)
+                             for b in m["content"] if b.get("type") == "image"] + self.attached
+            self.save_attached()
+            self.live["queue"] = []
+        text = "\n\n".join(t for t in (message_text(m["content"]).strip() for m in queued) if t)
+        if text:
+            write_file(self.dir / "send", text)
+        self.flush_live()
+        if asleep_since(self.sid) is None and not self.reloading:
+            agent_status(self.sid, "idle", done=False)
+        try:
+            self.server.close()
+        except AttributeError:
+            pass
+        self.sock_path.unlink(missing_ok=True)
+        self.out(f"  · Codex exited ({code})", dim=True)
+        return 0
+
+
+def codex_classic(s):
+    """Codex's classic terminal: codex's own TUI on the chat's thread, for what
+    the chat can't do (/login, /mcp, /config...). New turns added there are
+    synced back into the chat when the chat engine resumes it."""
+    sid = s["id"]
+    other = claim_driver(sid, "terminal")
+    if other:
+        print(f"\n  \033[31mThis conversation is open somewhere else already (pid {other.get('pid')}, "
+              f"the {other.get('engine')} engine).\033[0m\n", flush=True)
+        return 1
+    exe = codex_path()
+    if not exe:
+        print("\n  \033[31mCodex needs OpenAI's Codex CLI (codex) on this machine: amarchy codex install\033[0m\n", flush=True)
+        return 1
+    prompt = s.pop("prompt", None)
+    if prompt is not None:
+        save_session(s)
+    conversation = conversation_id(sid)
+    path = Path(s["path"])
+    os.chdir(path)
+    env = {**codex_env(s), "PWD": str(path), "PATH": paste_path()}
+    if conversation:
+        argv = [exe, "resume", conversation, *([prompt] if prompt and prompt.strip() else [])]
+    else:
+        cm = chosen_model(sid)
+        argv = [exe, *(["--model", cm] if codex_model(cm) else []), *([prompt] if prompt and prompt.strip() else [])]
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    try:
+        return subprocess.call(argv, env=env, cwd=path)
+    except OSError as e:
+        print(f"\n  \033[31mCouldn't start Codex: {e}\033[0m\n", flush=True)
+        return 1
+
+
+def codex_composer(s):
+    """composer_info for a Codex chat: Codex's skills, models, model, effort and mode."""
+    sid = s["id"]
+    try:
+        told = json.loads((claude_dir(sid) / "codex.json").read_text())
+    except (OSError, ValueError):
+        told = {}
+    told = told if isinstance(told, dict) else {}
+    commands = [{"name": c["name"], "description": str(c.get("description") or ""), "argumentHint": c.get("argumentHint") or "",
+                 "aliases": [], "builtin": bool(c.get("builtin")), "where": ""}
+                for c in told.get("commands") or [] if isinstance(c, dict) and isinstance(c.get("name"), str)]
+    known = {c["name"] for c in commands}
+    commands += [c for c in skills_in(s["path"], "project") if c["name"] not in known]
+    live = agent_live(sid)
+    model, mode, effort = live.get("model") or "", live.get("permission_mode") or "", live.get("effort") or ""
+    up = agent_up(sid)
+    models = [m for m in told.get("models") or [] if isinstance(m, dict) and codex_model(m.get("value"))] or codex_models()
+    if not up:
+        try:
+            chosen = json.loads((claude_dir(sid) / "chosen.json").read_text())
+        except (OSError, ValueError):
+            chosen = {}
+        chosen = chosen if isinstance(chosen, dict) else {}
+        model = chosen.get("model") if codex_model(chosen.get("model")) else model or codex_default_model(models)
+        mode = chosen.get("mode") if chosen.get("mode") in AGENT_MODES else start_mode()
+        effort = chosen.get("effort") if chosen.get("effort") in EFFORTS else effort
+    return {"engine": engine(s), "harness": "codex", "commands": commands, "models": models,
+            "model": model, "effort": effort, "mode": mode, "up": up if engine(s) == "chat" else None, "bypass": True}
+
+
+def codex_state():
+    """Codex on this machine, for the app: whether a new chat can be one."""
+    ok, why = codex_ready()
+    return {"ready": ok, "why": why, "installed": bool(codex_path())}
+
+
+def codex_brief():
+    """codex_state and its models, for the board's row of this machine and peer hello."""
+    c = codex_state()
+    return {**c, "models": codex_models() if c["ready"] else []}
+
+
+def codex_of(h):
+    """Another machine's Codex as its hello says it, kept to what the board takes."""
+    c = h.get("codex") if isinstance(h, dict) else None
+    if not isinstance(c, dict):
+        return {"ready": False, "models": []}
+    models = [{k: m.get(k) for k in ("value", "displayName", "description", "supportsEffort", "supportedEffortLevels",
+                                     "defaultEffort", "main", "isDefault") if k in m}
+              | {"harness": "codex"} for m in c.get("models") or [] if isinstance(m, dict) and codex_model(m.get("value"))]
+    return {"ready": bool(c.get("ready")) and bool(models), "models": models[:40]}
+
+
+def codex_install(out=print):
+    """Install (or update) OpenAI's Codex CLI (`@openai/codex@latest`) into
+    ~/.local using npm. None, or why not."""
+    npm = shutil.which("npm")
+    if not npm:
+        return "npm isn't installed on this machine: install Node.js/npm first, then run `amarchy codex install`"
+    prefix = str(HOME / ".local")
+    out("Installing or updating OpenAI's Codex CLI (@openai/codex@latest)…")
+    try:
+        r = subprocess.run([npm, "install", "-g", "--prefix", prefix, "@openai/codex@latest"],
+                           capture_output=True, text=True, timeout=300, env=clean_env())
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return f"couldn't install @openai/codex: {e}"
+    if r.returncode != 0:
+        return f"npm install failed: {gist(r.stderr or r.stdout) or f'exit {r.returncode}'}"
+    exe = codex_path()
+    ver = ""
+    if exe:
+        try:
+            ver = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=20, env=codex_env()).stdout.strip()
+        except (OSError, subprocess.TimeoutExpired):
+            ver = ""
+    out(f"Installed {exe or prefix + '/bin/codex'}{f' ({ver})' if ver else ''}.")
+    codex_skill()
+    return None
+
+
+def codex_check(out=print):
+    """Ask `codex app-server` which models your OpenAI account has and save them
+    for the new chat's picker (codex_models). None, or why not."""
+    exe = codex_path()
+    if not exe:
+        return "OpenAI's Codex CLI (codex) isn't installed here: amarchy codex install"
+    try:
+        res = codex_probe([("account/read", {"refreshToken": False}), ("model/list", {"limit": 100})], timeout=45)
+    except OSError as e:
+        return f"codex didn't answer: {e}"
+    if "error" in (res.get("initialize") or {}):
+        why = (res["initialize"]["error"] or {}).get("message") or "initialize failed"
+        return f"codex couldn't start ({why})"
+    acct_res = (res.get("account/read") or {}).get("result") or {}
+    if acct_res.get("requiresOpenaiAuth") and not acct_res.get("account"):
+        return "not signed in to OpenAI yet: sign in from the app (Settings → Machines → Sign in to OpenAI), or run `codex login --device-auth`"
+    mod_msg = res.get("model/list") or {}
+    if "error" in mod_msg:
+        why = (mod_msg["error"] or {}).get("message") or "model/list failed"
+        return f"codex couldn't list your models ({why})"
+    models = codex_models_from(((mod_msg.get("result") or {}).get("data")) or [])
+    if not models:
+        return "codex returned no models for your account"
+    write_file(CODEX_MODELS, json.dumps({"models": models, "at": time.time()}))
+    for m in models:
+        if m.get("defaultEffort"):
+            saw_default_effort(m["value"], m["defaultEffort"])
+    codex_skill()
+    out("Codex models here: " + ", ".join(m["displayName"] for m in models))
+    return None
+
+
+CODEX_HELP = """amarchy codex: chats on Codex (OpenAI's Codex CLI), beside Claude and Gemini.
+
+  amarchy codex [--json]         how it stands here: codex installed, signed in, its models
+  amarchy codex install          install or update @openai/codex in ~/.local/bin
+  amarchy codex check            ask codex which models you have (the new chat's picker lists them)
+  amarchy codex env [KEY=VALUE...] [--unset KEY] [--clear]
+                                 what codex runs with (~/.config/amarchy/codex.env), e.g. CODEX_HOME
+
+Sign in with your OpenAI / ChatGPT subscription from the app (Settings → Machines →
+Sign in to OpenAI, or a Codex chat's Sign in card), or in a terminal with:
+  codex login --device-auth
+
+A chat runs on Codex when it's made with a Codex model (the new chat's model
+picker, or amarchy new <project> --model gpt-6.3-astra)."""
+
+
+def cmd_codex(args):
+    as_json = "--json" in args
+    args = [a for a in args if a != "--json"]
+    cmd = args[0] if args else "status"
+    if cmd in ("-h", "--help", "help"):
+        print(CODEX_HELP)
+        return 0
+    if cmd == "install":
+        why = codex_install()
+        if why:
+            return fail(why)
+        why = codex_check()
+        if why:
+            print(f"Installed, but {why}")
+        return 0
+    if cmd == "check":
+        why = codex_check()
+        return fail(why) if why else 0
+    if cmd == "env":
+        env = codex_env_file()
+        rest = args[1:]
+        if "--clear" in rest:
+            env = {}
+            rest = [a for a in rest if a != "--clear"]
+        while "--unset" in rest:
+            i = rest.index("--unset")
+            if i + 1 >= len(rest):
+                return fail("--unset takes the variable's name")
+            env.pop(rest[i + 1], None)
+            rest = rest[:i] + rest[i + 2:]
+        for a in rest:
+            k, eq, v = a.partition("=")
+            if not eq or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", k):
+                return fail(f"KEY=VALUE, not {a!r}")
+            if k in API_CREDENTIALS:
+                return fail(f"{k} is Anthropic's: codex doesn't take it")
+            env[k] = v
+        if args[1:]:
+            CODEX_ENV.parent.mkdir(parents=True, exist_ok=True)
+            write_file(CODEX_ENV, "".join(f"{k}={v}\n" for k, v in env.items()))
+            os.chmod(CODEX_ENV, 0o600)
+        for k, v in env.items():
+            secret = re.search(r"KEY|TOKEN|SECRET|PASSWORD", k)
+            print(f"{k}={'(set)' if secret else v}")
+        return 0
+    if cmd != "status":
+        print(CODEX_HELP, file=sys.stderr)
+        return 1
+    exe = codex_path()
+    version = ""
+    if exe:
+        try:
+            version = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=20, env=codex_env()).stdout.strip()
+        except (OSError, subprocess.TimeoutExpired):
+            version = ""
+    ok, why = codex_ready()
+    models = codex_models()
+    oa = openai_status() if exe else {"signed_in": None, "who": None, "plan": None}
+    waiting = codex_waiting_signin()
+    if oa["signed_in"] is False:
+        ok, why = False, "OpenAI isn't signed in here: sign in from the app (Settings → Machines → Sign in to OpenAI), " \
+                         "or here: codex login --device-auth"
+    state = {"ready": ok, "why": why, "codex": exe, "version": version, "env": sorted(codex_env_file()),
+             "models": [m["value"] for m in models], "openai": oa["signed_in"], "openai_who": oa["who"],
+             "openai_plan": oa["plan"], "waiting_signin": waiting}
+    if as_json:
+        print(json.dumps(state, indent=1))
+        return 0
+    if not exe:
+        print("Codex: OpenAI's Codex CLI (codex) isn't installed here. amarchy codex install")
+        return 1
+    print(f"Codex: {version or 'codex'} at {exe}")
+    if oa["signed_in"] is not None:
+        who = f" as {oa['who']}" if oa["who"] else ""
+        plan = f" ({oa['plan']})" if oa["plan"] else ""
+        print("  OpenAI: " + (f"signed in{who}{plan}" if oa["signed_in"] else "signed out (sign in from the app or `codex login --device-auth`)"))
+    if state["env"]:
+        print(f"  env: {', '.join(state['env'])} (amarchy codex env)")
+    if waiting:
+        print(f"  waiting on a sign-in: {', '.join(waiting)} (each starts again once you're signed in)")
+    print(f"  models: {', '.join(m['displayName'] for m in models) if models else 'not known yet (amarchy codex check)'}")
+    print("  ready: a new chat on a Codex model runs on it" if ok else f"  not ready: {why}")
+    return 0 if ok else 1
+
+
 def conversation_words(f, limit=60_000):
     """A conversation's words (yours and the agent's, its steps in a line
     each), the latest that fit in limit characters: what a new conversation
@@ -32520,8 +34936,8 @@ def switch_engine(s, want, force=False):
     except OSError:
         status = "idle"
     if status in ("working", "waiting") and not force:
-        return ("Claude is working: switch once it's done" if status == "working"
-                else "Claude is asking you something: answer it first")
+        return (f"{agent_word(s)} is working: switch once it's done" if status == "working"
+                else f"{agent_word(s)} is asking you something: answer it first")
     if want == "terminal":
         touch_classic(sid)
     else:
@@ -32755,6 +35171,7 @@ OPTIONS = {
     "reap": None, "preview-exec": None, "previews-off": None, "shorten": None, "attach": None, "held": None,
     "paste": None, "agent": None, "claude-reload": None,
     "gemini": ({"--json", "--unset", "--clear"}, {"--unset"}, set()),
+    "codex": ({"--json", "--unset", "--clear"}, {"--unset"}, set()),
 }
 HELP = ("-h", "--help")
 OLD_USAGE = {"order": "  amarchy order [opened|activity]       from before `amarchy group`: activity is "
@@ -32894,6 +35311,8 @@ def main(argv):
         return cmd_agent(args)
     elif cmd == "gemini":
         return cmd_gemini(args)
+    elif cmd == "codex":
+        return cmd_codex(args)
     elif cmd == "app":
         return cmd_app(args)
     elif cmd == "send":

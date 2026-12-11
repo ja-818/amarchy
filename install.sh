@@ -73,6 +73,7 @@ fi
 bin_dir="$HOME/.local/bin"
 skill_link="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/amarchy"
 gemini_skill_link="$HOME/.gemini/skills/amarchy"     # the same skill for a chat on Gemini (agy reads ~/.gemini/skills)
+codex_skill_link="${CODEX_HOME:-$HOME/.codex}/skills/amarchy"    # and for a chat on Codex (codex reads ~/.codex/skills)
 units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 state="${XDG_STATE_HOME:-$HOME/.local/state}/amarchy"
 sessions="$state/sessions"
@@ -219,7 +220,7 @@ if ((uninstall)); then
   done
   # Only our own link (to this checkout or the one installed): a skill of the
   # same name the user wrote stays.
-  for link in "$skill_link" "$gemini_skill_link"; do
+  for link in "$skill_link" "$gemini_skill_link" "$codex_skill_link"; do
     if [[ -L $link ]]; then
       case $(readlink "$link") in
         "$repo/skill" | "${live:-$repo}/skill") rm -f "$link" ;;
@@ -322,6 +323,16 @@ if [[ -d $HOME/.gemini ]]; then
   else
     mkdir -p "$(dirname "$gemini_skill_link")"
     ln -sfn "$repo/skill" "$gemini_skill_link"
+  fi
+fi
+# And for a chat on Codex (OpenAI's Codex CLI reads its skills there too):
+# only where codex is, or has been, set up.
+if [[ -d ${CODEX_HOME:-$HOME/.codex} ]]; then
+  if [[ -e $codex_skill_link && ! -L $codex_skill_link ]]; then
+    say "Left $codex_skill_link alone (not amarchy's link)."
+  else
+    mkdir -p "$(dirname "$codex_skill_link")"
+    ln -sfn "$repo/skill" "$codex_skill_link"
   fi
 fi
 

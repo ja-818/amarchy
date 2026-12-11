@@ -1268,7 +1268,7 @@ function splitDiff(f) {
 // "claude-opus-5-5[1m]": "Opus 5.5 (1M context)".
 function modelWords(id) {
   const m = String(id || "").match(/^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(\[1m\])?$/i);
-  if (!m) return geminiName(id) || id || "";
+  if (!m) return geminiName(id) || codexName(id) || id || "";
   return `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ""}${m[4] ? " (1M context)" : ""}`;
 }
 

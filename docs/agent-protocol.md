@@ -514,3 +514,27 @@ Its tool calls are written into the chat's transcript as Claude Code's
 (`run_command` as Bash, `edit_file` as Edit, `read_file` as Read, `update_steps`
 as TodoWrite...), so the app draws them as it always has. `test/gemini-chat.py`
 checks all of it against `test/fake-agy` (ACP as agy speaks it, answers scripted).
+
+## A chat on Codex: `codex app-server`
+
+A chat made with an OpenAI Codex model (`gpt-*`, `codex-*`, `o[1-9]*`) runs
+OpenAI's Codex CLI (`CodexAgent`, beside `Agent` and `GeminiAgent`), over
+`codex app-server --stdio` (JSON-RPC v2 on stdio with `experimentalApi: true`),
+as `@openai/codex` 0.177.1 speaks it. What amarchy uses of it:
+
+| amarchy needs | Codex app-server v2 |
+| --- | --- |
+| start, wake | `initialize` (`experimentalApi: true`), `initialized`, `account/read`, `model/list`, `skills/list`; `thread/start`, or `thread/resume` on the chat's conversation (syncing turns added in Codex's classic terminal) |
+| the reply format | `developerInstructions` on `thread/start`, `thread/resume`, and `turn/start`'s `collaborationMode.settings` |
+| a message, a turn | `turn/start` (text and data-URI image blocks, `model`, `effort`, `approvalPolicy: "untrusted"`, `approvalsReviewer: "user"`, `sandboxPolicy`, `collaborationMode`); completes on `turn/completed` |
+| what it writes, does | `item/agentMessage/delta`, `item/reasoning/*Delta`, `item/started` / `item/completed` (`commandExecution`, `fileChange`, `plan`, `webSearch`, `imageView`, `mcpToolCall`, `collabAgentToolCall`), `turn/plan/updated` (TodoWrite), `thread/tokenUsage/updated`, `account/rateLimits/updated`, `thread/name/updated` |
+| a permission | server requests `item/commandExecution/requestApproval`, `item/fileChange/requestApproval`, `item/permissions/requestApproval` (answered `accept`, `acceptForSession`, `decline`, `cancel`); `codex_guard` runs first in every mode (secrets' and boards' folders always refused) |
+| its question | server request `item/tool/requestUserInput` -> AskUserQuestion card, answered directly via JSON-RPC mid-turn |
+| its plan (plan mode) | `collaborationMode.mode: "plan"` + `sandboxPolicy: readOnly` emits a `plan` item -> ExitPlanMode card |
+| Stop | `turn/interrupt` (and cancels waiting approval requests) |
+| `/compact` | `thread/compact/start` |
+| sign-in | `codex login --device-auth` (in `amarchy-signin` tmux, URL + one-time code); `codex login status` + `account/read` |
+
+Its tool calls are written into the chat's transcript as Claude Code's, so the
+chat, board, search and moves read it as any other. `test/codex-chat.py` and
+`test/codex-signin.py` check all of it against `test/fake-codex`.

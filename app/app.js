@@ -2090,16 +2090,21 @@ function newChat({ wide = false, started = null, starting = null, failed = null 
     // Where: shown with two or more machines that answer.
     const ms = whereMachines();
     if (!wherePicked || !ms.some((m) => where && m.name === where.name)) { where = whereFor(repo); wherePicked = false; }
-    // On a Gemini model, where Gemini is: a machine that has it, unless you picked one.
+    // On a Gemini or Codex model, where that agent is: a machine that has it, unless you picked one.
     const gemini = /^gemini-/.test(model());
+    const codex = CODEX_MODEL_RE.test(model());
     if (gemini && !wherePicked && !geminiAt(where).length && geminiMachine()) where = geminiMachine();
+    if (codex && !wherePicked && !codexAt(where).length && codexMachine()) where = codexMachine();
     wherePickEl.hidden = !whereShown();
     whereLabel.textContent = where ? where.label : "";
     wherePickEl.title = "Where it runs: the machine its worktree, Claude and terminal are on";
     const clones = !wherePickEl.hidden && where && repo && !machineHas(where, repo);
     const noGemini = gemini && !wherePickEl.hidden && where && !geminiAt(where).length;
-    whereNote.hidden = !clones && !noGemini;
-    whereNote.textContent = noGemini ? `Gemini isn't set up on ${where.label}` : clones ? `cloned on ${where.label} first` : "";
+    const noCodex = codex && !wherePickEl.hidden && where && !codexAt(where).length;
+    whereNote.hidden = !clones && !noGemini && !noCodex;
+    whereNote.textContent = noGemini ? `Gemini isn't set up on ${where.label}`
+      : noCodex ? `Codex isn't set up on ${where.label}`
+      : clones ? `cloned on ${where.label} first` : "";
     modelLabel.textContent = modelName(model(), models()) || model();
     modelPick.title = "Which model answers: every new chat starts on it, until you pick another";
     effortPick.hidden = !effortsOf(modelOf(model(), models())).length;
@@ -2108,14 +2113,14 @@ function newChat({ wide = false, started = null, starting = null, failed = null 
     buttons();
   };
   // The models Claude said there are (the newest Claude's), else the short
-  // list; then Gemini's (bin/amarchy "Gemini").
+  // list; then Gemini's, then Codex's (bin/amarchy "Gemini", "Codex").
   const models = () => {
     const all = (app.view && app.view.models) || [];
-    const claude = all.filter((x) => x.harness !== "gemini");
-    return [...(claude.length ? claude : FALLBACK_MODELS), ...geminiModels()];
+    const claude = all.filter((x) => x.harness !== "gemini" && x.harness !== "codex");
+    return [...(claude.length ? claude : FALLBACK_MODELS), ...geminiModels(), ...codexModels()];
   };
-  // Gemini's models: the machine the chat runs on's (agy set up there), else
-  // those of another machine of yours that has it, each saying where (picked,
+  // Gemini's and Codex's models: the machine the chat runs on's (set up there),
+  // else those of another machine of yours that has it, each saying where (picked,
   // the chat runs there).
   const geminiAt = (m) => (!m || m.me ? ((app.view && app.view.models) || []).filter((x) => x.harness === "gemini") : geminiOf(m));
   const geminiModels = () => {
@@ -2125,10 +2130,20 @@ function newChat({ wide = false, started = null, starting = null, failed = null 
     return other ? geminiOf(other).map((x) => ({ ...x, machine: other.name,
                                                  description: `On ${other.label}${x.description ? ` · ${x.description}` : ""}` })) : [];
   };
-  // Who answers on the model picked: Gemini for a Gemini model, else Claude.
+  const codexAt = (m) => (!m || m.me ? ((app.view && app.view.models) || []).filter((x) => x.harness === "codex") : codexOf(m));
+  const codexModels = () => {
+    const here = codexAt(where);
+    if (here.length) return here;
+    const other = codexMachine();
+    return other ? codexOf(other).map((x) => ({ ...x, machine: other.name,
+                                                description: `On ${other.label}${x.description ? ` · ${x.description}` : ""}` })) : [];
+  };
+  // Who answers on the model picked: Gemini, Codex, or Claude.
   const modelAgent = () => {
     const m = modelOf(model(), models());
-    return (m && m.harness === "gemini") || /^gemini-/.test(model()) ? "Gemini" : "Claude";
+    if ((m && m.harness === "gemini") || /^gemini-/.test(model())) return "Gemini";
+    if ((m && m.harness === "codex") || CODEX_MODEL_RE.test(model())) return "Codex";
+    return "Claude";
   };
   const model = () => (app.view && app.view.new_model) || "opus";
   // How hard it thinks: the one picked for new chats, else the model's own
@@ -2201,7 +2216,7 @@ function newChat({ wide = false, started = null, starting = null, failed = null 
                                   act: () => setEffort(e) })) });
     sheet(sheetHead("Effort", `How hard ${modelAgent()} thinks: new chats start on it`),
       h("div", { class: "menu" }, ...levels.map((e) => h("button", { class: `menu-item${now === e ? " on" : ""}`, onclick: () => { closeSheets(); setEffort(e); } },
-        h("span", { class: "label" }, EFFORT_WORDS[e].label, h("small", {}, EFFORT_WORDS[e].about)),
+        h("span", { class: "label" }, EFFORT_WORDS[e].label, h("small", {}, e === "auto" ? `What ${modelAgent()} picks for the model` : EFFORT_WORDS[e].about)),
         now === e ? glyph("check", "val") : null))));
   };
   const choose = (p) => { repo = p; store.set("last-project", repo); update(); field.focus({ preventScroll: true }); };
@@ -2655,6 +2670,16 @@ function geminiSettings() {
       : `Not set up on ${host}. For chats on Gemini too, run amarchy gemini install there, then sign it in (amarchy gemini says how).`)];
 }
 
+// Codex beside Claude and Gemini (bin/amarchy "Codex"): whether a new chat can be on it here.
+function codexSettings() {
+  const c = (app.view && app.view.codex) || {};
+  const host = (machineOf("").label) || (app.view && app.view.hostname) || "this machine";
+  return [h("div", { class: "section" }, "Codex"),
+    h("p", {}, c.ready ? `Ready on ${host}. Pick an OpenAI model in a new chat's model picker: that chat runs on Codex (OpenAI's Codex CLI) instead of Claude.`
+      : c.installed ? `Installed on ${host}, not ready yet: ${c.why}.`
+      : `Not set up on ${host}. For chats on Codex too, run amarchy codex install there, then sign in to OpenAI from Settings → Machines.`)];
+}
+
 function engineSettings() {
   const problem = app.view && app.view.engine_problem;
   return problem ? [h("p", { class: "note" }, `Amarchy's check of the chat with this Claude Code failed: ${problem}.`)] : [];
@@ -2762,7 +2787,7 @@ async function openSettings({ at = "" } = {}) {
     kids.push(...sleepSettings(draw));
     kids.push(...dictationSettings(draw));
     kids.push(...suggestSettings(draw));
-    kids.push(...engineSettings(), ...geminiSettings());
+    kids.push(...engineSettings(), ...geminiSettings(), ...codexSettings());
     kids.push(...todaySettings());      // today.js
     kids.push(...terminalSettings(draw), ...secretsSettings(), ...automationsSettings());     // terminal.js, secrets.js, automations.js
     const look = (app.view && app.view.look) || {};

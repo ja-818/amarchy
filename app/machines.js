@@ -196,6 +196,14 @@ function geminiMachine() {
   return whereMachines().find((m) => (m.me ? mine : geminiOf(m).length)) || null;
 }
 
+// A machine's Codex models ([] where codex isn't set up: bin/amarchy "Codex").
+function codexOf(m) { return (m && m.codex && m.codex.ready && Array.isArray(m.codex.models)) ? m.codex.models : []; }
+// The machine a new chat on Codex runs on when the one it would isn't set up for it: this one, else another.
+function codexMachine() {
+  const mine = ((app.view && app.view.models) || []).some((x) => x.harness === "codex");
+  return whereMachines().find((m) => (m.me ? mine : codexOf(m).length)) || null;
+}
+
 // A machine has that project (its GitHub address too, for one cloned elsewhere).
 function machineHas(m, repo) { return (m.projects || []).some((p) => (p.name || p) === repo); }
 function projectGithub(repo) {

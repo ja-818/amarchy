@@ -4152,7 +4152,7 @@ class Chat {
     const keep = this.writeField(card, "What should change? (optional)", "Keep planning", (what) => m.keep(what), { empty: true });
     keep.box.querySelector(".cta").classList.remove("primary");
     const actions = h("div", { class: "card-actions stack" });
-    const mode = (k) => MODE_WORDS[k] || { label: k, about: "" };
+    const mode = (k) => modeWords(k, this.row);
     if (m.approve) {
       const b = h("button", { class: "cta primary opt approve", type: "button", onclick: () => this.act(card, m.approve, b) },
         h("span", { class: "big" }, "Approve and start"), m.back ? h("small", {}, `${mode(m.back).label}: ${mode(m.back).about}`) : null);
@@ -4697,7 +4697,7 @@ class Chat {
     if (sig === this.pillsSig) return;
     this.pillsSig = sig;
     this.modelPill.replaceChildren(h("span", { class: "k" }, modelName(s.model, s.models) || "Default model"), icon("chevron", "chev"));
-    this.modelPill.title = agentWord(this.row) === "Gemini" ? "Which Gemini answers" : "Which Claude answers";
+    this.modelPill.title = `Which ${agentWord(this.row)} answers`;
     // How hard it thinks: its own pill, on the chat engine, for a model that takes an effort.
     this.effortPill.hidden = this.engine !== "chat" || !effortsOf(modelOf(s.model, s.models)).length;
     this.effortPill.replaceChildren(h("span", { class: "k" }, effortName(s.effort) || "Effort"), icon("chevron", "chev"));
@@ -4858,9 +4858,9 @@ class Chat {
     const info = this.info || {};
     const seen = new Set();
     const out = [];
-    const gemini = agentWord(this.row) === "Gemini";
+    const otherAgent = agentWord(this.row) !== "Claude";
     for (const c of CORE_COMMANDS) {
-      if (gemini && c.claude) continue;       // Claude Code's own: agy has none of them
+      if (otherAgent && c.claude) continue;       // Claude Code's own: agy/codex have none of them
       seen.add(c.name);
       out.push({ ...c, label: asAgent(c.label, this.row), about: asAgent(c.about, this.row), core: true });
     }
@@ -5067,10 +5067,10 @@ const FALLBACK_MODELS = [
 ];
 
 // Whether a model is one of the menu's first ones: Claude's aliases (opus,
-// sonnet...: each its latest, the dated claude-* ids under "Other versions…")
-// and Gemini's main ones (Gemini 4: agy's others under it too).
+// sonnet...: each its latest, the dated claude-* ids under "Other versions…"),
+// Gemini's main ones, and Codex's current ones.
 function mainModel(x) {
-  return x.harness === "gemini" ? x.main !== false : !/^claude-/.test(x.value);
+  return (x.harness === "gemini" || x.harness === "codex") ? x.main !== false : !/^claude-/.test(x.value);
 }
 
 // A model as the menu has it, for an id or alias Claude says it's on.
@@ -5088,7 +5088,7 @@ function modelName(id, models) {
   if (m) return m.displayName || m.value;
   const r = String(id || "").match(/^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(\[1m\])?$/i);
   if (r) return `${r[1][0].toUpperCase()}${r[1].slice(1)} ${r[2]}${r[3] ? `.${r[3]}` : ""}${r[4] ? " (1M)" : ""}`;
-  return geminiName(id) || String(id || "");
+  return geminiName(id) || codexName(id) || String(id || "");
 }
 
 // "gemini-4-neon": "Gemini 4 Neon" (agy's models, when the menu hasn't them).
@@ -5097,26 +5097,40 @@ function geminiName(id) {
   return g ? `Gemini ${g[1]} ${g[2].split("-").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ")}` : "";
 }
 
-// How hard Claude thinks (Claude Code's effort), in words: beside the
-// model on its pill, and picked in the model's menu. auto: Claude Code's
+const CODEX_MODEL_RE = /^(?:gpt-[\w.:-]+|codex-[\w.:-]+|o[1-9][\w.:-]*)$/i;
+
+// "gpt-6.3-astra": "GPT-6.3-Astra" (codex's models, when the menu hasn't them).
+function codexName(id) {
+  const s = String(id || "");
+  if (!CODEX_MODEL_RE.test(s)) return "";
+  const g = s.match(/^gpt-([\d.]+)(?:-(.+))?$/i);
+  if (g) return `GPT-${g[1]}${g[2] ? `-${g[2].split("-").map((w) => w[0].toUpperCase() + w.slice(1)).join("-")}` : ""}`;
+  return s;
+}
+
+// How hard the agent thinks (reasoning effort), in words: beside the
+// model on its pill, and picked in the model's menu. auto: the agent's
 // default for the model.
-const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+const EFFORTS = ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"];
 const EFFORT_WORDS = {
   low: { label: "Low", about: "Fastest, for simple things" },
   medium: { label: "Medium", about: "Quick, and good for most work" },
   high: { label: "High", about: "Thinks more on hard things" },
   xhigh: { label: "Extra high", about: "Thinks longer still" },
   max: { label: "Max", about: "As hard as it can: slowest" },
+  ultra: { label: "Ultra", about: "Deepest reasoning for very hard problems" },
+  persistent: { label: "Persistent", about: "Keeps reasoning until it's thoroughly solved" },
   auto: { label: "Auto", about: "What Claude picks for the model" },
 };
 function effortName(e) {
   return (EFFORT_WORDS[e] || {}).label || "";
 }
-// The efforts a model takes (Claude Code says), else every one.
+// The efforts a model takes (as its CLI says), else Claude's standard five.
 function effortsOf(m) {
   if (m && m.supportsEffort === false) return [];
   const told = m && Array.isArray(m.supportedEffortLevels) ? m.supportedEffortLevels.filter((e) => EFFORTS.includes(e)) : [];
-  return told.length ? told : EFFORTS;
+  return told.length ? told : CLAUDE_EFFORTS;
 }
 
 // A mode in words (MODE_WORDS, shared with the plan card).

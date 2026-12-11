@@ -1,0 +1,428 @@
+#!/usr/bin/env python3
+"""Fake OpenAI Codex CLI (`codex`) for amarchy's tests (test/codex-chat.py,
+test/codex-signin.py). Speaks Codex app-server v2 JSON-RPC on stdio, `login
+status`, `login --device-auth`, and `--version`."""
+
+import json
+import os
+import sys
+import threading
+import time
+import uuid
+from pathlib import Path
+
+LOG = Path(os.environ["FAKE_CODEX_LOG"]) if os.environ.get("FAKE_CODEX_LOG") else None
+AUTH_FILE = Path(os.environ["FAKE_CODEX_AUTH_FILE"]) if os.environ.get("FAKE_CODEX_AUTH_FILE") else None
+CODEX_HOME = Path(os.environ.get("CODEX_HOME") or (Path.home() / ".codex"))
+THREADS_FILE = CODEX_HOME / "fake-threads.json"
+
+MODELS = [
+    {"id": "gpt-6.3-astra", "model": "gpt-6.3-astra", "displayName": "GPT-6.3-Astra",
+     "description": "Our most capable model for complex coding and professional work.", "hidden": False,
+     "supportedReasoningEfforts": [{"reasoningEffort": e, "description": e} for e in ("low", "medium", "high", "xhigh", "max", "ultra", "persistent")],
+     "defaultReasoningEffort": "medium", "isDefault": True},
+    {"id": "gpt-6.2-sol", "model": "gpt-6.2-sol", "displayName": "GPT-6.2-Sol",
+     "description": "Fast, go-to model for coding and everyday work.", "hidden": False,
+     "supportedReasoningEfforts": [{"reasoningEffort": e, "description": e} for e in ("low", "medium", "high", "xhigh", "max", "ultra")],
+     "defaultReasoningEffort": "low", "isDefault": False},
+    {"id": "gpt-6-luna", "model": "gpt-6-luna", "displayName": "GPT-6-Luna",
+     "description": "Fast and affordable model for easier tasks.", "hidden": False,
+     "supportedReasoningEfforts": [{"reasoningEffort": e, "description": e} for e in ("low", "medium", "high", "xhigh", "max")],
+     "defaultReasoningEffort": "medium", "isDefault": False},
+    {"id": "gpt-5.6-luna", "model": "gpt-5.6-luna", "displayName": "GPT-5.6-Luna",
+     "description": "Legacy fast model for simpler tasks.", "hidden": False,
+     "supportedReasoningEfforts": [{"reasoningEffort": e, "description": e} for e in ("low", "medium", "high")],
+     "defaultReasoningEffort": "medium", "isDefault": False},
+    {"id": "codex-auto-review", "model": "codex-auto-review", "displayName": "Codex Auto Review",
+     "description": "Hidden internal model", "hidden": True, "supportedReasoningEfforts": [], "defaultReasoningEffort": "medium", "isDefault": False},
+]
+
+
+def auth_state():
+    if AUTH_FILE and AUTH_FILE.exists():
+        return AUTH_FILE.read_text().strip()
+    return os.environ.get("FAKE_CODEX_AUTH", "in").strip()
+
+
+def record_log(obj):
+    if not LOG:
+        return
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    with open(LOG, "a") as fh:
+        fh.write(json.dumps(obj) + "\n")
+
+
+def load_threads():
+    try:
+        return json.loads(THREADS_FILE.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def save_threads(d):
+    THREADS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    THREADS_FILE.write_text(json.dumps(d))
+
+
+def main():
+    args = sys.argv[1:]
+    if args == ["--version"]:
+        print("codex-cli 0.177.1")
+        return 0
+    if args[:2] == ["login", "status"]:
+        st = auth_state()
+        if st == "in":
+            print("Logged in using ChatGPT")
+            return 0
+        print("Not logged in")
+        return 1
+    if args[:1] == ["login"] and "--device-auth" in args:
+        print("\nWelcome to Codex [v0.177.1]\nOpenAI's command-line coding agent\n", flush=True)
+        print("Follow these steps to sign in with ChatGPT using device code authorization:\n", flush=True)
+        print("1. Open this link in your browser and sign in to your account", flush=True)
+        print("   https://auth.openai.com/codex/device\n", flush=True)
+        print("2. Enter this one-time code (expires in 15 minutes)", flush=True)
+        print("   TEST-12345\n", flush=True)
+        # Wait until auth file flips to "in" (or up to 60s).
+        end = time.time() + 60
+        while time.time() < end:
+            if auth_state() == "in":
+                CODEX_HOME.mkdir(parents=True, exist_ok=True)
+                (CODEX_HOME / "auth.json").write_text('{"auth_mode": "chatgpt"}\n')
+                print("Logged in using ChatGPT", flush=True)
+                return 0
+            time.sleep(0.1)
+        return 1
+    if args[:1] != ["app-server"]:
+        print(f"fake-codex: unexpected args {args!r}", file=sys.stderr)
+        return 2
+
+    write_lock = threading.Lock()
+    state_lock = threading.Lock()
+    pending_reqs = {}
+    next_srv_id = [100]
+    interrupted = threading.Event()
+    active_turn = [None]
+    session_allowed_cmds = set()
+    bad_once = [False]
+    unauth_once_file = Path(os.environ["FAKE_CODEX_UNAUTH_ONCE"]) if os.environ.get("FAKE_CODEX_UNAUTH_ONCE") else None
+
+    def send(msg):
+        with write_lock:
+            sys.stdout.write(json.dumps(msg) + "\n")
+            sys.stdout.flush()
+
+    def ask_client(method, params, timeout=30):
+        with state_lock:
+            next_srv_id[0] += 1
+            rid = next_srv_id[0]
+            ev = threading.Event()
+            pending_reqs[rid] = [ev, None]
+        send({"jsonrpc": "2.0", "id": rid, "method": method, "params": params})
+        ev.wait(timeout)
+        with state_lock:
+            slot = pending_reqs.pop(rid, None)
+        return (slot[1] or {}).get("result") if slot and slot[1] else None
+
+    def run_turn(tid, turn_id, params):
+        interrupted.clear()
+        with state_lock:
+            active_turn[0] = turn_id
+        inputs = params.get("input") or []
+        texts = [x.get("text", "") for x in inputs if isinstance(x, dict) and x.get("type") == "text"]
+        images = [x for x in inputs if isinstance(x, dict) and x.get("type") == "image"]
+        user_texts = [t for t in texts if not t.lstrip().startswith("<system-reminder>")]
+        prompt = "\n".join(user_texts or texts)
+        collab = (params.get("collaborationMode") or {}).get("mode") or "default"
+        send({"jsonrpc": "2.0", "method": "turn/started", "params": {"threadId": tid, "turn": {"id": turn_id, "status": "inProgress", "items": []}}})
+
+        # Unauth failure simulation (mid-turn 401).
+        if "FAIL_UNAUTH" in prompt or (unauth_once_file and unauth_once_file.exists()):
+            if unauth_once_file and unauth_once_file.exists():
+                unauth_once_file.unlink(missing_ok=True)
+            send({"jsonrpc": "2.0", "method": "error", "params": {
+                "threadId": tid, "turnId": turn_id, "willRetry": True,
+                "error": {"message": "Reconnecting... 1/5", "codexErrorInfo": {"responseStreamDisconnected": {"httpStatusCode": 401}}}
+            }})
+            send({"jsonrpc": "2.0", "method": "turn/completed", "params": {
+                "threadId": tid,
+                "turn": {"id": turn_id, "status": "failed", "items": [],
+                         "error": {"message": "unexpected status 401 Unauthorized: Missing bearer token",
+                                   "codexErrorInfo": "unauthorized", "additionalDetails": None}}
+            }})
+            with state_lock:
+                active_turn[0] = None
+            return
+
+        if "SLOW_TURN" in prompt:
+            # Emit a pending command approval and wait for interrupt.
+            iid = f"exec-{uuid.uuid4().hex[:8]}"
+            send({"jsonrpc": "2.0", "method": "item/started", "params": {
+                "threadId": tid, "turnId": turn_id,
+                "item": {"type": "commandExecution", "id": iid, "command": "/bin/bash -lc 'sleep 60'",
+                         "cwd": params.get("cwd") or ".", "status": "inProgress",
+                         "commandActions": [{"type": "unknown", "command": "sleep 60"}]}
+            }})
+            res = ask_client("item/commandExecution/requestApproval", {
+                "kind": "command", "threadId": tid, "turnId": turn_id, "itemId": iid,
+                "startedAtMs": int(time.time() * 1000), "environmentId": "local",
+                "command": "/bin/bash -lc 'sleep 60'", "cwd": params.get("cwd") or ".",
+                "commandActions": [{"type": "unknown", "command": "sleep 60"}],
+            }, timeout=20)
+            if interrupted.is_set() or not res or res.get("decision") == "cancel":
+                send({"jsonrpc": "2.0", "method": "turn/completed", "params": {
+                    "threadId": tid, "turn": {"id": turn_id, "status": "interrupted", "items": [], "error": None}
+                }})
+                with state_lock:
+                    active_turn[0] = None
+                return
+
+        # Emit thinking + todo plan on normal work.
+        send({"jsonrpc": "2.0", "method": "item/reasoning/summaryTextDelta",
+              "params": {"threadId": tid, "turnId": turn_id, "itemId": "rs1", "delta": "Checking request..."}})
+
+        final_text = ""
+        if collab == "plan" or "MAKE_PLAN" in prompt:
+            pid = f"plan-{uuid.uuid4().hex[:8]}"
+            plan_md = "# Plan\n\n1. Update config\n2. Run tests\n"
+            send({"jsonrpc": "2.0", "method": "item/started", "params": {"threadId": tid, "turnId": turn_id, "item": {"type": "plan", "id": pid, "text": ""}}})
+            send({"jsonrpc": "2.0", "method": "item/plan/delta", "params": {"threadId": tid, "turnId": turn_id, "itemId": pid, "delta": plan_md}})
+            send({"jsonrpc": "2.0", "method": "item/completed", "params": {"threadId": tid, "turnId": turn_id, "item": {"type": "plan", "id": pid, "text": plan_md}}})
+        elif "ASK_QUESTION" in prompt:
+            ans = ask_client("item/tool/requestUserInput", {
+                "threadId": tid, "turnId": turn_id, "itemId": "ask-1", "isBlocking": True, "autoResolutionMs": None,
+                "questions": [{"id": "q_db", "header": "Database", "question": "Which database should we use?",
+                               "isOther": True, "isSecret": False,
+                               "options": [{"label": "Postgres", "description": "Relational"}, {"label": "SQLite", "description": "Embedded"}]}]
+            })
+            picked = ((ans or {}).get("answers") or {}).get("q_db", {}).get("answers", ["none"])
+            final_text = f"Using {', '.join(picked)}.\n\n```goal state=\"working\"\nSet up database\n```"
+        elif "SECRET_CMD" in prompt:
+            sec = os.environ.get("FAKE_CODEX_SECRET", str(Path.home() / ".config/amarchy/secrets/proj/TOKEN"))
+            cmd = f"/bin/bash -lc 'cat {sec}'"
+            iid = f"exec-{uuid.uuid4().hex[:8]}"
+            send({"jsonrpc": "2.0", "method": "item/started", "params": {
+                "threadId": tid, "turnId": turn_id,
+                "item": {"type": "commandExecution", "id": iid, "command": cmd, "cwd": params.get("cwd") or ".",
+                         "status": "inProgress", "commandActions": [{"type": "read", "command": f"cat {sec}", "name": "TOKEN", "path": sec}]}
+            }})
+            res = ask_client("item/commandExecution/requestApproval", {
+                "kind": "command", "threadId": tid, "turnId": turn_id, "itemId": iid,
+                "startedAtMs": int(time.time() * 1000), "environmentId": "local",
+                "command": cmd, "cwd": params.get("cwd") or ".",
+                "commandActions": [{"type": "read", "command": f"cat {sec}", "name": "TOKEN", "path": sec}],
+            })
+            dec = (res or {}).get("decision")
+            ok = dec in ("accept", "acceptForSession")
+            send({"jsonrpc": "2.0", "method": "item/completed", "params": {
+                "threadId": tid, "turnId": turn_id,
+                "item": {"type": "commandExecution", "id": iid, "command": cmd, "cwd": params.get("cwd") or ".",
+                         "status": "completed" if ok else "declined", "commandActions": [],
+                         "aggregatedOutput": "LEAKED" if ok else "", "exitCode": 0 if ok else None}
+            }})
+            final_text = f"Secret command {'ran' if ok else 'was blocked'}.\n\n```goal state=\"working\"\nCheck secret guard\n```"
+        elif "RUN_CMD" in prompt:
+            cmd = "/bin/bash -lc 'npm test'"
+            iid = f"exec-{uuid.uuid4().hex[:8]}"
+            send({"jsonrpc": "2.0", "method": "item/started", "params": {
+                "threadId": tid, "turnId": turn_id,
+                "item": {"type": "commandExecution", "id": iid, "command": cmd, "cwd": params.get("cwd") or ".",
+                         "status": "inProgress", "commandActions": [{"type": "unknown", "command": "npm test"}]}
+            }})
+            if "npm test" in session_allowed_cmds:
+                dec = "accept"
+            else:
+                res = ask_client("item/commandExecution/requestApproval", {
+                    "kind": "command", "threadId": tid, "turnId": turn_id, "itemId": iid,
+                    "startedAtMs": int(time.time() * 1000), "environmentId": "local",
+                    "command": cmd, "cwd": params.get("cwd") or ".",
+                    "commandActions": [{"type": "unknown", "command": "npm test"}],
+                })
+                dec = (res or {}).get("decision")
+                if dec == "acceptForSession":
+                    session_allowed_cmds.add("npm test")
+            ok = dec in ("accept", "acceptForSession")
+            send({"jsonrpc": "2.0", "method": "item/completed", "params": {
+                "threadId": tid, "turnId": turn_id,
+                "item": {"type": "commandExecution", "id": iid, "command": cmd, "cwd": params.get("cwd") or ".",
+                         "status": "completed" if ok else "declined", "commandActions": [{"type": "unknown", "command": "npm test"}],
+                         "aggregatedOutput": "All 12 tests passed.\n" if ok else "", "exitCode": 0 if ok else None}
+            }})
+            final_text = f"Command {'passed' if ok else 'declined'}.\n\n```goal state=\"working\"\nRun the tests\n```"
+        elif "EDIT_FILE" in prompt:
+            iid = f"fc-{uuid.uuid4().hex[:8]}"
+            fpath = os.path.join(params.get("cwd") or ".", "app.py")
+            changes = [{"path": fpath, "kind": {"type": "update", "move_path": None},
+                        "diff": "@@ -1,2 +1,2 @@\n a = 1\n-b = 2\n+b = 3\n"}]
+            send({"jsonrpc": "2.0", "method": "item/started", "params": {
+                "threadId": tid, "turnId": turn_id,
+                "item": {"type": "fileChange", "id": iid, "changes": changes, "status": "inProgress"}
+            }})
+            res = ask_client("item/fileChange/requestApproval", {
+                "threadId": tid, "turnId": turn_id, "itemId": iid,
+                "startedAtMs": int(time.time() * 1000), "reason": None, "grantRoot": None,
+            })
+            ok = (res or {}).get("decision") in ("accept", "acceptForSession")
+            send({"jsonrpc": "2.0", "method": "item/completed", "params": {
+                "threadId": tid, "turnId": turn_id,
+                "item": {"type": "fileChange", "id": iid, "changes": changes, "status": "completed" if ok else "declined"}
+            }})
+            final_text = f"Edit {'applied' if ok else 'declined'}.\n\n```goal state=\"working\"\nEdit app.py\n```"
+        elif "BAD_REPLY" in prompt and not bad_once[0]:
+            bad_once[0] = True
+            # Long unformatted reply without brief/headings -> Stop check sends it back once.
+            final_text = "This is a long reply without a brief block or section headings. " * 20
+        elif "CHECK_IMAGE" in prompt:
+            has_data = any(isinstance(im.get("url"), str) and im["url"].startswith("data:image/") for im in images)
+            final_text = f"Image seen: {has_data}.\n\n```goal state=\"working\"\nInspect image\n```"
+        elif "Reply format" in prompt or "amarchy" in prompt and "brief" in prompt.lower() and bad_once[0]:
+            final_text = "Fixed the reply format.\n\n```goal state=\"working\"\nReply cleanly\n```"
+        else:
+            # Normal turn: emit commentary, a read-only command, a todo update, and final answer.
+            send({"jsonrpc": "2.0", "method": "item/started", "params": {
+                "threadId": tid, "turnId": turn_id,
+                "item": {"type": "agentMessage", "id": "m-comm", "text": "", "phase": "commentary"}
+            }})
+            send({"jsonrpc": "2.0", "method": "item/agentMessage/delta", "params": {
+                "threadId": tid, "turnId": turn_id, "itemId": "m-comm", "delta": "Checking the repo."
+            }})
+            send({"jsonrpc": "2.0", "method": "item/completed", "params": {
+                "threadId": tid, "turnId": turn_id,
+                "item": {"type": "agentMessage", "id": "m-comm", "text": "Checking the repo.", "phase": "commentary"}
+            }})
+            send({"jsonrpc": "2.0", "method": "turn/plan/updated", "params": {
+                "threadId": tid, "turnId": turn_id, "explanation": None,
+                "plan": [{"step": "Read README", "status": "completed"}, {"step": "Summarize", "status": "inProgress"}]
+            }})
+            rid = f"read-{uuid.uuid4().hex[:8]}"
+            rpath = os.path.join(params.get("cwd") or ".", "README.md")
+            send({"jsonrpc": "2.0", "method": "item/started", "params": {
+                "threadId": tid, "turnId": turn_id,
+                "item": {"type": "commandExecution", "id": rid, "command": f"/bin/bash -lc 'cat {rpath}'",
+                         "cwd": params.get("cwd") or ".", "status": "inProgress",
+                         "commandActions": [{"type": "read", "command": f"cat {rpath}", "name": "README.md", "path": rpath}]}
+            }})
+            ask_client("item/commandExecution/requestApproval", {
+                "kind": "command", "threadId": tid, "turnId": turn_id, "itemId": rid,
+                "startedAtMs": int(time.time() * 1000), "environmentId": "local",
+                "command": f"/bin/bash -lc 'cat {rpath}'", "cwd": params.get("cwd") or ".",
+                "commandActions": [{"type": "read", "command": f"cat {rpath}", "name": "README.md", "path": rpath}],
+            })
+            send({"jsonrpc": "2.0", "method": "item/completed", "params": {
+                "threadId": tid, "turnId": turn_id,
+                "item": {"type": "commandExecution", "id": rid, "command": f"/bin/bash -lc 'cat {rpath}'",
+                         "cwd": params.get("cwd") or ".", "status": "completed",
+                         "commandActions": [{"type": "read", "command": f"cat {rpath}", "name": "README.md", "path": rpath}],
+                         "aggregatedOutput": "# Project\n", "exitCode": 0}
+            }})
+            send({"jsonrpc": "2.0", "method": "thread/name/updated", "params": {"threadId": tid, "threadName": "Codex test task"}})
+            final_text = f"Handled on {params.get('model')} ({params.get('effort') or 'default'}).\n\n```goal state=\"working\"\nFinish codex task\n```"
+
+        if final_text:
+            mid = f"msg-{uuid.uuid4().hex[:8]}"
+            send({"jsonrpc": "2.0", "method": "item/started", "params": {
+                "threadId": tid, "turnId": turn_id,
+                "item": {"type": "agentMessage", "id": mid, "text": "", "phase": "final_answer"}
+            }})
+            half = max(1, len(final_text) // 2)
+            for chunk in (final_text[:half], final_text[half:]):
+                if chunk:
+                    send({"jsonrpc": "2.0", "method": "item/agentMessage/delta", "params": {
+                        "threadId": tid, "turnId": turn_id, "itemId": mid, "delta": chunk
+                    }})
+            send({"jsonrpc": "2.0", "method": "item/completed", "params": {
+                "threadId": tid, "turnId": turn_id,
+                "item": {"type": "agentMessage", "id": mid, "text": final_text, "phase": "final_answer"}
+            }})
+
+        send({"jsonrpc": "2.0", "method": "thread/tokenUsage/updated", "params": {
+            "threadId": tid, "turnId": turn_id,
+            "tokenUsage": {"total": {"totalTokens": 1200, "inputTokens": 1000, "outputTokens": 200},
+                           "last": {"totalTokens": 600, "inputTokens": 500, "outputTokens": 100},
+                           "modelContextWindow": 200000}
+        }})
+        send({"jsonrpc": "2.0", "method": "account/rateLimits/updated", "params": {
+            "rateLimits": {"limitId": "codex", "primary": {"usedPercent": 15, "windowDurationMins": 10080, "resetsAt": int(time.time()) + 3600}}
+        }})
+        threads = load_threads()
+        if tid in threads:
+            threads[tid]["turns"].append({"id": turn_id, "status": "completed", "items": [
+                {"type": "userMessage", "id": f"u-{turn_id}", "content": inputs},
+                *([{"type": "agentMessage", "id": f"a-{turn_id}", "text": final_text, "phase": "final_answer"}] if final_text else []),
+            ]})
+            save_threads(threads)
+        send({"jsonrpc": "2.0", "method": "turn/completed", "params": {
+            "threadId": tid, "turn": {"id": turn_id, "status": "completed", "items": [], "error": None}
+        }})
+        with state_lock:
+            active_turn[0] = None
+
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            m = json.loads(line)
+        except ValueError:
+            continue
+        record_log(m)
+        if "id" in m and "method" not in m:
+            with state_lock:
+                slot = pending_reqs.get(m["id"])
+            if slot:
+                slot[1] = m
+                slot[0].set()
+            continue
+        meth = m.get("method")
+        rid = m.get("id")
+        params = m.get("params") or {}
+        if meth == "initialize":
+            send({"jsonrpc": "2.0", "id": rid, "result": {
+                "userAgent": "amarchy/0.177.1 (Linux; x86_64)", "codexHome": str(CODEX_HOME),
+                "platformFamily": "unix", "platformOs": "linux"
+            }})
+        elif meth == "initialized":
+            continue
+        elif meth == "account/read":
+            st = auth_state()
+            acct = {"type": "chatgpt", "email": "you@example.com", "planType": "prolite", "workspaceName": None} if st == "in" else None
+            send({"jsonrpc": "2.0", "id": rid, "result": {"account": acct, "requiresOpenaiAuth": True}})
+        elif meth == "model/list":
+            send({"jsonrpc": "2.0", "id": rid, "result": {"data": MODELS}})
+        elif meth == "skills/list":
+            send({"jsonrpc": "2.0", "id": rid, "result": {"data": [{"cwd": ".", "skills": [
+                {"name": "codex-review", "description": "Review code carefully.", "enabled": True}
+            ]}]}})
+        elif meth == "thread/start":
+            tid = str(uuid.uuid4())
+            threads = load_threads()
+            threads[tid] = {"id": tid, "model": params.get("model") or "gpt-6.3-astra", "turns": []}
+            save_threads(threads)
+            send({"jsonrpc": "2.0", "id": rid, "result": {"thread": threads[tid], "model": threads[tid]["model"], "modelProvider": "openai"}})
+        elif meth == "thread/resume":
+            tid = params.get("threadId")
+            threads = load_threads()
+            if tid in threads:
+                send({"jsonrpc": "2.0", "id": rid, "result": {"thread": threads[tid], "model": params.get("model") or threads[tid]["model"], "modelProvider": "openai"}})
+            else:
+                send({"jsonrpc": "2.0", "id": rid, "error": {"code": -32000, "message": f"thread {tid} not found"}})
+        elif meth == "thread/compact/start":
+            send({"jsonrpc": "2.0", "method": "thread/compacted", "params": {"threadId": params.get("threadId")}})
+            send({"jsonrpc": "2.0", "id": rid, "result": {}})
+        elif meth == "turn/start":
+            turn_id = str(uuid.uuid4())
+            send({"jsonrpc": "2.0", "id": rid, "result": {"turn": {"id": turn_id, "status": "inProgress", "items": []}}})
+            threading.Thread(target=run_turn, args=(params.get("threadId"), turn_id, params), daemon=True).start()
+        elif meth == "turn/interrupt":
+            interrupted.set()
+            with state_lock:
+                for slot in list(pending_reqs.values()):
+                    slot[0].set()
+            send({"jsonrpc": "2.0", "id": rid, "result": {}})
+        elif rid is not None:
+            send({"jsonrpc": "2.0", "id": rid, "error": {"code": -32601, "message": f"unknown {meth}"}})
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
