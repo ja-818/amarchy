@@ -171,12 +171,13 @@ async function run(browser, port) {
   t0 = await at();
   await page.evaluate(() => { window.__stop1 = playSound("/sound/kalimba"); });
   check(where, await until(() => sounds.ctx.state === "running" && sounds.playing === 1, 2000), "a sound starts it again by itself, counted while it plays");
-  check(where, await until(() => sounds.playing === 0, 4000), "and stops being counted once it ends (1.25 s)");
+  check(where, await until(() => sounds.playing === 0, 4000), "and stops being counted once it ends");
+  const duration = await page.evaluate(() => sounds.buffers.get("/sound/kalimba").duration * 1000);
   s = await state();
   check(where, s.ctx === "running", `still on just after it ends (${JSON.stringify(s)})`);
   check(where, await until(() => sounds.ctx.state === "suspended", IDLE + SLACK), "suspended a moment after it ends");
   took = (await at()) - t0;
-  check(where, took >= 1250 + IDLE - 300 && took <= 1250 + IDLE + SLACK + 1500, `after the sound and about ${IDLE} ms (${took} ms)`);
+  check(where, took >= duration + IDLE - 300 && took <= duration + IDLE + SLACK + 1500, `after the sound and about ${IDLE} ms (${took} ms)`);
 
   // Two close together: on between them, suspended once, after the last.
   const states = (await page.evaluate(() => window.__states.length));

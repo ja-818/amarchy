@@ -23,9 +23,15 @@ def buf(seconds):
 
 def add(out, start, voice):
     i0 = int(start * SR)
-    for i, v in enumerate(voice):
-        if i0 + i < len(out):
-            out[i0 + i] += v
+    # Each note needs its own release before the room echoes it. Fading
+    # only the finished mix leaves a click as each ringing note cuts out.
+    n = min(len(voice), len(out) - i0)
+    release = min(int(0.12 * SR), n // 3)
+    for i in range(n):
+        v = voice[i]
+        if i >= n - release:
+            v *= 0.5 - 0.5 * math.cos(math.pi * (n - 1 - i) / release)
+        out[i0 + i] += v
 
 
 def partials(freq, spec, dur, attack=0.004):
