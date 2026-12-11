@@ -441,10 +441,11 @@ function signinDock(chat) {
 // Google's sign-in. "agy": its machine starts it again, to try once more.
 async function signinGemini(row) {
   const m = machineOf(row);
+  const id = chatIdOf(row);
   const path = cloudAt(m, "/api/signin/google");
   let d = null;
   try { d = await api(path, { do: "check" }); } catch (e) { return toast(e.message); }
-  if (d && Array.isArray(d.restarted) && d.restarted.length && (d.signed_in || row.signin === "agy"))
+  if (d && Array.isArray(d.restarted) && d.restarted.includes(id) && (d.signed_in || row.signin === "agy"))
     return toast(d.signed_in ? `Signed in already${d.who ? ` as ${d.who}` : ""}: Gemini goes on` : "Gemini starts again");
   if (row.signin === "agy") return toast("Still not signed in: sign in in Gemini's own terminal first");
   signinSheet(m, "google");
@@ -455,8 +456,12 @@ function signinCard(chat, m) {
   const where = machineOf(chat.row || chat.id).label;
   const title = google ? "Sign in to Google again" : "Sign Gemini in";
   const card = h("div", { class: "card signin", role: "group", tabindex: "-1", "aria-label": title });
-  const go = h("button", { class: "cta primary", type: "button", onclick: () => chat.act(card, () => signinGemini(chat.row), go) },
-    google ? "Sign in to Google" : "Try again");
+  const go = h("button", { class: "cta primary", type: "button", onclick: async () => {
+    if (go.disabled) return;
+    go.disabled = true;
+    try { await signinGemini(chat.row); }
+    finally { go.disabled = false; }
+  } }, google ? "Sign in to Google" : "Try again");
   card.append(h("div", { class: "card-head" }, keyIcon(), h("span", { class: "title" }, title)),
     h("div", { class: "card-text" }, google
       ? `Gemini can't go on until you do: Google ended its sign-in on ${where}.`

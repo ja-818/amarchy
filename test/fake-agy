@@ -19,6 +19,10 @@
 # With $HOME/.fake-agy-signed-out there, it answers a conversation's start
 # and a prompt as agy does once its Google sign-in has ended:
 # "Authentication required".
+# With $HOME/.fake-agy-expired-warn there, a prompt emits agy 1.5.25's
+# mid-session warning chunk (`\n⚠ Authentication expired. Please log back in.\n`)
+# followed by stopReason "end_turn" (no JSON-RPC error), and latches expired in
+# memory for the lifetime of this process (just like real agy) until restarted.
 import json, os, sys, threading, time, uuid
 from pathlib import Path
 
@@ -54,6 +58,7 @@ pending = {}        # our requests to the client: id -> [Event, result]
 next_id = [1000]
 cancelled = threading.Event()
 state = {}          # sessionId -> {model, level, mode, convo}
+expired_in_mem = [False]     # mirrors real agy 1.5.25: once mid-session auth expires, this process stays expired until restarted
 
 
 def send(o):
@@ -138,8 +143,33 @@ def prompt(sid, blocks):
     update(sid, {"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "thinking"}})
     cwd = st["cwd"]
     low = text.lower()
+    if expired_in_mem[0] or (HOME / ".fake-agy-expired-warn").exists():
+        expired_in_mem[0] = True
+        update(sid, {"sessionUpdate": "agent_message_chunk",
+                     "content": {"type": "text", "text": "\n⚠ Authentication expired. Please log back in.\n"}})
+        save(sid)
+        return "end_turn"
     if images:
         say(sid, f"I see {len(images)} image(s) ({images[0].get('mimeType')})." + GOAL)
+    elif low.startswith("work-then-expire"):
+        tool(sid, "run_command", {"CommandLine": "echo step1", "toolSummary": "Step 1"}, "execute", "echo step1", ask=False, output="step1")
+        expired_in_mem[0] = True
+        update(sid, {"sessionUpdate": "agent_message_chunk",
+                     "content": {"type": "text", "text": "\n⚠ Request had invalid authentication credentials. Expected OAuth 2 access token, login cookie or other valid authentication credential.\n"}})
+    elif low.startswith("plugin-warn"):
+        update(sid, {"sessionUpdate": "agent_message_chunk",
+                     "content": {"type": "text", "text": "\n⚠ The github plugin needs you to sign in. Open /plugin to sign in.\n"}})
+        say(sid, "Done with plugin note." + GOAL)
+    elif low.startswith("prose-warn"):
+        say(sid, "We now handle `⚠ Authentication expired. Please log back in.` cleanly.\n\n⚠ Authentication expired is caught in turn_end." + GOAL)
+    elif low.startswith("late-expire"):
+        say(sid, "Started background check." + GOAL)
+        def fire_late():
+            time.sleep(0.25)
+            expired_in_mem[0] = True
+            update(sid, {"sessionUpdate": "agent_message_chunk",
+                         "content": {"type": "text", "text": "\n⚠ Authentication expired. Please log back in.\n"}})
+        threading.Thread(target=fire_late, daemon=True).start()
     elif "stop hook feedback" in low and st.get("stubborn"):
         say(sid, "Still no goal block, on purpose.")      # (it's sent back once only)
     elif "stop hook feedback" in low or "my answers" in low or "approve the plan" in low or "keep planning" in low:

@@ -21889,6 +21889,17 @@ def gcloud_env():
     return env
 
 
+def google_adc_mtime():
+    """When gcloud's application default credentials were last written (mtime),
+    or 0 if none (stat only: never reads the file)."""
+    conf = gemini_env_file().get("CLOUDSDK_CONFIG")
+    base = Path(os.path.expanduser(conf)) if conf else HOME / ".config/gcloud"
+    try:
+        return (base / "application_default_credentials.json").stat().st_mtime
+    except OSError:
+        return 0.0
+
+
 def google_status(was=None):
     """Google's sign-in for Gemini (gcloud's application default): {signed_in
     (None: not how Gemini signs in here, or not known), who, plan}."""
@@ -21982,20 +21993,26 @@ def signin_tend_loop(st):
     """Whether Claude, GitHub and Google are signed in here, read again each
     minute (Google's every SIGNIN_GOOGLE_EVERY): the board and hello say it;
     a sign-in from the app reads it at once. Google's signed in again some
-    other way (gcloud in a terminal): the Gemini chats that wait on it go on."""
+    other way (gcloud in a terminal): the Gemini chats that wait on it go on,
+    and awake ones started before it reload once idle so agy has the fresh token."""
     google_at = 0
+    adc_seen = google_adc_mtime()
     while True:
         for what in SIGNIN_WHAT:
-            if what == "google" and time.time() - google_at < SIGNIN_GOOGLE_EVERY and not gemini_waiting_signin():
+            adc_now = google_adc_mtime() if what == "google" else 0.0
+            adc_fresh = what == "google" and adc_now > adc_seen
+            if what == "google" and not adc_fresh and time.time() - google_at < SIGNIN_GOOGLE_EVERY and not gemini_waiting_signin():
                 continue
             try:
                 was = (_signin_memo.get(what) or (0, {}))[1].get("signed_in")
                 now = signin_status(what, fresh=True)["signed_in"]
                 if what == "google":
                     google_at = time.time()
-                    # Only as it comes back: one that still can't (agy wants more) waits on you, never started again and again.
-                    if now and was is not True and gemini_waiting_signin():
-                        gemini_signed_in()
+                    if adc_now > adc_seen:
+                        adc_seen = adc_now
+                    # Only as it comes back (or fresh ADC written): one that still can't (agy wants more) waits on you, never looped.
+                    if now and (was is not True or adc_fresh):
+                        gemini_signed_in(refresh_awake=adc_fresh or was is False)
                     elif now is False and was is not False:
                         print("amarchy app: Google's sign-in for Gemini has ended: sign in again from the app",
                               file=sys.stderr, flush=True)
@@ -22019,13 +22036,31 @@ def gemini_waiting_signin():
     return out
 
 
-def gemini_signed_in():
+def gemini_signed_in(refresh_awake=False, only_fresh_adc=False):
     """You signed Gemini in again: each chat that waited on it starts again
-    (claude-reload --signed-in), with what you said meanwhile."""
-    ids = gemini_waiting_signin()
-    for sid in ids:
+    (claude-reload --signed-in), with what you said meanwhile. Other awake
+    Gemini chats whose broker started before the new sign-in reload once idle
+    (claude-reload --asked) so their agy picks up the fresh credentials."""
+    adc = google_adc_mtime() if gemini_via_gcloud() else 0.0
+    waiting = gemini_waiting_signin()
+    restarted = []
+    for sid in waiting:
+        if only_fresh_adc:
+            tried_adc = agent_live(sid).get("signin_adc")
+            if tried_adc is not None and (not adc or adc <= tried_adc):
+                continue        # already tried restarting with these exact credentials: user must sign in again
         detach([ENTRY, "claude-reload", sid, "--signed-in"])
-    return ids
+        restarted.append(sid)
+    cutoff = max(adc, time.time() if refresh_awake else 0.0)
+    if cutoff:
+        for s in sessions():
+            sid = s["id"]
+            if sid in waiting or harness(s) != "gemini" or asleep_since(sid) is not None:
+                continue
+            drv = claude_driver(sid)
+            if drv and (drv.get("since") or 0) < cutoff and host_pane(s):
+                detach([ENTRY, "claude-reload", sid, "--asked"])
+    return restarted
 
 
 def signin_state(what):
@@ -22046,6 +22081,8 @@ def signin_state(what):
         if s["signed_in"]:
             (SIGNIN_DIR / f"{what}.json").unlink(missing_ok=True)
             login = None
+            if what == "google":
+                gemini_signed_in(refresh_awake=True)
         else:
             login = {**login, "error": login.get("error") or "the sign-in stopped before it was done: start it again"}
     return {**s, "login": login}
@@ -22163,7 +22200,7 @@ def signin_code(what, code):
         signin_tmux("kill-session", "-t", f"={what}")
         (SIGNIN_DIR / f"{what}.json").unlink(missing_ok=True)
         if what == "google":
-            s = {**s, "restarted": gemini_signed_in()}
+            s = {**s, "restarted": gemini_signed_in(refresh_awake=True)}
         return s
     raise CloudError("it isn't signed in yet: check the code, or start again")
 
@@ -22180,7 +22217,7 @@ def signin_check(what):
     s = dict(signin_state(what))
     # (Signed in with agy's own sign-in instead, in its terminal: they start again to try, as you asked.)
     if what == "google" and (s.get("signed_in") or not gemini_via_gcloud()):
-        s["restarted"] = gemini_signed_in()
+        s["restarted"] = gemini_signed_in(only_fresh_adc=bool(s.get("signed_in") and gemini_via_gcloud()))
     return s
 
 
@@ -29064,6 +29101,11 @@ def claude_reload(sid, asked=False):
         pane = host_pane(s)
         if not pane:
             return 0
+        if agent_up(sid):
+            try:
+                agent_call(sid, {"op": "stop"}, timeout=3)
+            except OSError:
+                pass
         stop_claude(pane)
         until = time.time() + 10
         while claude_driver(sid) and time.time() < until:
@@ -29073,14 +29115,18 @@ def claude_reload(sid, asked=False):
     return 0
 
 
-def gemini_reload(sid):
-    """amarchy claude-reload <id> --signed-in: a Gemini chat that waited on
-    you to sign in (its live's signin) starts again now, so agy signs in
-    anew, picks its conversation up, and goes on with what you said
-    meanwhile (its queue, kept in send as it stops). Asleep or stopped, its
-    next message starts it as well."""
+def gemini_reload(sid, auto=False):
+    """amarchy claude-reload <id> --signed-in [--auto]: a Gemini chat that
+    waited on you to sign in (or auto-reloads on fresh Google credentials)
+    starts again now, so agy signs in anew, picks its conversation up, and
+    goes on with what you said meanwhile (its queue, kept in send as it
+    stops). Asleep or stopped, its next message starts it as well."""
     s = session(sid)
-    if not s or sid not in gemini_waiting_signin():
+    if not s or harness(s) != "gemini":
+        return 0
+    if not auto and sid not in gemini_waiting_signin():
+        return 0
+    if auto and sid not in gemini_waiting_signin() and not (claude_dir(sid) / "gemini-retry").exists():
         return 0
     held = open(claude_dir(sid) / "signin-reload.lock", "a")
     try:
@@ -29091,6 +29137,11 @@ def gemini_reload(sid):
     pane = host_pane(s)
     if not pane or asleep_since(sid) is not None:
         return 0
+    if agent_up(sid):
+        try:
+            agent_call(sid, {"op": "stop"}, timeout=3)
+        except OSError:
+            pass
     stop_claude(pane)
     until = time.time() + 10
     while claude_driver(sid) and time.time() < until:
@@ -30456,12 +30507,34 @@ def gemini_via_gcloud(env=None):
 
 # What agy says when it can't go on until you sign in (its Google sign-in
 # expired, as a Workspace's session length makes it, or was never made).
+# Mid-session, agy acp emits these as an agent_message_chunk (`\n⚠ <why>\n`)
+# followed by stopReason "end_turn" rather than a JSON-RPC error; plugin
+# sign-in warnings (`⚠ The <x> plugin needs you to sign in. Open /plugin...`)
+# are excluded so they never masquerade as a Google sign-in expiry.
 GEMINI_SIGNIN_RE = re.compile(r"(?i)authenticat|reauth|unauthenticated|invalid_grant|invalid_rapt|credential|"
-                              r"\b401\b|not signed in|not logged in|sign in|log in|login")
+                              r"\b401\b|not signed in|not logged in|sign in|log in|log back in|login")
+GEMINI_PLUGIN_SIGNIN_RE = re.compile(r"(?i)\bplugin\b.{0,40}sign in|open /plugin")
+GEMINI_WARNING_CHUNK_RE = re.compile(r"^\n⚠ ([^\n]+)\n$")
+GEMINI_WARNING_LINE_RE = re.compile(r"^⚠\s+([^\n]+)$")
 
 
 def gemini_signin_error(why):
-    return bool(why) and GEMINI_SIGNIN_RE.search(str(why)) is not None
+    if not why:
+        return False
+    s = str(why)
+    return GEMINI_PLUGIN_SIGNIN_RE.search(s) is None and GEMINI_SIGNIN_RE.search(s) is not None
+
+
+def gemini_warning_signin(text, whole_chunk=False):
+    """If text is agy's runtime sign-in warning (`\n⚠ <why>\n`, sent as an
+    agent_message_chunk instead of a JSON-RPC error), return `<why>`; else None."""
+    if not isinstance(text, str) or "⚠" not in text:
+        return None
+    m = GEMINI_WARNING_CHUNK_RE.match(text) if whole_chunk else GEMINI_WARNING_LINE_RE.match(text.strip())
+    if not m:
+        return None
+    why = m.group(1).strip()
+    return why if gemini_signin_error(why) else None
 
 
 def gemini_signin_what():
@@ -30748,7 +30821,12 @@ class GeminiAgent(Agent):
         self.internal = set()       # the uuids of amarchy's own messages to agy (send_internal, the reply sent back)
         self.start_lock = threading.Lock()      # starting agy's conversation, once at a time (run, retry_start)
         self.last_prompt = None     # the turn under way's message to agy: {uuid, content, internal} (a sign-in it ended on: tried again)
+        self.warn_signin = None     # agy's runtime sign-in warning chunk (\n⚠ ...\n) seen at the end of this turn
+        self.turn_tools = False     # whether any tool call ran in the turn under way
+        self.auto_signin_tries = 0  # auto-reloads already tried for this turn on fresh Google credentials (at most 1)
+        self.reloading = False      # auto-reload under way: queue new messages, never mark idle or send into dying agy
         self.live["signin"] = None  # what agy waits on you to sign in to ("google": gcloud's; "agy": its own), or None
+        self.live["signin_adc"] = None  # gcloud ADC mtime that still failed after a fresh restart (forces OAuth sheet)
 
     # ---- the transcript (Claude Code's format: app_items reads it)
 
@@ -31027,13 +31105,28 @@ class GeminiAgent(Agent):
             text = (u.get("content") or {}).get("text") if isinstance(u.get("content"), dict) else None
             if not isinstance(text, str) or not text:
                 return
+            late_warn = None
             with self.lock:
-                if self.question or not self.prompting:
-                    return      # agy writes its question out too (the card says it); or late, after Stop
-                self.text.append(text)
-                self.reply.append(text)
-                self.live["partial"] += text
-                self.live["thinking"] = False
+                if self.question:
+                    return      # agy writes its question out too (the card says it)
+                if not self.prompting:
+                    late_warn = gemini_warning_signin(text, whole_chunk=True)
+                    if not late_warn or self.live.get("signin") or self.reloading:
+                        return  # late, after Stop (or already waiting on sign-in / reloading)
+                else:
+                    warn = gemini_warning_signin(text, whole_chunk=True)
+                    if warn:
+                        self.warn_signin = warn
+                    elif text.strip():
+                        self.warn_signin = None
+                    self.text.append(text)
+                    self.reply.append(text)
+                    self.live["partial"] += text
+                    self.live["thinking"] = False
+            if late_warn:
+                self.out(text, newline=False)
+                threading.Thread(target=self.on_late_signin, args=(late_warn,), daemon=True).start()
+                return
             self.out(text, newline=False)
             self.changed()
         elif kind == "agent_thought_chunk":
@@ -31084,6 +31177,8 @@ class GeminiAgent(Agent):
         self.flush_text()
         with self.lock:
             self.reply = []
+            self.warn_signin = None
+            self.turn_tools = True
             self.live["thinking"] = False
         if name == "ask_question":
             questions = []
@@ -31355,10 +31450,10 @@ class GeminiAgent(Agent):
         if later:
             self.set_state()
         signed_in = False
-        if self.live.get("signin"):
+        if self.live.get("signin") and not self.reloading:
             signed_in = self.retry_start()
-        if self.live.get("signin") and not signed_in:
-            # Still not signed in: it waits with the others, shown, for once you are.
+        if (self.live.get("signin") and not signed_in) or self.reloading:
+            # Still not signed in (or auto-reloading with fresh credentials): it waits with the others, shown.
             uid = uid or str(uuid.uuid4())
             if isinstance(content, str):
                 content = content.replace("\r\n", "\n").strip("\n")
@@ -31371,6 +31466,8 @@ class GeminiAgent(Agent):
                                    "elsewhere": sent_by_taken(self.sid, message_text(content), self.taken)})
             self.queue_changed()
             self.keep_queue()
+            if self.live.get("signin") == "google" and not self.reloading:
+                threading.Thread(target=self.maybe_reload_if_signed_in, daemon=True).start()
             return {"ok": True, "uuid": uid, "queued": True}
         if when in ("next", "now") and self.busy:
             uid = uid or str(uuid.uuid4())
@@ -31399,6 +31496,8 @@ class GeminiAgent(Agent):
         with self.lock:
             if not message_text(message["content"]).startswith(HOOK_FEEDBACK):
                 self.sent_back = False      # a new reply to check (the one sent back is checked once: turn_end)
+            if not message.get("internal"):
+                self.auto_signin_tries = 0
             after, carry = ([], "") if message.get("internal") else (self.after, self.carry)
             if not message.get("internal"):
                 self.after, self.carry = [], ""
@@ -31464,6 +31563,8 @@ class GeminiAgent(Agent):
             self.prompts += 1
             self.turn_started(uid)
             self.reply = []
+            self.warn_signin = None
+            self.turn_tools = False
             self.question = self.plan = None
             if not internal or not self.turn_at:
                 self.turn_at = time.time()
@@ -31476,9 +31577,101 @@ class GeminiAgent(Agent):
         r = self.rpc("session/prompt", {"sessionId": self.session_id, "prompt": given}, timeout=GEMINI_PROMPT_TIMEOUT)
         with self.lock:
             self.prompting = False
-        self.flush_text()
         self.drop_asks()        # (none should wait once its turn has ended)
         self.turn_end(r)
+
+    def strip_signin_warning(self, warn_error):
+        """Drop agy's trailing `\n⚠ <warn_error>\n` from self.text before
+        flush_text, so an auth warning isn't recorded twice or as a reply."""
+        with self.lock:
+            raw = "".join(self.text)
+            cleaned = re.sub(r"\n?⚠\s+" + re.escape(warn_error) + r"\s*$", "", raw)
+            self.text = [cleaned] if cleaned.strip() else []
+            self.live["partial"] = cleaned if cleaned.strip() else ""
+
+    def signin_retry_content(self, turn_tools):
+        last = self.last_prompt
+        if not last or message_text(last["content"]).startswith(HOOK_FEEDBACK):
+            return None
+        if turn_tools:
+            return ("amarchy: your previous turn stopped mid-work because Google authentication expired. "
+                    "You are signed in again now — continue where you left off without redoing completed work.")
+        return last["content"]
+
+    def try_auto_signin_reload(self, error, retry_content):
+        """If Google is already signed in (e.g. from another chat or a terminal)
+        and this agy process only holds stale in-memory auth, restart the broker
+        once transparently instead of asking you to sign in again."""
+        if gemini_signin_what() != "google" or self.auto_signin_tries >= 1:
+            return False
+        if self.done.is_set() or asleep_since(self.sid) is not None or not host_pane(self.s):
+            return False
+        if google_status()["signed_in"] is not True:
+            return False
+        with self.lock:
+            if self.reloading:
+                return True
+            self.reloading = True
+            self.last_prompt = None
+        write_file(self.dir / "gemini-retry", json.dumps({"content": retry_content or "", "at": time.time(), "auto": 1}))
+        self.out("  · Google is signed in already: restarting Gemini to pick up the fresh credentials…", dim=True)
+        detach([ENTRY, "claude-reload", self.sid, "--signed-in", "--auto"])
+        threading.Thread(target=self.reload_fallback, args=(error,), daemon=True).start()
+        return True
+
+    def reload_fallback(self, error):
+        """Safety net: if an auto-reload didn't stop this broker within 20s,
+        fall back to asking the user so the chat can never sit stuck."""
+        if self.done.wait(20):
+            return
+        with self.lock:
+            if not self.reloading:
+                return
+            self.reloading = False
+            self.busy = False
+            self.live["turn"] = None
+            self.live["signin_adc"] = google_adc_mtime()
+        self.record("assistant", {"model": self.live.get("model") or "gemini", "id": f"msg_{uuid.uuid4().hex[:24]}",
+                                  "type": "message", "role": "assistant",
+                                  "content": [{"type": "text", "text": f"Gemini can't go on until you sign in again ({error}). "
+                                                                       "Once you have, it goes on from your last message."}]},
+                    isApiErrorMessage=True)
+        self.needs_signin(error)
+
+    def maybe_reload_if_signed_in(self):
+        """You sent a message while this chat waited on Google's sign-in: if
+        Google is signed in already and these aren't the same credentials that
+        already failed after a fresh restart, reload so a new agy picks it up."""
+        if self.done.is_set() or self.reloading or self.live.get("signin") != "google":
+            return
+        if not host_pane(self.s) or asleep_since(self.sid) is not None:
+            return
+        tried_adc = self.live.get("signin_adc")
+        adc = google_adc_mtime()
+        if tried_adc is not None and (not adc or adc <= tried_adc):
+            return
+        if google_status()["signed_in"] is True and self.live.get("signin") == "google" and not self.reloading:
+            detach([ENTRY, "claude-reload", self.sid, "--signed-in"])
+
+    def on_late_signin(self, why):
+        """agy emitted a sign-in warning outside a prompt (e.g. when a background
+        command finished after the turn ended): reload if Google is already signed
+        in, else wait on you to sign in."""
+        with self.lock:
+            if self.done.is_set() or self.prompting or self.busy or self.reloading or self.live.get("signin"):
+                return
+        cont = ("amarchy: a background task finished, and Google authentication expired before you could respond. "
+                "You are signed in again now — check the completed task result and continue.")
+        if self.try_auto_signin_reload(why, cont):
+            return
+        self.out(f"  \033[31m{why}\033[0m", dim=False)
+        self.record("assistant", {"model": self.live.get("model") or "gemini", "id": f"msg_{uuid.uuid4().hex[:24]}",
+                                  "type": "message", "role": "assistant",
+                                  "content": [{"type": "text", "text": f"Gemini can't go on until you sign in again ({why}). "
+                                                                       "Once you have, it goes on from your last message."}]},
+                    isApiErrorMessage=True)
+        write_file(self.dir / "gemini-retry", json.dumps({"content": cont, "at": time.time(), "auto": self.auto_signin_tries}))
+        self.needs_signin(why)
 
     def turn_end(self, r):
         """agy's turn has ended (its answer to the prompt): what it ended on
@@ -31493,11 +31686,20 @@ class GeminiAgent(Agent):
             self.question = self.plan = None
             reply = "".join(self.reply).strip()
             self.reply = []
+            warn_signin, self.warn_signin = self.warn_signin, None
+            turn_tools, self.turn_tools = self.turn_tools, False
             usage = (result or {}).get("usage") if isinstance(result, dict) else None
             if isinstance(usage, dict):
                 self.live["usage"] = usage
             self.live["activity"] = None
+        warn_error = None if (cancelled or error) else (warn_signin or gemini_warning_signin(reply))
+        if warn_error:
+            self.strip_signin_warning(warn_error)
+            error = warn_error
+        self.flush_text()
         if not cancelled and not error:
+            with self.lock:
+                self.auto_signin_tries = 0
             if question and question["questions"]:
                 self.ask_later("question", "AskUserQuestion", {"questions": question["questions"], "_id": question["id"]})
             elif plan and plan["text"].strip():
@@ -31511,6 +31713,9 @@ class GeminiAgent(Agent):
                                   "elsewhere": False, "internal": True})
                     return
         signin = bool(error) and gemini_signin_error(error)
+        retry_content = self.signin_retry_content(turn_tools) if signin else None
+        if signin and self.try_auto_signin_reload(error, retry_content):
+            return
         if error:
             self.out(f"  \033[31m{error}\033[0m", dim=False)
             said = (f"Gemini can't go on until you sign in again ({error}). Once you have, it goes on from your last message."
@@ -31519,11 +31724,10 @@ class GeminiAgent(Agent):
                                       "type": "message", "role": "assistant",
                                       "content": [{"type": "text", "text": said}]},
                         isApiErrorMessage=True)
-        if signin:
+        if signin and retry_content:
             # What it was given goes again once you've signed in (run: gemini-retry), unseen a second time.
-            last = self.last_prompt
-            if last and not message_text(last["content"]).startswith(HOOK_FEEDBACK):
-                write_file(self.dir / "gemini-retry", json.dumps({"content": last["content"], "at": time.time()}))
+            write_file(self.dir / "gemini-retry", json.dumps({"content": retry_content, "at": time.time(),
+                                                              "auto": self.auto_signin_tries}))
         took = int((time.time() - (self.turn_at or time.time())) * 1000)
         o = {"type": "result", "subtype": "error_during_execution" if cancelled else "error" if error else "success",
              "is_error": bool(error), "duration_ms": took, "num_turns": 1, "total_cost_usd": 0,
@@ -31535,6 +31739,8 @@ class GeminiAgent(Agent):
             waiting = bool(self.live["pending"])
             if signin:
                 self.live["signin"] = gemini_signin_what()      # (so its end isn't "done": on_result)
+                if self.auto_signin_tries >= 1 and self.live["signin"] == "google":
+                    self.live["signin_adc"] = google_adc_mtime()
         self.on_result(o)
         if waiting:
             self.status_as(lambda: "waiting" if self.live["pending"] else None)
@@ -31582,8 +31788,8 @@ class GeminiAgent(Agent):
                 return
             if self.done.is_set() or self.claude.poll() is not None:
                 return      # agy is gone: run keeps what waits for the next one
-            if not self.session_id or self.live.get("signin"):
-                return      # it couldn't start (a sign-in): what waits goes once it has (retry_start, run)
+            if not self.session_id or self.live.get("signin") or self.reloading:
+                return      # it couldn't start (a sign-in) or is reloading: what waits goes once it has (retry_start, run)
             if not self.queue and self.after:
                 # Why you said no, with nothing else to say: said on its own.
                 self.queue.append({"uuid": str(uuid.uuid4()), "content": "\n\n".join(self.after), "at": time.time(),
@@ -31680,7 +31886,7 @@ class GeminiAgent(Agent):
 
     def queue_changed(self):
         super().queue_changed()
-        if self.live.get("signin") or (self.live.get("error") and not self.session_id):
+        if self.live.get("signin") or self.reloading or (self.live.get("error") and not self.session_id):
             self.keep_queue()       # (one taken back, or edited, while it can't start: so in send too)
 
     def keep_queue(self):
@@ -31696,10 +31902,12 @@ class GeminiAgent(Agent):
 
     def retry_start(self):
         """Start agy's conversation again, if it couldn't before (you may have
-        signed in since): True once it has one."""
+        signed in since): True once it has one. A running agy whose sign-in
+        expired mid-chat (session_id set, live's signin set) keeps expired auth
+        in memory and needs a fresh broker (claude-reload --signed-in)."""
         with self.start_lock:
             if self.session_id:
-                return True
+                return not self.live.get("signin")
             if self.done.is_set() or self.claude.poll() is not None:
                 return False
             why = self.start_session()
@@ -31711,7 +31919,7 @@ class GeminiAgent(Agent):
                 return False
             self.write_replay()
             with self.lock:
-                self.live.update(error=None, signin=None)
+                self.live.update(error=None, signin=None, signin_adc=None)
             self.restore()
             (self.dir / "send").unlink(missing_ok=True)      # (the queue goes in now)
         self.changed(True)
@@ -31796,7 +32004,7 @@ class GeminiAgent(Agent):
             save_session(s)
         sent = take(self.dir / "send")
         first = [m for m in (prompt, sent) if m is not None and m.strip()]
-        if first:
+        if first or (self.dir / "gemini-retry").exists():
             agent_status(self.sid, "working")
         if sys.stdin.isatty():
             sh("stty", "sane", "-echoctl")
@@ -31854,7 +32062,7 @@ class GeminiAgent(Agent):
             else:
                 self.write_replay()
                 with self.lock:
-                    self.live.update(state="idle", error=None, signin=None)
+                    self.live.update(state="idle", error=None, signin=None, signin_adc=None)
                 self.restore()
         clear_waking(self.sid)      # it's up (Claude's SessionStart hook says so for Claude: cmd_hook)
         retry = None
@@ -31863,9 +32071,12 @@ class GeminiAgent(Agent):
                 retry = json.loads(take(self.dir / "gemini-retry") or "null")
             except ValueError:
                 retry = None
-        self.status_as(lambda: None if first or self.queue or self.busy or retry else "idle", done=False)
+        has_retry = bool(retry and isinstance(retry, dict) and retry.get("content"))
+        self.status_as(lambda: None if first or self.queue or self.busy or has_retry else "idle", done=False)
         self.changed(True)
-        if retry and isinstance(retry, dict) and retry.get("content"):
+        if has_retry:
+            with self.lock:
+                self.auto_signin_tries = int(retry.get("auto") or 0)
             # The message a sign-in stopped (turn_end): to agy again, not shown twice.
             self.deliver({"uuid": str(uuid.uuid4()), "content": retry["content"], "at": time.time(),
                           "elsewhere": False, "internal": True})
@@ -31880,6 +32091,13 @@ class GeminiAgent(Agent):
             self.queue_changed()
             self.keep_queue()
         if why and gemini_signin_error(why):
+            try:
+                prev_retry = json.loads((self.dir / "gemini-retry").read_text())
+            except (OSError, ValueError):
+                prev_retry = None
+            if isinstance(prev_retry, dict) and int(prev_retry.get("auto") or 0) >= 1 and gemini_signin_what() == "google":
+                with self.lock:
+                    self.live["signin_adc"] = google_adc_mtime()
             self.needs_signin(why)
         elif why:
             self.status_as(lambda: "idle", done=False)
@@ -31905,7 +32123,7 @@ class GeminiAgent(Agent):
         if text:
             write_file(self.dir / "send", text)
         self.flush_live()
-        if asleep_since(self.sid) is None:
+        if asleep_since(self.sid) is None and not self.reloading:
             agent_status(self.sid, "idle", done=False)
         try:
             self.server.close()
@@ -32667,9 +32885,10 @@ def main(argv):
         return cmd_held(args[0])
     elif cmd == "paste":
         return cmd_paste(args)
-    elif cmd == "claude-reload" and len(args) in (1, 2) and args[1:] in ([], ["--asked"], ["--signed-in"]):
-        if args[1:] == ["--signed-in"]:
-            return gemini_reload(args[0])
+    elif cmd == "claude-reload" and len(args) in (1, 2, 3) and (
+            args[1:] in ([], ["--asked"], ["--signed-in"], ["--signed-in", "--auto"])):
+        if args[1:2] == ["--signed-in"]:
+            return gemini_reload(args[0], auto="--auto" in args[2:])
         return claude_reload(args[0], asked=args[1:] == ["--asked"])
     elif cmd == "agent":
         return cmd_agent(args)

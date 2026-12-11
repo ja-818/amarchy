@@ -1193,15 +1193,22 @@ asks it which models you have. agy signs in one of three ways:
 `amarchy gemini` says how it stands (gcloud's sign-in too: signed in, or
 ended). Settings in the app has a Gemini line too.
 
-**When its sign-in ends.** A Gemini chat never shows "Working" for nothing. When
-agy can't start its conversation, or a turn stops, on "Authentication
-required", the chat waits on you: its card on the board says **Sign in**, and
-its chat has a card, "Sign in to Google again", over what you sent (it waits,
-and you can add to it). Sign in there (a link, then the code Google gives you;
-or, signed in already some other way, it just goes on), and every Gemini chat
-on that machine that waited starts again by itself: the same conversation, what
-you sent going in, a turn the sign-in stopped tried again. Signed in with agy's
-own sign-in instead, sign in in the chat's classic terminal, then Try again.
+**When its sign-in ends.** A Gemini chat never shows "Working" for nothing, and
+never stays stuck on stale credentials after you sign back in. When agy can't
+start its conversation, or a turn stops, on a sign-in error ("Authentication
+required", or agy's mid-session warning `⚠ Authentication expired. Please log
+back in.` / invalid OAuth credentials), the chat waits on you: its card on the
+board says **Sign in**, and its chat has a card, "Sign in to Google again", over
+what you sent (it waits, and you can add to it). Sign in there (a link, then the
+code Google gives you; or, signed in already some other way, it just goes on),
+and every Gemini chat on that machine that waited starts again by itself: the
+same conversation, what you sent going in, a turn the sign-in stopped tried
+again (or resumed without redoing tools that already ran). Other awake Gemini
+chats started before the sign-in reload once idle so their agy picks up the
+fresh credentials too — and if an already-running chat hits an expired-auth
+warning after Google is already signed in again, it restarts once automatically
+to pick them up. Signed in with agy's own sign-in instead, sign in in the chat's
+classic terminal, then Try again.
 What `amarchy gemini env` sets reaches agy, and agy passes it on to the commands
 it runs: with `GOOGLE_CLOUD_QUOTA_PROJECT`, a Google client library in one of
 them (a dev server's) bills that project too. agy's own sign-in has no such

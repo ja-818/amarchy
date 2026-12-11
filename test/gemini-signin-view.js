@@ -59,7 +59,8 @@ async function run(browser, port, layout) {
     if (r.request().method() === "GET") return r.fulfill({ json: { signed_in: false, who: null, login: null } });
     const b = r.request().postDataJSON();
     signins.push(b);
-    if (b.do === "check") return r.fulfill({ json: p.signedIn ? { signed_in: true, who: "you@example.com", login: null, restarted: ["proj-gem"] }
+    if (b.do === "check") return r.fulfill({ json: p.signedIn ? { signed_in: true, who: "you@example.com", login: null,
+                                                                  restarted: p.restarted !== undefined ? p.restarted : ["proj-gem"] }
                                                               : { signed_in: false, who: null, login: null, restarted: [] } });
     if (b.do === "login") return r.fulfill({ json: { url: "https://accounts.google.com/o/oauth2/auth?client_id=x&scope=cloud-platform", code: null, since: NOW, error: null } });
     if (b.do === "code") return r.fulfill({ json: { signed_in: true, who: "you@example.com", restarted: ["proj-gem"] } });
@@ -123,6 +124,15 @@ async function run(browser, port, layout) {
     `signed in already: Gemini goes on, no sign-in needed (${await toastText(p)})`);
   check(where, signins.slice(before).every((s) => s.do === "check"), "nothing started");
   check(where, !(await p.evaluate(() => [...document.querySelectorAll(".sheet")].some((s) => /Sign in to Google/.test(s.innerText)))), "no sheet");
+
+  // gcloud reports signed in, but this chat already failed with those credentials (not in restarted): opens Google's sign-in sheet.
+  p.restarted = ["other-gem"];
+  await p.evaluate(() => [...document.querySelectorAll(".chat .dock .card.signin button")].find((b) => b.offsetParent && /Sign in to Google/.test(b.innerText)).click());
+  check(where, await until(p, () => [...document.querySelectorAll(".sheet")].some((s) => /Sign in to Google/.test(s.innerText) && /Open the sign-in page/.test(s.innerText))),
+    "when this chat wasn't restarted (stale cached token), Sign in opens Google's OAuth sheet");
+  await p.evaluate(() => closeSheet());
+  check(where, await until(p, () => ![...document.querySelectorAll(".sheet")].some((s) => /Sign in to Google/.test(s.innerText))), "sheet closed");
+  p.restarted = undefined;
 
   // Settings → Machines: Google's sign-in, out.
   await p.evaluate(() => { if (typeof boardBack === "function") boardBack(); });
