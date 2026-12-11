@@ -50,6 +50,14 @@
   --unseen: var(--accent);
   /* A pill (uiPill): where something stands. */
   --pill-radius: var(--button-radius);     /* square as the buttons */
+  /* An inline file link (chat.js fileRefHtml) and its sheet (openFileSheet). */
+  --fileref-bg: color-mix(in srgb, var(--accent) 10%, var(--box-bg));
+  --fileref-border: color-mix(in srgb, var(--accent) 32%, var(--border));
+  --fileref-text: var(--link);
+  --fileref-line: var(--text-muted);
+  --fileref-radius: var(--radius-item);
+  --fileref-hover-border: var(--lit-border);
+  --fileref-hit-bg: color-mix(in srgb, var(--accent) 16%, transparent);
   --machine-color: var(--text-muted);       /* the machine a chat is on (with two or more) */
   --machine-off-color: var(--text-muted);
   --machine-off-opacity: .55;               /* a card whose machine doesn't answer: as last seen */
@@ -1210,3 +1218,102 @@ body.desk .ui-slides-stage .ui-scroll { margin-inline: calc(-1 * (var(--control-
 .bwrite-under { display: flex; align-items: center; gap: 8px; }
 .tbtn.bwrite-for { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); padding-left: 6px; }
 .tbtn.bwrite-for .glyph svg { width: 12px; height: 12px; }
+
+/* ---- Inline file references (chat.js fileRefHtml) and their sheet (openFileSheet) ---- */
+
+.file-ref {
+  display: inline-flex; align-items: baseline; gap: 0;
+  max-width: 100%; vertical-align: baseline;
+  padding: 0 6px 0 5px; margin: 0 1px;
+  font-family: var(--font-code); font-size: 0.91em; font-weight: inherit; line-height: 1.45;
+  color: var(--fileref-text);
+  background: var(--fileref-bg);
+  border: 1px solid var(--fileref-border);
+  border-radius: var(--fileref-radius);
+  text-align: left; text-decoration: none;
+}
+button.file-ref { cursor: pointer; }
+@media (hover: hover) { button.file-ref:hover { border-color: var(--fileref-hover-border); } }
+button.file-ref:active { background: var(--box-pressed); }
+button.file-ref:focus-visible, .keyed button.file-ref.ui-in { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.file-ref-ic {
+  flex: none; display: inline-flex; align-self: center;
+  width: 0.92em; height: 0.92em; margin-right: 4px; opacity: 0.72;
+}
+.file-ref-ic svg { width: 100%; height: 100%; display: block; }
+.file-ref-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-ref-lines { flex: none; color: var(--fileref-line); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* The file sheet: code with line numbers, referenced lines lit, or a folder / picture. */
+body.desk .sheet-back.file-sheet .sheet { max-width: 820px; max-height: min(86vh, 100%); }
+.sheet-back.file-sheet .file-sheet-head {
+  margin: 0 -16px 12px; padding: 16px 52px 10px 16px;
+  border-bottom: 1px solid var(--border-faint); z-index: 2;
+}
+.sheet-back.file-sheet .sheet-close { right: 6px; }
+.file-sheet-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.file-sheet-range {
+  display: inline-flex; align-items: center; padding: 1px 7px;
+  font-family: var(--font-code); font-size: var(--caption); font-weight: 700; line-height: 1.4;
+  color: var(--accent-text); background: var(--fileref-bg);
+  border: 1px solid var(--fileref-border); border-radius: var(--fileref-radius);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.file-sheet-path {
+  margin-top: 3px; font-family: var(--font-code); font-size: var(--caption); line-height: 1.4;
+  color: var(--text-muted); overflow-wrap: anywhere;
+}
+.file-sheet-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.file-sheet-body { min-width: 0; }
+.file-sheet-note { display: flex; align-items: center; gap: 10px; padding: 16px 2px; color: var(--text-muted); }
+.file-sheet-foot { margin-top: 8px; font-size: var(--caption); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.file-sheet-shot { max-width: 100%; }
+.file-sheet-shot img { width: auto; height: auto; max-width: 100%; max-height: 60vh; }
+
+.file-view {
+  border: 1px solid var(--code-border); border-radius: var(--radius-item);
+  background: var(--code-bg); overflow-x: auto;
+  font-family: var(--font-code); font-size: var(--caption);
+}
+.file-lines { display: table; width: 100%; border-collapse: collapse; }
+.fl { display: table-row; line-height: 1.55; }
+.fl .ln {
+  display: table-cell; width: 1%; min-width: 3.5ch; padding: 0 10px;
+  text-align: right; color: var(--text-muted); opacity: 0.65;
+  user-select: none; font-variant-numeric: tabular-nums; vertical-align: top; white-space: nowrap;
+}
+.fl .tx {
+  display: table-cell; padding: 0 12px 0 4px;
+  white-space: pre; color: var(--text); vertical-align: top;
+}
+.fl.hit { background: var(--fileref-hit-bg); }
+.fl.hit .ln { color: var(--accent-text); font-weight: 700; opacity: 1; box-shadow: inset 3px 0 0 var(--accent); }
+
+.file-more {
+  display: block; width: 100%; min-height: 36px; padding: 6px 12px;
+  color: var(--link); font-family: var(--font-ui); font-size: var(--caption); font-weight: 700;
+  text-align: center;
+}
+.file-more:first-child { border-bottom: 1px solid var(--border-faint); }
+.file-more:last-child { border-top: 1px solid var(--border-faint); }
+@media (hover: hover) { .file-more:hover { background: var(--box-hover); } }
+.file-more:active { background: var(--box-pressed); }
+
+.file-dir {
+  display: flex; flex-direction: column;
+  border: 1px solid var(--border); border-radius: var(--radius-item);
+  background: var(--box-bg); overflow: hidden;
+}
+.file-dir-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--control-h);
+  padding: 6px 12px; text-align: left; color: var(--text);
+  font-family: var(--font-code); font-size: var(--caption);
+}
+.file-dir-row + .file-dir-row { border-top: 1px solid var(--border-faint); }
+.file-dir-row.dir { font-weight: 700; }
+.file-dir-ic { flex: none; width: 15px; height: 15px; color: var(--text-muted); display: inline-grid; place-items: center; }
+.file-dir-row.dir .file-dir-ic { color: var(--accent-text); }
+.file-dir-ic svg { width: 100%; height: 100%; display: block; }
+.file-dir-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) { .file-dir-row:hover { box-shadow: inset 0 0 0 1px var(--lit-border); } }
+.file-dir-row:active { background: var(--box-pressed); }

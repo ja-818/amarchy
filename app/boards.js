@@ -402,6 +402,7 @@ function boardsCard(b, c, { list = false } = {}) {
     open: () => (list ? boardsOpen(b.key, c.id) : boardsThreadToggle(c)), body, actions });
   card.dataset.card = c.id;
   card.dataset.board = b.key;
+  if (c.agent || b.lead) card.dataset.chat = chatKeyOf(b.machine || "", c.agent || b.lead);
   if (c.block) card.classList.add(`bcard-${c.block.kind}`);
   card.todayData = JSON.stringify([b.key, c, list, multi, editing, post ? [post.state, post.why, post.state === "saved" ? post.body : ""] : null,
     boardsUI.rename.has(c.id), boardsUI.threads.has(c.id), boardsUI.talk.has(c.id),

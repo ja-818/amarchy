@@ -7705,6 +7705,7 @@ def last_words(s, limit=240, deep=False):
                 continue
             text = texts[-1] if deep else " ".join(texts)       # (your team's: its last message)
             text = re.sub(r"(?m)^ {0,3}```.*$", "", text)       # a block's fences: its words stay
+            text = plain_links(text)
             # Markdown's marks and list bullets out: words, in a line.
             # (Only emphasis marks: TEST_KEY keeps its underscore.)
             text = re.sub(r"(?m)^\s*(?:[-*+•]|\d+[.)]|#+|>)\s+", "", text)
@@ -14268,6 +14269,255 @@ def media_path(src, base=None):
     return (p, kind) if kind else (None, f"isn't a picture or a video ({MEDIA_TYPES})")
 
 
+# ---- a file linked in a reply (file:///...): readable in text, and opened in a sheet
+
+FILE_LINK_RE = re.compile(
+    r"(`[^`\n]+`)"
+    r"|\[([^\]\n]+)\]\((?:<((?:file|https?)://[^>\n]+)>|((?:file|https?)://(?:\([^\s()]*\)|[^\s)])+))\)"
+    r"|(file://(?:/|localhost/)[^\s<>()*\x00]+[^\s<>().,;:!?'\"*\x00])",
+    re.I,
+)
+
+
+def parse_file_url(url):
+    """A file:// link (as Gemini writes them: file:///path/to/file.ts#L10-L20,
+    or file://localhost/..., or path:10-20): {path, start, end, dir}, or None."""
+    m = re.match(r"^file://(?:localhost)?(/.*)$", (url or "").strip(), re.I)
+    if not m:
+        return None
+    raw = m.group(1)
+    raw, _, frag = raw.partition("#")
+    raw, _, _ = raw.partition("?")
+    start = end = None
+    fm = re.match(r"^L?(\d+)(?:C\d+)?(?:[-–]L?(\d+)(?:C\d+)?)?$", frag, re.I)
+    if fm:
+        start = int(fm.group(1))
+        end = int(fm.group(2)) if fm.group(2) else start
+    path = urllib.parse.unquote(raw)
+    if re.match(r"^/[A-Za-z]:/", path):
+        path = path[1:]
+    if start is None:
+        lm = re.match(r"^(.*?):(\d+)(?:[-–](\d+)|:\d+)?$", path)
+        if lm and lm.group(1) and not re.fullmatch(r"[A-Za-z]", lm.group(1)):
+            path = lm.group(1)
+            start = int(lm.group(2))
+            end = int(lm.group(3)) if lm.group(3) else start
+    if start is not None and end is not None and end < start:
+        start, end = end, start
+    is_dir = path.endswith("/") and len(path) > 1
+    return {"path": path, "start": start, "end": end, "dir": is_dir}
+
+
+def file_link_words(label, url):
+    """How a file:// link reads in plain text (a preview, a search hit, a word
+    count): its name (never a full worktree path) and line range if not in it."""
+    info = parse_file_url(url)
+    if not info:
+        return label or url
+    trimmed = info["path"].rstrip("/")
+    name = (trimmed.rsplit("/", 1)[-1] if "/" in trimmed else trimmed) or info["path"]
+    if info["dir"] and not name.endswith("/"):
+        name += "/"
+    text = (label or "").strip()
+    if len(text) >= 2 and text[0] == "`" and text[-1] == "`":
+        text = text[1:-1].strip()
+    if not text or re.match(r"^(?:/|~/|[A-Za-z]:/|file://)", text, re.I):
+        text = name
+    if info["start"] is not None:
+        has_line = re.search(rf"(?:#L|:|lines?\s+|L){info['start']}\b", text, re.I)
+        if not has_line:
+            span = f":{info['start']}-{info['end']}" if info["end"] and info["end"] != info["start"] else f":{info['start']}"
+            text += span
+    return text
+
+
+def plain_links(text):
+    """Replace markdown links ([label](file://...), [label](https://...)) and
+    bare file:///... addresses with what a person reads, keeping inline code."""
+    if not text or ("](" not in text and "file://" not in text.lower()):
+        return text or ""
+    def swap(m):
+        if m.group(1):
+            return m.group(1)
+        if m.group(2) is not None:
+            label, url = m.group(2), m.group(3) or m.group(4)
+            return file_link_words(label, url) if url.lower().startswith("file://") else label
+        return file_link_words("", m.group(5))
+    return FILE_LINK_RE.sub(swap, text)
+
+
+FILE_VIEW_MAX_BYTES = 2_000_000     # read whole up to 2 MB; larger files stream lines to the window
+FILE_VIEW_STREAM_CAP = 25_000_000   # safety limit when scanning a huge file for a deep line number
+FILE_VIEW_WINDOW = 250              # files up to this many lines come whole at once
+FILE_VIEW_BEFORE = 60               # lines of context before a referenced line
+FILE_VIEW_AFTER = 80                # lines of context after a referenced range
+FILE_VIEW_PAGE = 400                # lines per page (Show earlier / Show more)
+FILE_VIEW_WHOLE_MAX = 2000          # cap when opening from the top with whole=1
+FILE_VIEW_DIR_MAX = 200             # entries shown in a folder
+
+
+def file_display_path(p, base=None):
+    """A resolved path as a person reads it: relative to the chat's folder,
+    else ~/..., else full."""
+    if base:
+        try:
+            rel = p.relative_to(Path(base).resolve())
+            return str(rel) if str(rel) != "." else (p.name or str(p))
+        except (ValueError, OSError):
+            pass
+    try:
+        home = HOME.resolve()
+        if p == home:
+            return "~"
+        if p.is_relative_to(home):
+            return "~/" + str(p.relative_to(home))
+    except OSError:
+        pass
+    return str(p)
+
+
+def session_file_view(src, base=None, start=None, end=None, offset=None, limit=None, whole=False):
+    """A file (or folder) on this machine for the app's file sheet: (http
+    status, payload or error string). Only in your home folder, /tmp or base,
+    never amarchy's secrets."""
+    v = (src or "").strip()
+    if v.lower().startswith("file://"):
+        parsed = parse_file_url(v)
+        if not parsed:
+            return 400, "Not a path on this machine"
+        v = parsed["path"]
+        if start is None and parsed["start"] is not None:
+            start, end = parsed["start"], parsed["end"]
+    if not v or re.match(r"^[a-z][a-z0-9+.-]*:", v, re.I):
+        return 400, "Not a path on this machine"
+    p = Path(v).expanduser()
+    if not p.is_absolute():
+        if not base:
+            return 400, "Needs a full path (~/... or /...)"
+        p = Path(base) / p
+    try:
+        p = p.resolve(strict=True)
+    except (OSError, RuntimeError):
+        return 404, "That file isn't there"
+    secrets_root = SECRETS.resolve()
+    if p.is_relative_to(secrets_root):
+        return 403, "Secrets aren't shown here"
+    roots = {HOME.resolve(), Path("/tmp").resolve()}
+    if base:
+        try:
+            bp = Path(base).resolve()
+            if bp.exists():
+                roots.add(bp)
+        except OSError:
+            pass
+    if not any(p.is_relative_to(r) for r in roots):
+        return 403, "Only files in your home folder or /tmp can be opened here"
+    short = file_display_path(p, base)
+    if p.is_dir():
+        try:
+            items = []
+            with os.scandir(p) as it:
+                for entry in it:
+                    try:
+                        ep = Path(entry.path).resolve()
+                        if ep.is_relative_to(secrets_root):
+                            continue
+                        is_d = entry.is_dir(follow_symlinks=True)
+                    except OSError:
+                        is_d = False
+                    items.append((entry.name, str(Path(entry.path)), is_d))
+        except OSError:
+            return 403, "Can't read that folder"
+        items.sort(key=lambda x: (not x[2], x[0].lower()))
+        parent = ""
+        if p.parent != p and any(p.parent.is_relative_to(r) for r in roots) and not p.parent.is_relative_to(secrets_root):
+            parent = str(p.parent)
+        kept = items[:FILE_VIEW_DIR_MAX]
+        return 200, {
+            "kind": "dir", "name": p.name or str(p), "path": str(p), "short": short, "parent": parent,
+            "total": len(items), "more": max(0, len(items) - len(kept)),
+            "entries": [{"name": n, "path": ep, "dir": d} for n, ep, d in kept],
+        }
+    if not p.is_file():
+        return 400, "Not a regular file"
+    try:
+        size = p.stat().st_size
+        with open(p, "rb") as fh:
+            head = fh.read(8192)
+    except OSError:
+        return 403, "Can't read that file"
+    mtype = media_type(head[:16])
+    if mtype:
+        return 200, {"kind": "video" if mtype.startswith("video/") else "image",
+                     "name": p.name, "path": str(p), "short": short, "size": size, "mime": mtype}
+    if b"\x00" in head:
+        return 200, {"kind": "binary", "name": p.name, "path": str(p), "short": short, "size": size}
+    hl_start = start if isinstance(start, int) and start > 0 else None
+    hl_end = max(hl_start, end) if hl_start and isinstance(end, int) and end > 0 else hl_start
+    truncated = False
+    if size <= FILE_VIEW_MAX_BYTES:
+        try:
+            all_lines = p.read_bytes().decode("utf-8", errors="replace").splitlines()
+        except OSError:
+            return 403, "Can't read that file"
+        total = len(all_lines)
+        if total == 0:
+            return 200, {"kind": "text", "name": p.name, "path": str(p), "short": short, "size": size,
+                         "total": 0, "from": 1, "to": 0, "start": hl_start, "end": hl_end, "lines": [], "truncated": False}
+        if isinstance(offset, int) and offset > 0:
+            lim = min(FILE_VIEW_PAGE, max(1, limit if isinstance(limit, int) and limit > 0 else FILE_VIEW_PAGE))
+            from_line = max(1, min(offset, total))
+            to_line = min(total, from_line + lim - 1)
+        elif whole:
+            from_line = 1
+            to_line = min(total, FILE_VIEW_WHOLE_MAX)
+        elif total <= FILE_VIEW_WINDOW:
+            from_line, to_line = 1, total
+        elif hl_start:
+            f_start, f_end = min(hl_start, total), min(hl_end, total)
+            from_line = max(1, f_start - FILE_VIEW_BEFORE)
+            to_line = min(total, max(f_end + FILE_VIEW_AFTER, from_line + FILE_VIEW_WINDOW - 1))
+            if to_line - from_line + 1 > FILE_VIEW_PAGE:
+                to_line = from_line + FILE_VIEW_PAGE - 1
+        else:
+            from_line, to_line = 1, min(total, FILE_VIEW_WINDOW)
+        lines = all_lines[from_line - 1:to_line]
+    else:
+        # Large file: stream lines up to the requested window without loading it all into RAM.
+        if isinstance(offset, int) and offset > 0:
+            lim = min(FILE_VIEW_PAGE, max(1, limit if isinstance(limit, int) and limit > 0 else FILE_VIEW_PAGE))
+            want_from, want_to = offset, offset + lim - 1
+        elif hl_start:
+            want_from = max(1, hl_start - FILE_VIEW_BEFORE)
+            want_to = min(want_from + FILE_VIEW_PAGE - 1, max(hl_end + FILE_VIEW_AFTER, want_from + FILE_VIEW_WINDOW - 1))
+        else:
+            want_from, want_to = 1, FILE_VIEW_WINDOW
+        lines, seen, read_bytes = [], 0, 0
+        try:
+            with open(p, "rb") as fh:
+                for raw_line in fh:
+                    read_bytes += len(raw_line)
+                    seen += 1
+                    if want_from <= seen <= want_to:
+                        lines.append(raw_line.decode("utf-8", errors="replace").rstrip("\r\n"))
+                    if seen >= want_to and read_bytes >= FILE_VIEW_MAX_BYTES:
+                        truncated = True
+                        break
+                    if read_bytes >= FILE_VIEW_STREAM_CAP:
+                        truncated = True
+                        break
+        except OSError:
+            return 403, "Can't read that file"
+        total = seen
+        from_line = want_from if lines else 1
+        to_line = from_line + len(lines) - 1 if lines else 0
+    return 200, {
+        "kind": "text", "name": p.name, "path": str(p), "short": short, "size": size,
+        "total": total, "from": from_line, "to": to_line,
+        "start": hl_start, "end": hl_end, "lines": lines, "truncated": truncated,
+    }
+
+
 def media_issue(src, base=None):
     """Why a block's picture or video can't be shown (a word for Claude to
     fix), or None: an https address (fetched only when it's shown), or a file
@@ -14577,7 +14827,7 @@ def block_issues(b, chat_exists=None):
             for k, spec in d["labels"].items():
                 if spec.get("need") and k.lower() not in have:
                     out.append(f"{name} needs its \"{k}: ...\" row.")
-            long = [f["label"] for f in b["fields"] if len(f["value"]) > BRIEF_ROW_MAX]
+            long = [f["label"] for f in b["fields"] if len(plain_links(f["value"])) > BRIEF_ROW_MAX]
             if long:
                 out.append(f"{name}'s {', '.join(long)} row is over {BRIEF_ROW_MAX} characters: one short line each (the detail goes in a section).")
     elif shape == "series":
@@ -14640,11 +14890,11 @@ def reply_outline(text):
         i += 1
         m = SECTION_HEAD.match(l)
         if m:
-            out["sections"].append({"title": m.group(1), "words": 0, "line": i})
+            out["sections"].append({"title": plain_links(m.group(1)), "words": 0, "line": i})
             continue
         if re.match(r"^\s*\|", l) or re.match(r"^#{3,6}\s", l):
             continue
-        words = len(re.findall(r"\w[\w'’.-]*", l))
+        words = len(re.findall(r"\w[\w'’.-]*", plain_links(l)))
         if out["sections"]:
             out["sections"][-1]["words"] += words
         else:
@@ -16866,11 +17116,13 @@ def said_in(s):
 
 def search_snippet(text, lower, words, width=90):
     """The part of a message around its first word found, in a line."""
-    at = min((lower.find(w) for w in words if lower.find(w) >= 0), default=0)
+    clean = plain_links(text)
+    clow = clean.lower()
+    at = min((clow.find(w) for w in words if clow.find(w) >= 0), default=0)
     start = max(0, at - width // 2)
-    end = min(len(text), at + width + width // 2)
-    cut = " ".join(re.sub(r"(?m)\*\*|__|`+|^#+\s*|^>\s*", "", text[start:end]).split())       # words, not markdown's marks
-    return ("…" if start else "") + cut + ("…" if end < len(text) else "")
+    end = min(len(clean), at + width + width // 2)
+    cut = " ".join(re.sub(r"(?m)\*\*|__|`+|^#+\s*|^>\s*", "", clean[start:end]).split())       # words, not markdown's marks
+    return ("…" if start else "") + cut + ("…" if end < len(clean) else "")
 
 
 def search_chats(q, ss):
@@ -23836,6 +24088,30 @@ def app_handler(st, users, address):
                 if not found:
                     return self.error(404, f"no picture or video there ({kind})")
                 return self.send_media(found, kind, cache)
+            if path == "/api/media":        # a picture or video linked outside a session: ?src=<a path here>
+                src = (args.get("src") or [""])[0]
+                found, kind = media_path(src)
+                if not found:
+                    return self.error(404, f"no picture or video there ({kind})")
+                return self.send_media(found, kind, "private, no-cache")
+            m = re.fullmatch(r"/api/session/([^/]+)/file", path)
+            if m or path == "/api/file":        # a file linked in a reply (file:///...): read for the file sheet
+                base = None
+                if m:
+                    s = self.session(m.group(1))
+                    if not s:
+                        return
+                    base = s.get("path")
+                def opt_int(k):
+                    try:
+                        return int((args.get(k) or [""])[0])
+                    except ValueError:
+                        return None
+                code, out = session_file_view((args.get("path") or [""])[0], base=base,
+                                              start=opt_int("start"), end=opt_int("end"),
+                                              offset=opt_int("offset"), limit=opt_int("limit"),
+                                              whole=(args.get("whole") or [""])[0] in ("1", "true"))
+                return self.send(code, out) if code == 200 else self.error(code, out)
             m = re.fullmatch(r"/api/session/([^/]+)/preview", path)
             if m:       # one of a chat's previews, whole (its sheet): ?key=<its key>, else its first
                 s = self.session(m.group(1))

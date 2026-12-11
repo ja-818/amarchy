@@ -23,21 +23,94 @@
 
 // ---- markdown, for what Claude says (escaped first: nothing in it becomes HTML of its own)
 
-function inline(raw) {
+const FILE_DOC_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
+const FILE_DIR_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+
+// A file:// link (as Gemini writes them: file:///path/to/file.ts#L10-L20,
+// file://localhost/..., or path:10-20): {path, start, end, dir}, or null.
+function parseFileHref(url) {
+  const m = String(url || "").trim().match(/^file:\/\/(?:localhost)?(\/.*)$/i);
+  if (!m) return null;
+  let raw = m[1], frag = "";
+  const hash = raw.indexOf("#");
+  if (hash >= 0) { frag = raw.slice(hash + 1); raw = raw.slice(0, hash); }
+  const q = raw.indexOf("?");
+  if (q >= 0) raw = raw.slice(0, q);
+  let start = null, end = null;
+  const fm = frag.match(/^L?(\d+)(?:C\d+)?(?:[-–]L?(\d+)(?:C\d+)?)?$/i);
+  if (fm) {
+    start = parseInt(fm[1], 10);
+    end = fm[2] ? parseInt(fm[2], 10) : start;
+  }
+  let path = raw;
+  try { path = decodeURIComponent(raw); } catch (e) { /* keep raw */ }
+  if (/^\/[A-Za-z]:\//.test(path)) path = path.slice(1);
+  if (start === null) {
+    const lm = path.match(/^(.*?):(\d+)(?:[-–](\d+)|:\d+)?$/);
+    if (lm && lm[1] && !/^[A-Za-z]$/.test(lm[1])) {
+      path = lm[1];
+      start = parseInt(lm[2], 10);
+      end = lm[3] ? parseInt(lm[3], 10) : start;
+    }
+  }
+  if (start !== null && end !== null && end < start) [start, end] = [end, start];
+  const dir = path.endsWith("/") && path.length > 1;
+  return { path, start, end, dir };
+}
+
+function prettyFilePath(p) {
+  return String(p || "").replace(/^\/(?:home|Users)\/[^/]+(\/|$)/, "~$1");
+}
+
+function fileRefHtml(label, info, plain) {
+  const base = baseName(info.path) + (info.dir && !baseName(info.path).endsWith("/") ? "/" : "");
+  let text = String(label || "").trim().replace(/^\*\*([^*]+)\*\*$/, "$1").trim();
+  if (!text || /^(\/|~\/|[A-Za-z]:\/|file:\/\/)/i.test(text)) text = base || info.path;
+  let lines = "";
+  if (info.start !== null) {
+    const hasLine = new RegExp(`(?:#L|:|lines?\\s+|L)${info.start}\\b`, "i").test(text);
+    if (!hasLine) lines = info.end && info.end !== info.start ? `:${info.start}–${info.end}` : `:${info.start}`;
+  }
+  const tip = prettyFilePath(info.path) + (info.start !== null ? (info.end && info.end !== info.start ? `:${info.start}-${info.end}` : `:${info.start}`) : "");
+  const inner = `<span class="file-ref-ic" aria-hidden="true">${info.dir ? FILE_DIR_SVG : FILE_DOC_SVG}</span>` +
+                `<span class="file-ref-name">${esc(text)}</span>` +
+                (lines ? `<span class="file-ref-lines">${esc(lines)}</span>` : "");
+  if (plain) return `<span class="file-ref" title="${esc(tip)}">${inner}</span>`;
+  return `<button type="button" class="file-ref" data-path="${esc(info.path)}"` +
+         (info.start !== null ? ` data-start="${info.start}"` : "") +
+         (info.end !== null ? ` data-end="${info.end}"` : "") +
+         ` title="${esc(tip)}">${inner}</button>`;
+}
+
+function inline(raw, opts) {
+  const plain = !!(opts && opts.plain);
   const held = [];
-  const hold = (html) => { held.push(html); return `\u0000${held.length - 1}\u0000`; };
-  let s = raw.replace(/`([^`\n]+)`/g, (_, c) => hold(`<code>${esc(c)}</code>`));
-  s = s.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g,
-                (_, t, u) => hold(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>`));
+  const hold = (html, text = "") => { held.push({ html, text }); return `\u0000${held.length - 1}\u0000`; };
+  const escHeld = (str) => esc(str).replace(/\u0000(\d+)\u0000/g, (_, i) => held[+i].html);
+  const plainHeld = (str) => str.replace(/\u0000(\d+)\u0000/g, (_, i) => held[+i].text);
+  let s = String(raw).replace(/\u0000/g, "").replace(/`([^`\n]+)`/g, (_, c) => hold(`<code>${esc(c)}</code>`, c));
+  // File links (Gemini's [documents.ts](file:///.../documents.ts#L168-L176)): readable inline badge, opens in a sheet.
+  s = s.replace(/\[([^\]\n]+)\]\((?:<(file:\/\/[^>\n]+)>|(file:\/\/(?:\([^\s()]*\)|[^\s)])+))\)/gi,
+                (m, t, u1, u2) => {
+                  const info = parseFileHref(u1 || u2);
+                  return info ? hold(fileRefHtml(plainHeld(t), info, plain), plainHeld(t)) : m;
+                });
+  s = s.replace(/\[([^\]\n]+)\]\((https?:\/\/(?:\([^\s()]*\)|[^\s)])+)\)/g,
+                (_, t, u) => hold(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${escHeld(t)}</a>`, plainHeld(t)));
+  s = s.replace(/file:\/\/(?:\/|localhost\/)[^\s<>()*\u0000]+[^\s<>().,;:!?'"*\u0000]/gi,
+                (u) => {
+                  const info = parseFileHref(u);
+                  return info ? hold(fileRefHtml("", info, plain), u) : u;
+                });
   // No "*" in a bare link: "**https://x**" (bold) must not take the closing "**".
   s = s.replace(/https?:\/\/[^\s<>()*\u0000]+[^\s<>().,;:!?'"*\u0000]/g,
-                (u) => hold(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`));
+                (u) => hold(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`, u));
   s = esc(s);
   s = s.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
   s = s.replace(/(^|[^*\w])\*([^*\s][^*\n]*?)\*(?![\w*])/g, "$1<em>$2</em>");
   s = s.replace(/(^|[^\w])_([^_\s][^_\n]*?)_(?!\w)/g, "$1<em>$2</em>");
   s = s.replace(/~~([^~\n]+)~~/g, "<del>$1</del>");
-  return s.replace(/\u0000(\d+)\u0000/g, (_, i) => held[+i]);
+  return s.replace(/\u0000(\d+)\u0000/g, (_, i) => held[+i].html);
 }
 
 const LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
@@ -1340,7 +1413,11 @@ function blockParts(a, { chat = "", mediaUrl = (src) => src, postText = null } =
         shot = uiShot({ src: mediaUrl(where), alt: baseName(where), cls: "art-shot" });
         shot.querySelector("img").addEventListener("error", () => shot.remove());
       } else if (vid) shot = artVideo(mediaUrl(where));
-      return { icon: pic ? "image" : vid ? "video" : "file", title: title || baseName(where) || "File", sub: where, quick: copy(where, "Copy path"),
+      const openFile = !pic && !vid && where ? h("button", { class: "art-btn primary", type: "button", onclick: (e) => {
+        e.stopPropagation(); openFileSheet(chat, where);
+      } }, "Open") : null;
+      return { icon: pic ? "image" : vid ? "video" : "file", title: title || baseName(where) || "File", sub: where,
+        quick: openFile ? [copy(where, "Copy path"), openFile] : copy(where, "Copy path"),
         body: [shot, body ? pre(body) : null], actions: vid ? [saveVideo(mediaUrl(where), baseName(where), "Save video")] : [] };
     }
     case "xpost": {
@@ -1375,6 +1452,250 @@ function blockParts(a, { chat = "", mediaUrl = (src) => src, postText = null } =
         body: [h("div", { class: "msg claude", html: md(body) })], actions: [] };
   }
 }
+
+// ---- file sheet: tap any file:// reference (or file block) to read it in place
+
+function fileSizeWords(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10240 ? 1 : 0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function fileApiUrl(chatId, params) {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== null && v !== undefined && v !== "") q.set(k, String(v));
+  return chatId ? chatPath(chatId, `/file?${q}`) : `/api/file?${q}`;
+}
+
+function fileMediaSrc(chatId, path) {
+  return chatId ? chatPath(chatId, `/media?src=${encodeURIComponent(path)}`) : `/api/media?src=${encodeURIComponent(path)}`;
+}
+
+function openFileSheet(chatId, filePath, { start = null, end = null } = {}) {
+  const sLine = Number.isInteger(start) && start > 0 ? start : null;
+  const eLine = sLine && Number.isInteger(end) && end >= sLine ? end : sLine;
+  let fullPath = String(filePath || "");
+  const rangeText = sLine ? (eLine && eLine !== sLine ? `lines ${sLine}–${eLine}` : `line ${sLine}`) : "";
+  const nameEl = h("span", { class: "file-sheet-name" }, baseName(fullPath) || fullPath || "File");
+  const rangeEl = rangeText ? h("span", { class: "chip file-sheet-range" }, rangeText) : null;
+  const pathEl = h("div", { class: "file-sheet-path", title: fullPath }, prettyFilePath(fullPath));
+  const copyPathBtn = uiButton("Copy path", () => {
+    copyText(fullPath).then(() => { copyPathBtn.textContent = "Copied"; setTimeout(() => { copyPathBtn.textContent = "Copy path"; }, 1500); });
+  });
+  let copyTarget = () => "";
+  const copyCodeBtn = uiButton("Copy", () => {
+    const label = copyCodeBtn.dataset.label || "Copy";
+    copyText(copyTarget()).then(() => { copyCodeBtn.textContent = "Copied"; setTimeout(() => { copyCodeBtn.textContent = label; }, 1500); });
+  });
+  copyCodeBtn.hidden = true;
+  const actionsEl = h("div", { class: "file-sheet-actions" }, copyPathBtn, copyCodeBtn);
+  const head = h("div", { class: "head file-sheet-head" },
+    h("h2", { class: "file-sheet-title" }, nameEl, rangeEl), pathEl, actionsEl);
+  const body = h("div", { class: "file-sheet-body" },
+    h("div", { class: "file-sheet-note" }, spinner(), h("span", {}, "Opening…")));
+  const back = sheet({ cls: "file-sheet", key: "file-view" }, head, body);
+
+  fetch(fileApiUrl(chatId, { path: fullPath, start: sLine, end: eLine }))
+    .then(async (r) => {
+      let d = null;
+      try { d = await r.json(); } catch (e) { /* non-json */ }
+      if (!r.ok) throw new Error((d && d.error) || "Couldn't open this file");
+      return d;
+    })
+    .then((d) => {
+      if (!back.isConnected) return;
+      if (d.path) fullPath = d.path;
+      if (d.name) nameEl.textContent = d.name;
+      pathEl.textContent = d.short || prettyFilePath(fullPath);
+      pathEl.title = fullPath;
+
+      if (d.kind === "image") {
+        const shot = uiShot({ src: fileMediaSrc(chatId, fullPath), alt: d.name || baseName(fullPath), cls: "file-sheet-shot" });
+        body.replaceChildren(shot, d.size ? h("div", { class: "file-sheet-foot" }, fileSizeWords(d.size)) : null);
+        return;
+      }
+      if (d.kind === "video") {
+        const src = fileMediaSrc(chatId, fullPath);
+        const saveBtn = uiButton("Save video", () => {
+          saveBtn.textContent = "Saving…";
+          xpostSaveVideo(src, d.name || baseName(fullPath) || "video.mp4").then((how) => {
+            saveBtn.textContent = how === "shared" ? "Shared" : how === "cancelled" ? "Save video" : "Saved";
+            if (how !== "cancelled") setTimeout(() => { saveBtn.textContent = "Save video"; }, 1500);
+          }, (err) => { saveBtn.textContent = "Save video"; toast((err && err.message) || "Couldn't save the video"); });
+        });
+        actionsEl.append(saveBtn);
+        body.replaceChildren(artVideo(src), d.size ? h("div", { class: "file-sheet-foot" }, fileSizeWords(d.size)) : null);
+        return;
+      }
+      if (d.kind === "dir") {
+        if (d.parent) actionsEl.prepend(uiButton("Up", () => openFileSheet(chatId, d.parent)));
+        const entries = Array.isArray(d.entries) ? d.entries : [];
+        if (!entries.length) {
+          body.replaceChildren(h("div", { class: "file-sheet-note" }, "This folder is empty."));
+          return;
+        }
+        const list = h("div", { class: "file-dir" }, ...entries.map((entry) =>
+          h("button", { class: `file-dir-row${entry.dir ? " dir" : ""}`, type: "button",
+            onclick: () => openFileSheet(chatId, entry.path) },
+            h("span", { class: "file-dir-ic", "aria-hidden": "true", html: entry.dir ? FILE_DIR_SVG : FILE_DOC_SVG }),
+            h("span", { class: "file-dir-name" }, entry.name + (entry.dir ? "/" : "")))));
+        const foot = d.more ? `${d.total} items · showing the first ${entries.length}` : `${entries.length} item${entries.length === 1 ? "" : "s"}`;
+        body.replaceChildren(list, h("div", { class: "file-sheet-foot" }, foot));
+        return;
+      }
+      if (d.kind === "binary") {
+        body.replaceChildren(h("div", { class: "file-sheet-note" }, `Binary file (${fileSizeWords(d.size || 0)}) — can't preview as text.`));
+        return;
+      }
+      // Text file: line-numbered view, highlighted lines scrolled cleanly below the sticky head.
+      const state = { from: d.from || 1, to: d.to || 0, total: d.total || 0, lines: (d.lines || []).slice(),
+                      start: d.start || null, end: d.end || null, truncated: !!d.truncated };
+      if (!state.lines.length) {
+        body.replaceChildren(h("div", { class: "file-sheet-note" }, "Empty file."));
+        return;
+      }
+      const makeLine = (n, text) => {
+        const hit = state.start !== null && n >= state.start && n <= (state.end || state.start);
+        return h("div", { class: `fl${hit ? " hit" : ""}`, "data-line": String(n) },
+          h("span", { class: "ln" }, String(n)),
+          h("span", { class: "tx" }, text === "" ? "\n" : text));
+      };
+      const linesEl = h("div", { class: "file-lines" }, ...state.lines.map((t, i) => makeLine(state.from + i, t)));
+      const viewEl = h("div", { class: "file-view" });
+      const footEl = h("div", { class: "file-sheet-foot" });
+      let earlierBtn = null, moreBtn = null;
+
+      const syncCopy = () => {
+        const hasHit = state.start !== null && state.from <= (state.end || state.start) && state.to >= state.start;
+        const label = hasHit ? "Copy lines" : "Copy";
+        copyCodeBtn.dataset.label = label;
+        copyCodeBtn.textContent = label;
+        copyCodeBtn.hidden = false;
+        copyTarget = () => {
+          if (!hasHit) return state.lines.join("\n");
+          const a = Math.max(state.from, state.start) - state.from;
+          const b = Math.min(state.to, state.end || state.start) - state.from + 1;
+          return state.lines.slice(a, b).join("\n");
+        };
+      };
+
+      const syncFoot = () => {
+        const bits = [];
+        if (state.start !== null) {
+          const r = state.end && state.end !== state.start ? `Lines ${state.start}–${state.end}` : `Line ${state.start}`;
+          bits.push(`${r} of ${state.total}${state.truncated ? "+" : ""}`);
+        } else {
+          bits.push(`${state.total}${state.truncated ? "+" : ""} line${state.total === 1 ? "" : "s"}`);
+        }
+        if (d.size >= 10240) bits.push(fileSizeWords(d.size));
+        footEl.textContent = bits.join(" · ");
+      };
+
+      const syncMore = () => {
+        const card = back.querySelector(".sheet");
+        const hadFocus = (earlierBtn && earlierBtn.contains(document.activeElement))
+                      || (moreBtn && moreBtn.contains(document.activeElement));
+        if (earlierBtn) { earlierBtn.remove(); earlierBtn = null; }
+        if (moreBtn) { moreBtn.remove(); moreBtn = null; }
+        if (hadFocus && card) card.focus({ preventScroll: true });
+        if (state.from > 1) {
+          const wantFrom = Math.max(1, state.from - 400);
+          const count = state.from - wantFrom;
+          earlierBtn = h("button", { class: "file-more", type: "button", onclick: async () => {
+            const card = back.querySelector(".sheet");
+            if (card) card.focus({ preventScroll: true });
+            earlierBtn.disabled = true;
+            earlierBtn.textContent = "Loading…";
+            try {
+              const r = await fetch(fileApiUrl(chatId, { path: fullPath, offset: wantFrom, limit: count }));
+              const next = await r.json();
+              if (!r.ok || !back.isConnected) throw new Error((next && next.error) || "Couldn't load earlier lines");
+              const beforeH = linesEl.offsetHeight;
+              const added = (next.lines || []).map((t, i) => makeLine(next.from + i, t));
+              linesEl.prepend(...added);
+              state.lines = (next.lines || []).concat(state.lines);
+              state.from = next.from;
+              if (card) card.scrollTop += linesEl.offsetHeight - beforeH;
+              syncCopy();
+              syncMore();
+            } catch (e) {
+              toast(e.message || "Couldn't load earlier lines");
+              if (earlierBtn) { earlierBtn.disabled = false; syncMore(); }
+            }
+          } }, `Show earlier lines (${wantFrom}–${state.from - 1})`);
+          viewEl.prepend(earlierBtn);
+        }
+        if (state.to < state.total || state.truncated) {
+          const nextFrom = state.to + 1;
+          const nextTo = state.truncated ? `${nextFrom}+` : `${nextFrom}–${Math.min(state.total, nextFrom + 399)}`;
+          moreBtn = h("button", { class: "file-more", type: "button", onclick: async () => {
+            const card = back.querySelector(".sheet");
+            if (card) card.focus({ preventScroll: true });
+            moreBtn.disabled = true;
+            moreBtn.textContent = "Loading…";
+            try {
+              const r = await fetch(fileApiUrl(chatId, { path: fullPath, offset: nextFrom, limit: 400 }));
+              const next = await r.json();
+              if (!r.ok || !back.isConnected) throw new Error((next && next.error) || "Couldn't load more lines");
+              const got = next.lines || [];
+              if (got.length) {
+                linesEl.append(...got.map((t, i) => makeLine(next.from + i, t)));
+                state.lines = state.lines.concat(got);
+                state.to = next.to;
+              }
+              state.total = Math.max(state.total, next.total || state.to);
+              state.truncated = !!next.truncated && got.length > 0;
+              syncCopy();
+              syncFoot();
+              syncMore();
+            } catch (e) {
+              toast(e.message || "Couldn't load more lines");
+              if (moreBtn) { moreBtn.disabled = false; syncMore(); }
+            }
+          } }, `Show more lines (${nextTo})`);
+          viewEl.append(moreBtn);
+        }
+      };
+
+      viewEl.append(linesEl);
+      syncCopy();
+      syncFoot();
+      syncMore();
+      body.replaceChildren(viewEl, footEl);
+
+      requestAnimationFrame(() => {
+        const firstHit = linesEl.querySelector(".fl.hit");
+        if (!firstHit || !back.isConnected) return;
+        const card = back.querySelector(".sheet");
+        if (!card) return;
+        const cr = card.getBoundingClientRect(), hr = firstHit.getBoundingClientRect();
+        const headH = head.getBoundingClientRect().height;
+        card.scrollTop += hr.top - cr.top - headH - 28;
+      });
+    })
+    .catch((err) => {
+      if (!back.isConnected) return;
+      const msg = err instanceof TypeError ? "Can't reach Amarchy" : (err && err.message) || "Couldn't open this file";
+      body.replaceChildren(h("div", { class: "file-sheet-note" }, msg));
+    });
+}
+
+// Tapping any inline file reference anywhere in the app opens it in its sheet.
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest && e.target.closest("button.file-ref");
+  if (!btn) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const path = btn.dataset.path;
+  if (!path) return;
+  const host = btn.closest("[data-chat]") || btn.closest(".tcard[data-id]");
+  const chatId = (host && (host.dataset.chat || host.dataset.id))
+    || (typeof desk !== "undefined" && desk && desk.chat && desk.chat.id)
+    || (typeof app !== "undefined" && app && app.session && app.session.chat && app.session.chat.id) || "";
+  const start = btn.dataset.start ? parseInt(btn.dataset.start, 10) : null;
+  const end = btn.dataset.end ? parseInt(btn.dataset.end, 10) : null;
+  openFileSheet(chatId, path, { start, end });
+});
 
 class Chat {
   // opts: id; onSession(row), onScreen(screen), onGone(): for whoever
@@ -1484,7 +1805,7 @@ class Chat {
     let marking = 0;
     new MutationObserver(() => { if (!marking) marking = requestAnimationFrame(() => { marking = 0; this.navMark(); }); })
       .observe(this.scroller, { childList: true, subtree: true });
-    this.el = h("div", { class: `chat${this.bubbles ? " bubbles" : ""}` }, h("div", { class: "chat-main" }, this.scroller, this.latest), this.dock);
+    this.el = h("div", { class: `chat${this.bubbles ? " bubbles" : ""}`, "data-chat": this.id }, h("div", { class: "chat-main" }, this.scroller, this.latest), this.dock);
     const moved = () => { this.landing = false; };
     for (const type of ["pointerdown", "touchstart", "wheel"]) this.el.addEventListener(type, moved, { capture: true, passive: true });
     this.listenDrops();
@@ -2291,7 +2612,7 @@ class Chat {
         continue;
       }
       const k = `${key}|s${folds.length}`;
-      const fold = uiFold(h("span", { html: inline(node.title) }),
+      const fold = uiFold(h("span", { html: inline(node.title, { plain: true }) }),
         { open: this.isOpen(k, false), toggle: (on) => { this.opened.set(k, on); sync(); } }, ...node.parts.map(draw));
       fold.dataset.k = k;
       if (!group) {
