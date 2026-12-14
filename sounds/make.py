@@ -144,10 +144,12 @@ add(x, 0.24, partials(note(72), HORN, 1.3, attack=0.03))
 write("herald", x)
 
 
-# mission: a mission complete (the board's Complete): the sparkle alone, a
-# quick run of small high bells (once a horn fanfare under it too, which
-# drowned it out). Not one of the chimes to pick: it plays when you complete
-# a chat, unless your chimes are off, a step higher for each in a combo.
+# Mission complete: keep the rising four bells low enough that even a
+# double-speed combo lands at G7. Let the middle notes and bright overtones
+# die away early, leaving a soft octave to ring out.
 x = buf(0.9)
-sparkle(x, 0, (96, 100, 103, 108), 0.05, 1.0, 1.2)
+for t, n, amp, decay in ((0, 79, 1.0, 0.20), (0.06, 83, 0.85, 0.10),
+                         (0.12, 86, 0.80, 0.10), (0.20, 91, 0.65, 0.16)):
+    bell = [(1, amp, decay), (2, amp * 0.18, 0.05), (3, amp * 0.06, 0.03)]
+    add(x, t, partials(note(n), bell, 0.9, attack=0.008))
 write("mission", x)

@@ -761,10 +761,13 @@ function missionUndo() {
   todayRedraw();
 }
 
+// The desktop player keeps each URL for the life of the app (sound.rs).
+const MISSION_SOUND = "/sound/mission?v=2";
+
 // Its sound: rate, higher for a combo (a whole tone a step, up to an octave).
 function missionSound(rate = 1) {
   if ((app.view || {}).sound === "off") return;
-  playSound("/sound/mission", { rate, volume: 0.8 });
+  playSound(MISSION_SOUND, { rate, volume: 0.8 });
 }
 
 // Its sound fetched and decoded after your first tap or key, off it (into
@@ -773,7 +776,7 @@ function missionSound(rate = 1) {
 // context, and no audio is started here (the page's own starts at its first sound).
 function missionSoundWarm() {
   for (const ev of ["pointerdown", "keydown"]) removeEventListener(ev, missionSoundWarm, true);
-  const src = "/sound/mission";
+  const src = MISSION_SOUND;
   const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   if ((app.view || {}).sound === "off" || !Offline || typeof sounds === "undefined" || sounds.buffers.has(src)) return;
   // The desktop app plays them itself here (its page can't: sound.rs): nothing to decode.

@@ -9,10 +9,16 @@ sounds = Path(__file__).resolve().parents[1] / "sounds"
 for name in ("vibraphone", "kalimba", "herald", "tine", "fairy", "mission"):
     with wave.open(str(sounds / f"{name}.wav")) as audio:
         assert audio.getparams()[:3] == (1, 2, 48000)
-        # Past the bright attacks, before the first bell cuts out at 0.9s.
-        audio.setpos(int(0.8 * audio.getframerate()))
+        rate = audio.getframerate()
         samples = [s for s, in struct.iter_unpack("<h", audio.readframes(audio.getnframes()))]
     assert samples[-1] == 0, f"{name} doesn't end at silence"
+    if name == "mission":
+        # Even a click-free chord can ring loudly right up to the fade.
+        # Half a second after the last strike, be at least 24 dB down.
+        tail = samples[int(0.7 * rate):]
+        assert max(map(abs, tail), default=0) * 16 < max(map(abs, samples)), "mission rings too long"
+    # Past the bright attacks, before the notes finish their release.
+    samples = samples[int((0.4 if name == "mission" else 0.8) * rate):]
     # Repeated half-differences filter out the ringing notes but keep
     # sharp steps. In 16-bit sample units the clean tails peak below 2,
     # the old clicks at 7 to 161 (including three in the vibraphone).
