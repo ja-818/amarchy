@@ -42,7 +42,7 @@
 .tasks-board { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; background: var(--pane-bg); }
 .chat-open .tasks-board { display: none; }
 .desk-root:not(.chat-open) .stage { display: none; }
-.board-head { flex: none; }
+.board-head { flex: none; position: relative; z-index: 2; }
 /* The bar (ui.css .ui-bar): the Ⓐ, Agents | Projects, the search, on
    Projects which project, your score, New chat (on the phone two rows: the
    search, which project and the score under). */
@@ -78,18 +78,19 @@
 .home-view .offline { margin: 8px 12px 0; }
 .home-view .tasks-board { position: relative; inset: auto; z-index: auto; flex: 1; min-height: 0; }
 @media (max-width: 719px) {
-  .board-head-in { flex-wrap: wrap; row-gap: 10px; padding-top: 10px; padding-bottom: 4px; }
+  .board-head-in { flex-wrap: wrap; row-gap: 10px; padding-top: 10px; padding-bottom: 8px; }
   .board-head-in .board-new-btn { margin-left: auto; order: 1; }
   .board-head-in .board-break { display: block; flex-basis: 100%; height: 0; order: 2; }
   .board-head-in .board-search { order: 3; flex: 1 1 0; min-width: 0; margin: 0; }
   .board-head-in .board-filter { order: 4; }
   .board-head-in .board-score { order: 5; }
-  .board-scroll .today { padding-top: 10px; padding-bottom: 40px; }
+  .board-scroll .today { padding-top: 6px; padding-bottom: 40px; }
   .board-new { justify-content: flex-end; padding-top: 10px; padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); }
   .board-new .start-chat { flex: 1; }
   .board-new .new-title { margin: auto; }      /* (centred across too: as wide as its words, app.css) */
-  .board-starting { padding-top: 10px; }
+  .board-starting { padding-top: 6px; }
 }
+@media (max-width: 520px) { .board-head-in { column-gap: 6px; } }
 /* The phone's (no keys to show; the search at 16px: less, and iOS zooms in on it). */
 body:not(.desk) .board-search input { font-size: 16px; }
 body:not(.desk) .ui-key, body:not(.desk) .ui-search-key { display: none; }
@@ -199,6 +200,11 @@ body.new-chat-up:not(.desk) .toast { top: calc(var(--top) + var(--gap)); bottom:
 .missions-task { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 .missions-pr { flex: none; font-size: var(--caption); color: var(--link); text-decoration: none; }
 .missions-when { flex: none; font-size: var(--caption); color: var(--text-muted); }
+@media (max-width: 559px) {
+  .missions-row { flex-wrap: wrap; gap: 4px 8px; }
+  .missions-row .tcard-chip { flex: 1 1 0; min-width: 0; max-width: none; }
+  .missions-task { order: 1; flex: 1 0 100%; }
+}
 @media (prefers-reduced-motion: reduce) {
   .mission, .mission-card, .mission-tick, .mission-bar span, .mission-earned .tpill { animation: none !important; }
 }

@@ -41,7 +41,9 @@ const CHATS = [
   { id: "omarchy-j716s", machine: "amarchy", repo: "omarchy-j716s", name: "j716s", task: "Omarchy: J716s test setup", status: "idle", unseen: true, engine: "chat", path: "/tmp/o",
     said: "Audio step 1 is ready: headphone jack, microphones and the light sensor.", today: T({ goal: "Get Omarchy running natively on the J716s" }) },
   { id: "amarchy-webkit", machine: "amarchy", repo: "amarchy", name: "webkit", task: "WebKit: WebKitGTK spike", status: "idle", engine: "chat", path: "/tmp/w",
-    merged: { n: 9, at: NOW - 600 }, today: T({ goal: "Decide on WebKitGTK", state: "done" }) },
+    merged: { n: 2, at: NOW - 86400 },
+    previews: [{ key: "", name: "", label: "Preview", url: "https://amarchy.tail7d3873.ts.net:5180", run: "npm run dev", state: "stopped" }],
+    today: T({ goal: "Decide on WebKitGTK and verify the native shell", state: "done", links: [{ label: "PR #609 on GitHub", url: "https://github.com/x/y/pull/609" }] }) },
   { id: "docs-guide", machine: "studio", machine_off: true, repo: "docs", name: "guide", task: "Docs: the guide", status: "idle", engine: "chat", path: "/tmp/d",
     today: T({ goal: "Write the guide" }) },
   { id: "amarchy-work", machine: "ja", repo: "amarchy", name: "work", task: "Build: the board", status: "working", engine: "chat", path: "/tmp/b", today: T({ goal: "Make the board" }) },
@@ -63,6 +65,7 @@ const LAYOUTS = { phone: { viewport: { width: 390, height: 844 } }, wide: { view
           const where = `${layout}${as === "name" ? " by name" : ""}`;
           const p = await page(browser, layout, port, { chats: CHATS });
           await p.addInitScript(({ machines, at, as }) => {
+            try { localStorage.setItem("tour", "1"); } catch (e) { /* no storage yet */ }
             const parse = JSON.parse;
             JSON.parse = function (text, ...rest) {
               const v = parse.call(this, text, ...rest);
@@ -75,15 +78,51 @@ const LAYOUTS = { phone: { viewport: { width: 390, height: 844 } }, wide: { view
               return v;
             };
           }, { machines: MACHINES, at, as });
-          await p.goto("/");
+          await p.goto("/#/today");
           // Each card's machine, and whether every card is in its width (a long title cut short with …).
           const marksNow = () => p.evaluate(() => Object.fromEntries([...document.querySelectorAll(".tcard[data-id]")].map((c) => {
             const m = c.querySelector(".ui-machine");
             return [c.dataset.id, m ? { label: m.getAttribute("aria-label"), icon: (m.querySelector(".glyph svg") ? "svg" : ""), text: m.textContent.trim(),
                                          in: m.closest(".tcard-side-one, .tcard-side-top") ? "side" : "elsewhere" } : null];
           })));
-          const fitNow = () => p.evaluate(() => [...document.querySelectorAll(".tcard[data-id]")].every((c) => c.scrollWidth <= c.clientWidth + 1
-            && (!c.querySelector(".tcard-title .task") || getComputedStyle(c.querySelector(".tcard-title .task")).textOverflow === "ellipsis")));
+          const fitNow = () => p.evaluate((isPhone) => {
+            const bad = [];
+            const hit = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+            for (const c of document.querySelectorAll(".tcard[data-id]")) {
+              if (c.scrollWidth > c.clientWidth + 1) bad.push(`${c.dataset.id}:scroll`);
+              const task = c.querySelector(".tcard-title .task");
+              if (task && getComputedStyle(task).textOverflow !== "ellipsis") bad.push(`${c.dataset.id}:ellipsis`);
+              const hd = c.querySelector(".tcard-head");
+              if (!hd) continue;
+              const hr = hd.getBoundingClientRect();
+              if (hr.width === 0) continue;
+              const parts = [...hd.querySelectorAll(":scope > .avatar, :scope > .prio, :scope > .tcard-chip, :scope > .tcard-title, .ui-machine, .tpill")]
+                .map((el) => ({ cls: el.className, r: el.getBoundingClientRect() })).filter((x) => x.r.width > 0 && x.r.height > 0);
+              for (const x of parts) if (x.r.left < hr.left - 1 || x.r.right > hr.right + 1) bad.push(`${c.dataset.id}:bounds(${x.cls})`);
+              for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) {
+                if (hit(parts[i].r, parts[j].r)) bad.push(`${c.dataset.id}:overlap(${parts[i].cls},${parts[j].cls})`);
+              }
+              if (isPhone && !hd.classList.contains("two")) {
+                const chip = hd.querySelector(":scope > .tcard-chip"), title = hd.querySelector(":scope > .tcard-title"), side = hd.querySelector(":scope > .tcard-side-one, :scope > .tpill");
+                if (chip && title && side) {
+                  const cr = chip.getBoundingClientRect(), tr = title.getBoundingClientRect(), sr = side.getBoundingClientRect();
+                  const padL = parseFloat(getComputedStyle(hd).paddingLeft) || 0, padR = parseFloat(getComputedStyle(hd).paddingRight) || 0;
+                  if (Math.abs((cr.top + cr.bottom) / 2 - (sr.top + sr.bottom) / 2) > 6) bad.push(`${c.dataset.id}:meta-row`);
+                  if (tr.top < Math.max(cr.bottom, sr.bottom) - 1) bad.push(`${c.dataset.id}:title-below`);
+                  if (tr.width < (hr.width - padL - padR) * 0.9) bad.push(`${c.dataset.id}:title-width`);
+                }
+                const acts = c.querySelector(".tcard-actions");
+                if (acts) {
+                  const btns = [...acts.querySelectorAll(":scope > .tbtn:not(.quiet):not(.agent-board)")];
+                  const ar = acts.getBoundingClientRect();
+                  const pl = parseFloat(getComputedStyle(acts).paddingLeft) || 0, pr = parseFloat(getComputedStyle(acts).paddingRight) || 0;
+                  if (btns.length && btns[0].getBoundingClientRect().left > ar.left + pl + 2) bad.push(`${c.dataset.id}:actions-left`);
+                  if (btns.length && btns[btns.length - 1].getBoundingClientRect().right < ar.right - pr - 2) bad.push(`${c.dataset.id}:actions-right`);
+                }
+              }
+            }
+            return bad;
+          }, layout === "phone");
           const shot = `${layout}${as === "name" ? "-name" : ""}`;
           // Agents (the tab it opens on): Jaken and Fireship.
           check(where, await until(p, () => board.tab === "agents" && document.querySelectorAll(".today-home-agents .tcard[data-id]").length >= 2, null, 10000), "Agents: Jaken and Fireship");
@@ -106,8 +145,8 @@ const LAYOUTS = { phone: { viewport: { width: 390, height: 844 } }, wide: { view
           const icons = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll(".tcard[data-id] .ui-machine")].map((m) => [m.closest(".tcard").dataset.id, m.dataset.icon])));
           check(where, icons["omarchy-j716s"] === "cloud" && icons["amarchy-plan"] === "cloud" && icons["ja:amarchy-greet"] === "laptop" && icons["studio:docs-guide"] === "tower",
                 `each its own machine's icon: the server's chats the cloud, ja's the laptop (${JSON.stringify(icons)})`);
-          const fit = fitAgents && await fitNow();
-          check(where, fit, "every card in its width, a long title cut short with …");
+          const fit = [...fitAgents, ...(await fitNow())];
+          check(where, fit.length === 0, `every card in its width, no overlap, full-width title and balanced actions on phone (${fit.join(", ")})`);
           await p.screenshot({ path: path.join(SHOTS, `${shot}.png`) });
           // Then lower: the chats on ja, and the one on studio (off).
           await p.evaluate(() => { const c = document.querySelector('.tcard[data-id="ja:amarchy-greet"]'); if (c) c.scrollIntoView({ block: "start" }); });
@@ -126,10 +165,11 @@ const LAYOUTS = { phone: { viewport: { width: 390, height: 844 } }, wide: { view
     // One machine: nothing of it, anywhere.
     const p = await page(browser, "wide", port, { chats: CHATS.filter((c) => c.machine === "amarchy") });
     await p.addInitScript(({ machines }) => {
+      try { localStorage.setItem("tour", "1"); } catch (e) { /* no storage yet */ }
       const parse = JSON.parse;
       JSON.parse = function (text, ...rest) { const v = parse.call(this, text, ...rest); if (v && Array.isArray(v.sessions) && "share" in v) { v.machine = "amarchy"; v.machines = machines; } return v; };
     }, { machines: MACHINES.slice(0, 1) });
-    await p.goto("/");
+    await p.goto("/#/today");
     await until(p, () => document.querySelectorAll(".today-home-agents .tcard[data-id]").length >= 2, null, 10000);
     const none = await p.evaluate(() => !!document.querySelector(".today-home-agents .tcard[data-id]") && !document.querySelector(".ui-machine"));
     await p.click('.board-switch [data-tab="projects"]');

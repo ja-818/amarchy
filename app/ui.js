@@ -397,7 +397,7 @@ function uiPresence(s) {
 function uiPill(text, tone, { long = false, title = null } = {}) {
   const wheel = tone === "working" || tone === "running" ? spinner() : tone === "new" ? beat("tpill-beat", { "aria-hidden": "true" }) : null;
   return h("span", { class: `tpill t-${tone}${long ? " long" : ""}`, title: title || (long ? text : null) },
-    wheel, long ? h("span", { class: "tpill-text" }, text) : text);
+    wheel, h("span", { class: "tpill-text" }, text));
 }
 
 // A chat's work merged (its row's merged: {at, n, via, url, pr, since}), in

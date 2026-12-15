@@ -254,6 +254,7 @@ html { touch-action: manipulation; }
 .avatar.tiny { --avatar-size: var(--avatar-tiny); }
 .tcard-head .avatar { --avatar-size: var(--avatar-card); }
 .tcard-head .avatar.list { --avatar-size: var(--avatar-list); }
+.tcard-head .avatar.tiny { --avatar-size: var(--avatar-tiny); }
 .avatar.head { --avatar-size: var(--avatar-head); }
 .avatar.big { --avatar-size: var(--avatar-big); }
 .avatar.letter { overflow: visible; }
@@ -270,7 +271,7 @@ html { touch-action: manipulation; }
 .tcard-sub .t-accent { color: var(--accent-text); font-weight: 700; }
 .tcard-sub .t-ask { color: var(--warn, var(--warning)); font-weight: 700; }
 .tcard-sub .none { font-style: italic; }
-.tcard-side { flex: none; align-self: stretch; display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: 6px; padding: 2px 0; }
+.tcard-side { flex: 0 1 auto; min-width: 0; max-width: 50%; align-self: stretch; display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: 6px; padding: 2px 0; }
 .tcard-side:has(> :only-child) { justify-content: center; }
 .tcard-time { font-size: 11px; color: var(--text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tcard-time.on { color: var(--unread-bg); font-weight: 700; }
@@ -314,11 +315,11 @@ html { touch-action: manipulation; }
 .ui-machine .glyph { font-size: var(--machine-icon-size); }
 /* On the right, by where it stands: its machine, then its pill (an agent's
    time over its count). */
-.tcard-side-one, .tcard-side-top { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.tcard-side-one, .tcard-side-top { flex: 0 1 auto; min-width: 0; max-width: 100%; display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; overflow: hidden; }
 .tcard-side-one { max-width: 60%; }
 .tcard-side-one .ui-machine, .tcard-side-top .ui-machine { max-width: 14ch; }
-.tcard-side-one .tpill.long { flex: 0 1 auto; min-width: 0; max-width: none; }
-.tcard-side-one .tpill:not(.long), .tcard-side-top .tpill { flex: none; }
+.tcard-side-one .ui-machine.named, .tcard-side-top .ui-machine.named { flex: 0 1 auto; min-width: 0; }
+.tcard-side-one .tpill, .tcard-side-top .tpill { flex: 0 1 auto; min-width: 0; max-width: none; }
 .ui-machine .glyph { flex: none; width: 1.05em; height: 1.05em; display: inline-grid; }
 .ui-machine .glyph svg { width: 100%; height: 100%; display: block; }
 .ui-machine-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -390,11 +391,13 @@ html { touch-action: manipulation; }
 
 /* Where it stands: the reply card's badge. */
 .tpill {
-  flex: none; display: inline-flex; align-items: center; gap: 5px; font-size: var(--caption); font-weight: 700; padding: 2px 9px;
+  flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden;
+  display: inline-flex; align-items: center; gap: 5px; font-size: var(--caption); font-weight: 700; padding: 2px 9px;
   border-radius: var(--pill-radius); white-space: nowrap; color: var(--pill);
   border: var(--pill-border-width) solid color-mix(in srgb, var(--pill) var(--pill-border-mix), transparent);
   background: var(--box-bg);
 }
+.tpill-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tpill.t-ask { --pill: var(--warn, var(--warning)); }
 .tpill.t-late { --pill: var(--danger); }
 .tpill.t-done { --pill: var(--success); }
@@ -414,8 +417,7 @@ html { touch-action: manipulation; }
 }
 .tpill .spinner { width: auto; }
 /* Words that may not fit (Running · what runs): cut short with … */
-.tpill.long { flex: 0 1 auto; min-width: 0; max-width: 50%; }
-.tpill.long .tpill-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tpill.long { max-width: 50%; }
 .tcard > .tcard-text, .tcard > .tcard-q { margin: -4px var(--card-pad-x) 10px; }
 .tcard-text { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
 .tcard-text.muted { color: var(--text-muted); font-size: var(--caption); }
@@ -459,12 +461,49 @@ html { touch-action: manipulation; }
 .tcard.k-task .tcard-title .task { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 .tcard.k-task .tcard-actions { align-items: center; }
 .tcard.k-task > .tcard-text { white-space: pre-line; }      /* (its note's lines as the agent wrote them) */
-/* Narrow (a phone): its agent and its time on a line, its title under them, the card's width. */
+/* Narrow (a phone): a card's metadata (project, machine, pill) sits on one
+   top row, its title gets the card's full width under it (two lines at most),
+   and its actions fill balanced full-width rows instead of ragged right-aligned
+   steps. */
 @media (max-width: 559px) {
-  .tcard.k-task > .tcard-head { flex-wrap: wrap; align-items: center; row-gap: 6px; padding-bottom: 6px; }
-  .tcard.k-task > .tcard-head > .tcard-title { order: 1; flex-basis: 100%; }
-  .tcard.k-task > .tcard-head > .tpill { margin-left: auto; }
-  .tcard.k-task > .tcard-head > .avatar, .tcard.k-task > .tcard-head > .tcard-chip, .tcard.k-task > .tcard-head > .tpill { margin-top: 0; }
+  :root { --card-pad-x: 12px; }
+  .tcard-head:not(.two):has(> :is(.tcard-chip, .avatar, .prio)):has(> :is(.tpill, .tcard-side-one)) {
+    flex-wrap: wrap; align-items: center; gap: 6px 8px;
+  }
+  .tcard-head:not(.two):has(> :is(.tcard-chip, .avatar, .prio)):has(> :is(.tpill, .tcard-side-one)) > .tcard-title {
+    order: 1; flex: 1 0 100%;
+  }
+  .tcard-head:not(.two):has(> :is(.tcard-chip, .avatar, .prio)):has(> :is(.tpill, .tcard-side-one)) > .tcard-title .task {
+    white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+  .tcard.k-task > .tcard-head > .tcard-title .task,
+  .tcard.k-bcard > .tcard-head > .tcard-title .task { -webkit-line-clamp: 3; }
+  .tcard-head:not(.two):has(> :is(.tcard-chip, .avatar, .prio)):has(> :is(.tpill, .tcard-side-one)) > .tcard-chip {
+    flex: 1 1 0; min-width: 0; max-width: none;
+  }
+  .tcard-head:not(.two):has(> :is(.tcard-chip, .avatar, .prio)):has(> :is(.tpill, .tcard-side-one)) > :is(.tpill, .tcard-side-one) {
+    margin-left: auto; max-width: calc(100% - 64px);
+  }
+  .tcard-head:not(.two):has(> .avatar):has(> :is(.tpill, .tcard-side-one)) > :is(.tpill, .tcard-side-one) {
+    max-width: calc(100% - 108px);
+  }
+  .tcard-head:not(.two):has(> .avatar.tiny):has(> :is(.tpill, .tcard-side-one)) > :is(.tpill, .tcard-side-one) {
+    max-width: calc(100% - 92px);
+  }
+  .tcard-head:not(.two) .tpill { padding: 2px 7px; }
+  .tcard-head:not(.two) .tcard-side-one { gap: 6px; }
+  .tcard.k-task > .tcard-head { padding-bottom: 6px; }
+  .tcard.k-task > .tcard-head > :is(.avatar, .tcard-chip, .tpill, .tcard-side-one) { margin-top: 0; }
+  .tcard.k-bcard > .tcard-head > :is(.tcard-chip, .tpill, .tcard-side-one) { margin-top: 0; }
+  .tcard.k-waiting .tcard-title .task {
+    white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+  .tcard-actions { justify-content: flex-start; gap: 8px; }
+  .tcard:not(.k-bcard) .tcard-actions > .tbtn { padding: 6px 11px; }
+  .tcard:not(.k-bcard) .tcard-actions > .tbtn:not(.quiet):not(.agent-board) { flex: 1 1 auto; }
+  .tcard:not(.k-bcard) .tcard-actions > .tbtn.quiet:only-child { margin-left: auto; }
 }
 @media (hover: hover) { .tbtn:hover { border-color: var(--button-hover-border); } }
 .tbtn:active { background: var(--button-press-bg); }
@@ -528,6 +567,7 @@ html.keyed .chat.writing .ui-in { outline: none; }
              font-size: var(--caption); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--section-head);
              /* on a thin ground, a strip as wide as its cards (--float-on) */
              background: var(--float-bg); border: var(--float-border-width) solid var(--float-border); border-radius: var(--card-radius); }
+.tsec-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tsec-count { font-weight: 700; letter-spacing: 0; color: var(--text-muted); opacity: 0.8; }
 .tsec-gap { flex: 1; }
 .tsec-head .tbtn { letter-spacing: 0; text-transform: none; font-size: var(--caption); min-height: var(--control-h-small); padding: 4px 10px; }
@@ -543,7 +583,7 @@ details.tsec[open] > summary .tsec-head::before { transform: rotate(90deg); }
 
 /* The whole card opens it. */
 .tcard[data-id] { cursor: pointer; }
-a.tbtn { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+a.tbtn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; }
 a.tbtn .glyph svg { width: 12px; height: 12px; }
 .tbtn.complete::before { content: "✓"; margin-right: 6px; font-weight: 800; }
 
@@ -679,6 +719,7 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
 .ui-filter-pick-label { min-width: 0; max-width: 18ch; overflow: hidden; text-overflow: ellipsis; }
 .ui-filter-pick-short { display: none; }
 @media (max-width: 520px) {
+  .searchbox { padding: 0 4px 0 10px; gap: 6px; }
   .ui-filter-pick-label { max-width: 11ch; }
   .ui-filter-pick-long { display: none; }
   .ui-filter-pick-short { display: inline; }
@@ -766,16 +807,18 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
 .head-btns { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; }
 .head-btn.more { width: var(--control-h); padding: 0; justify-content: center; font-size: 16px; }
 .phone-head { flex: none; gap: 4px; padding-left: var(--page-pad); padding-right: var(--page-pad); }
+.phone-head .head-btns { gap: 4px; }
 .phone-head .head-btn .label { display: none; }
 .phone-head .head-btn { width: var(--control-h); padding: 0; justify-content: center; }
 .phone-head .head-title .task { font-size: var(--body); }
 .phone-head .head-title { padding: 0 6px; gap: 8px; }
 
 /* Your score (uiScore): the streak's flame and today's missions (a ring to your goal), a button you tap, square as the rest. */
-.ui-score-box { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.ui-score-box { position: relative; display: inline-flex; align-items: center; gap: 6px; flex: none; }
 .ui-score { display: inline-flex; align-items: center; gap: 10px; height: var(--control-h); padding: 0 12px; flex: none;
             border-radius: var(--score-radius); background: var(--score-bg); border: 1px solid var(--score-border);
             color: var(--text); font: inherit; font-size: var(--caption); font-weight: 700; cursor: pointer; }
+@media (max-width: 520px) { .ui-score { gap: 7px; padding: 0 9px; } }
 @media (hover: hover) { .ui-score:hover { border-color: var(--button-hover-border); } }
 .ui-score-streak { display: inline-flex; align-items: center; gap: 4px; color: var(--score-flame); }
 .ui-score-streak .glyph svg { width: 15px; height: 15px; display: block; }
@@ -794,7 +837,14 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
 .ui-ring circle.on { stroke: var(--score-ring); stroke-linecap: round; }
 .ui-ring.full circle.on { stroke: var(--chart-on); }
 .ui-score-flash { display: inline-flex; align-items: center; gap: 4px; font-size: var(--caption); font-weight: 700; color: var(--score-flash);
+                  background: var(--float-bg); border: var(--float-border-width) solid var(--float-border); border-radius: var(--pill-radius);
+                  padding: calc(var(--float-on) * 2px) calc(var(--float-on) * 7px);
                   animation: score-flash 2.6s ease-out both; white-space: nowrap; }
+@media (max-width: 719px) {
+  .ui-score-flash { position: absolute; right: 0; top: calc(100% + 4px); z-index: 6; pointer-events: none;
+                    padding: 2px 8px; background: var(--surface); border: 1px solid color-mix(in srgb, var(--score-flash) 55%, var(--box-border));
+                    box-shadow: 0 4px 12px rgba(0, 0, 0, .28); }
+}
 .ui-score-flash .glyph svg { width: 13px; height: 13px; display: block; }
 @keyframes score-flash { 0% { opacity: 0; transform: translateY(6px) scale(.8); } 12% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .ui-score.risk .ui-score-streak { opacity: .6; } .ui-score-flash { animation: none; } }
@@ -839,13 +889,16 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
 .ui-chart-bar.on .ui-chart-fill { background: var(--chart-on); }
 .ui-chart-bar.on .ui-chart-n, .ui-chart-bar.on .ui-chart-label { color: var(--text); font-weight: 700; }
 /* Narrow (a phone): the chat's name has the room; its project is on its card. */
-@media (max-width: 719px) { .chat-head .head-title .tcard-chip { display: none; } .chat-head .head-state { padding: 0 10px; } }
+@media (max-width: 719px) {
+  .chat-head .head-title .tcard-chip { display: none; }
+  .chat-head .head-state { padding: 0 10px; max-width: 40vw; overflow: hidden; }
+}
 /* Over a chat: its machine by where it stands, as on its card. */
 .chat-head .head-btns > .ui-machine { align-self: center; padding: 0 2px; }
 
 /* ---- a chat's preview: its button (turning while it starts), its sheet
    (ui.js uiPreviewSheet) */
-.tbtn.ui-preview { display: inline-flex; align-items: center; gap: 6px; }
+.tbtn.ui-preview { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .ui-preview .spinner { color: currentColor; }
 .ui-preview.bad { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 50%, var(--button-border)); }
 /* Several: Previews ▾, a dropdown of them. Narrow, its icon and its ▾. */

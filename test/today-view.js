@@ -1197,6 +1197,37 @@ async function phone(browser, port) {
   });
   check(where, kept.was > 0 && kept.now === kept.was, `it scrolls, and keeps its place as the list changes (${JSON.stringify(kept)})`);
   await p.evaluate((chats) => { app.view = { ...app.view, sessions: chats.map((c) => ({ ...c })) }; refresh(); board.scroll.scrollTop = 0; }, CHATS);
+  // Phone cards: metadata on one top row, full-width title under it, balanced
+  // action rows spanning the card, and no sibling overlap inside any head.
+  const phoneLayout = await p.evaluate(() => {
+    const bad = [];
+    const hit = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+    for (const c of document.querySelectorAll(".today-home-projects .tcard[data-id]")) {
+      const hd = c.querySelector(".tcard-head");
+      const hr = hd.getBoundingClientRect();
+      if (hr.width === 0) continue;
+      const padL = parseFloat(getComputedStyle(hd).paddingLeft) || 0, padR = parseFloat(getComputedStyle(hd).paddingRight) || 0;
+      const chip = hd.querySelector(":scope > .tcard-chip"), title = hd.querySelector(":scope > .tcard-title"), side = hd.querySelector(":scope > .tcard-side-one, :scope > .tpill");
+      const parts = [chip, title, side, ...hd.querySelectorAll(".ui-machine")].filter(Boolean).map((el) => ({ cls: el.className, r: el.getBoundingClientRect() }));
+      for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) if (hit(parts[i].r, parts[j].r)) bad.push(`${c.dataset.id}:overlap`);
+      if (chip && title && side) {
+        const cr = chip.getBoundingClientRect(), tr = title.getBoundingClientRect(), sr = side.getBoundingClientRect();
+        if (Math.abs((cr.top + cr.bottom) / 2 - (sr.top + sr.bottom) / 2) > 6) bad.push(`${c.dataset.id}:meta-row`);
+        if (tr.top < Math.max(cr.bottom, sr.bottom) - 1) bad.push(`${c.dataset.id}:title-below`);
+        if (tr.width < (hr.width - padL - padR) * 0.9) bad.push(`${c.dataset.id}:title-width`);
+      }
+      const acts = c.querySelector(".tcard-actions");
+      if (acts) {
+        const btns = [...acts.querySelectorAll(":scope > .tbtn:not(.quiet):not(.agent-board)")];
+        const ar = acts.getBoundingClientRect();
+        const pl = parseFloat(getComputedStyle(acts).paddingLeft) || 0, pr = parseFloat(getComputedStyle(acts).paddingRight) || 0;
+        if (btns.length && btns[0].getBoundingClientRect().left > ar.left + pl + 2) bad.push(`${c.dataset.id}:actions-left`);
+        if (btns.length && btns[btns.length - 1].getBoundingClientRect().right < ar.right - pr - 2) bad.push(`${c.dataset.id}:actions-right`);
+      }
+    }
+    return bad;
+  });
+  check(where, phoneLayout.length === 0, `phone cards: two-row head, full-width title, balanced actions, no overlap (${phoneLayout.join(", ")})`);
   await common(p, where);
   // A card opens its chat, its own screen; Back: the board, where it was, on its tab.
   await tab(p, "projects");
