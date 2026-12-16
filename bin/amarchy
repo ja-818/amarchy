@@ -75,6 +75,12 @@ Sessions:
                                         the same for a chat on another machine of yours (amarchy machines), closed
                                         there as here: its preview stopped first, refused with uncommitted changes
                                         unless --force; --on <machine> after the id says the same
+  amarchy archive [--json] [--repo <project>]
+                                        completed missions kept for 30 days (then gone automatically): revive any
+                                        of them back into an active chat with its full conversation
+  amarchy revive <id> [--on <machine>]  bring an archived mission back to life: recreates its worktree (picking
+                                        up a kept unmerged branch, else fresh off main) and resumes its chat;
+                                        <machine>:<id> revives one on another paired machine
   amarchy rename <title>                name the current session
   amarchy rename --id <id> <title>      the same for another session; --reset instead of a title goes back to the
                                         one made from Claude's title
@@ -589,6 +595,9 @@ SENT_BY = STATE / "sent-by"     # <id>.jsonl: what a script, a timer or another 
 RUN = STATE / "run"             # per project: <repo> its run command, <repo>.json its other saved commands
 PROJECT_ORDER = STATE / "project-order"  # the order your projects come in, one name a line (see project_order)
 CLOSING = STATE / "closing"     # sessions closed but not yet cleaned up (see "reap")
+ARCHIVE = STATE / "archive"     # completed missions kept for ARCHIVE_DAYS before auto-removal (revive)
+ARCHIVE_DAYS = 30
+ARCHIVE_TTL = ARCHIVE_DAYS * 86400
 MISSIONS = STATE / "missions.jsonl"   # every chat completed (closed): when, which, how long it took (missions_view)
 CLAUDE_STATE = STATE / "claude" # per session: its conversation, and what sleep keeps for it (see "sleep")
 SLEEP_AFTER = STATE / "sleep-after"     # minutes idle and open nowhere before a session sleeps, or "off"
@@ -3292,7 +3301,7 @@ def auto_name(repo):
     # under its worktree's folder): a new chat isn't taken for an old one.
     for _ in range(100):
         name = f"{random.choice(ADJECTIVES)}-{random.choice(ANARCHISTS)}"
-        if name not in taken and not has_conversation(WORKTREES / repo / name):
+        if name not in taken and not has_conversation(WORKTREES / repo / name) and not (ARCHIVE / f"{repo}-{name}.json").exists():
             return name
     return f"session-{int(time.time())}"
 
@@ -3473,6 +3482,9 @@ def setup_session(sid):
     s = session(sid)
     if not s:
         return "closed"     # while it was being set up
+    if s.pop("reviving", None):
+        save_session(s)
+        archive_drop(sid)
     set_trust(Path(s["path"]), True)
     host_start(s)       # the terminal beside it, now that the worktree is there
     print(f"  \033[32m✓\033[0m Starting {agent_word(s)}", flush=True)
@@ -5060,6 +5072,7 @@ def close(sid, force=False):
     # Out of the list, and out of reach of everything that reads it (the
     # app, its Claude's hooks, the pane's loop, which then lets its tmux end).
     # The file waits in CLOSING until reap is done with it.
+    archive_save(s)
     CLOSING.mkdir(parents=True, exist_ok=True)
     keep = {k: v for k, v in s.items() if k not in VIEW_FIELDS}
     if force:
@@ -5963,6 +5976,7 @@ def cmd_reap(sid):
 
     def keep_open():
         # Back in the list rather than lost.
+        archive_drop(sid)
         save_session(s)
         f.unlink(missing_ok=True)
         (CLOSING / f"{sid}.lock").unlink(missing_ok=True)
@@ -6106,6 +6120,727 @@ def close_on(name, sid, force=False, hops=0):
     if status == 409 and isinstance(d.get("changes"), int) and d["changes"] > 0 and not force:
         return fail(f"{key}: uncommitted changes (amarchy close {key} --force discards them)")
     return fail(f"{key}: {d.get('error') or f'{label} said no ({status})'}")
+
+
+# ------------------------------------------------------------------ archive
+#
+# Completed missions are archived in ARCHIVE (<id>.json + hardlinked <id>.jsonl)
+# for ARCHIVE_DAYS (30 days), then removed automatically. Archiving uses a
+# hardlink to the conversation transcript (zero extra disk space, falling back
+# to a copy across filesystems) so Claude Code's own 30-day cleanup cannot wipe
+# a mission before its 30 days from completion are up. Reviving recreates the
+# worktree at the same path (reattaching a kept unmerged branch, else cutting a
+# fresh branch off main), restores claude_dir and the transcript if needed, and
+# resumes the native conversation (Claude --resume, Gemini session/resume, or
+# Codex thread/resume).
+
+_archive_cache = {"stamp": None, "records": []}
+_archive_pruned_at = 0.0
+ARCHIVE_PRUNE_EVERY = 3600
+
+
+def archive_id_ok(sid):
+    return isinstance(sid, str) and re.fullmatch(r"[\w][\w.-]{0,119}", sid) is not None
+
+
+def archive_link(src, dst):
+    """Keep src's transcript at dst with zero extra disk space (hardlink,
+    falling back to a copy across filesystems)."""
+    src, dst = Path(src), Path(dst)
+    if not src.is_file():
+        return False
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dst.with_name(f".{dst.name}.{os.getpid()}")
+    tmp.unlink(missing_ok=True)
+    try:
+        os.link(src, tmp)
+    except OSError:
+        try:
+            shutil.copy2(src, tmp)
+        except OSError:
+            tmp.unlink(missing_ok=True)
+            return False
+    try:
+        os.replace(tmp, dst)
+        return True
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        return False
+
+
+def archive_drop(sid):
+    """Remove an archived mission (revived, or a failed close kept it open)."""
+    if not archive_id_ok(sid):
+        return
+    for ext in (".json", ".jsonl"):
+        (ARCHIVE / f"{sid}{ext}").unlink(missing_ok=True)
+    _archive_cache["stamp"] = None
+
+
+def archive_codex_uuids():
+    """The thread UUIDs Codex still has on disk (for backfilling past missions)."""
+    out = set()
+    root = codex_home() / "sessions"
+    if not root.is_dir():
+        return out
+    try:
+        for f in root.rglob("*.jsonl"):
+            m = re.search(r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})", f.name)
+            if m:
+                out.add(m.group(1))
+    except OSError:
+        pass
+    return out
+
+
+def archive_detect_harness(conv, f, codex_uuids=None):
+    """Guess a backfilled mission's harness from its conversation files."""
+    if conv and agy_conversation_file(conv).exists():
+        return "gemini"
+    if conv and codex_uuids is not None and conv in codex_uuids:
+        return "codex"
+    if f and f.is_file():
+        try:
+            with open(f, "rb") as fh:
+                head = fh.read(4096).decode("utf-8", errors="ignore")
+            low = head.lower()
+            if '"model":"gpt-' in low or '"model": "gpt-' in low or '"model":"codex' in low:
+                return "codex"
+            if "gemini" in low and "antigravity" in low:
+                return "gemini"
+        except OSError:
+            pass
+    return "claude"
+
+
+def archive_tail_info(f):
+    """Fast summary from the end of a transcript file: (said, said_at, goal, goal_state)."""
+    said, said_at, goal, goal_state = "", 0, "", ""
+    if not f or not f.is_file():
+        return said, said_at, goal, goal_state
+    try:
+        with open(f, "rb") as fh:
+            size = fh.seek(0, 2)
+            start = max(0, size - 65536)
+            fh.seek(start)
+            if start > 0:
+                fh.readline()
+            data = fh.read()
+    except OSError:
+        return said, said_at, goal, goal_state
+    for line in reversed(data.splitlines()):
+        if not line.strip() or b'"assistant"' not in line:
+            continue
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(r, dict) or r.get("type") != "assistant" or r.get("isSidechain"):
+            continue
+        content = (r.get("message") or {}).get("content") if isinstance(r.get("message"), dict) else None
+        if isinstance(content, list):
+            text = "\n".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
+        elif isinstance(content, str):
+            text = content
+        else:
+            text = ""
+        if not text.strip():
+            continue
+        if not goal:
+            g = reply_goal(text)
+            if g:
+                goal, goal_state = g.get("goal") or "", g.get("state") or ""
+        if not said:
+            clean = plain_links(without_goal(text))
+            first = " ".join(clean.split())
+            if first:
+                said = first[:240]
+                said_at = int(timestamp(r) or 0)
+        if said and goal:
+            break
+    return said, said_at, goal, goal_state
+
+
+def archive_save(s):
+    """Snapshot a mission as it closes so it can be read and revived for
+    ARCHIVE_DAYS days. Agents and setup-only sessions are not archived."""
+    if not isinstance(s, dict) or s.get("setup") or is_agent(s):
+        return None
+    sid = s.get("id")
+    if not archive_id_ok(sid):
+        return None
+    now = int(time.time())
+    try:
+        task = session_task(s, "")
+    except Exception:
+        task = s.get("title") or s.get("name") or sid
+    try:
+        ct = claude_title(s, "")
+    except Exception:
+        ct = ""
+    try:
+        words = last_words(s)
+    except Exception:
+        words = {}
+    try:
+        rep = chat_reply(s)
+    except Exception:
+        rep = {}
+    conv = conversation_id(sid)
+    src = transcript(s) or latest_conversation(s)
+    if src and not conv:
+        conv = src.stem
+    cdir = claude_dir(sid)
+    try:
+        chosen = json.loads((cdir / "chosen.json").read_text())
+        if not isinstance(chosen, dict):
+            chosen = {}
+    except (OSError, ValueError):
+        chosen = {}
+    gemini_prompts = 0
+    try:
+        gemini_prompts = int((cdir / "gemini-prompts").read_text().strip() or 0)
+    except (OSError, ValueError):
+        pass
+    codex_turns = []
+    try:
+        d = json.loads((cdir / "codex-turns.json").read_text())
+        if isinstance(d, list):
+            codex_turns = [str(x) for x in d][-2000:]
+    except (OSError, ValueError):
+        pass
+    saved_ct = ""
+    try:
+        saved_ct = (cdir / "title").read_text().strip()
+    except OSError:
+        pass
+    merges_n = len((merges_read().get(sid) or {}).get("merges") or [])
+    previews = [preview_stored(p) for p in (s.get("previews") or []) if isinstance(p, dict)]
+    ARCHIVE.mkdir(parents=True, exist_ok=True)
+    has_jsonl = archive_link(src, ARCHIVE / f"{sid}.jsonl") if src else False
+    rec = {
+        "id": sid,
+        "repo": s.get("repo", ""),
+        "name": s.get("name", ""),
+        "branch": s.get("branch") or s.get("name", ""),
+        "base": s.get("base", ""),
+        "path": s.get("path", ""),
+        "title": s.get("title") or "",
+        "task": task or s.get("name") or sid,
+        "claude_title": saved_ct or ct,
+        "created": int(s.get("created") or 0),
+        "archived_at": now,
+        "merged": merges_n,
+        "harness": harness(s),
+        "engine": engine(s),
+        "conversation": conv,
+        "model": chosen.get("model") if isinstance(chosen.get("model"), str) else "",
+        "effort": chosen.get("effort") if isinstance(chosen.get("effort"), str) else "",
+        "mode": chosen.get("mode") if isinstance(chosen.get("mode"), str) else "",
+        "by": s.get("by") or "",
+        "previews": previews,
+        "said": (words.get("said") or "")[:240],
+        "said_at": int(words.get("said_at") or rep.get("at") or 0),
+        "goal": rep.get("goal") or "",
+        "goal_state": rep.get("state") or "",
+        "gemini_prompts": gemini_prompts,
+        "codex_turns": codex_turns,
+        "has_transcript": bool(has_jsonl or (src and src.is_file())),
+    }
+    try:
+        write_file(ARCHIVE / f"{sid}.json", json.dumps(rec))
+        _archive_cache["stamp"] = None
+    except OSError as e:
+        print(f"amarchy: couldn't archive {sid}: {e}", file=sys.stderr)
+        return None
+    return rec
+
+
+def archive_backfill(now=None):
+    """Import completed missions from the last ARCHIVE_DAYS days recorded in
+    MISSIONS whose transcripts still survive on disk. Runs once per state dir."""
+    marker = ARCHIVE / ".backfilled"
+    if marker.exists():
+        return 0
+    now = int(time.time() if now is None else now)
+    cutoff = now - ARCHIVE_TTL
+    ARCHIVE.mkdir(parents=True, exist_ok=True)
+    files = sorted(STATE.glob("missions-backup-*/missions.jsonl")) + ([MISSIONS] if MISSIONS.exists() else [])
+    recent = {}
+    for mf in files:
+        try:
+            lines = mf.read_text().splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            if not line.strip():
+                continue
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(r, dict) or r.get("kind") or not r.get("id") or not r.get("repo"):
+                continue
+            at = int(r.get("at") or 0)
+            sid = r["id"]
+            if at >= cutoff and archive_id_ok(sid):
+                prev = recent.get(sid)
+                if not prev or at >= int(prev.get("at") or 0):
+                    recent[sid] = r
+    active = {f.stem for f in SESSIONS.glob("*.json")} if SESSIONS.is_dir() else set()
+    closing = {f.stem for f in CLOSING.glob("*.json")} if CLOSING.is_dir() else set()
+    codex_uuids = archive_codex_uuids()
+    imported = 0
+    for sid, r in recent.items():
+        if sid in active or sid in closing or (ARCHIVE / f"{sid}.json").exists():
+            continue
+        repo = str(r.get("repo") or "")
+        prefix = repo + "-"
+        name = sid[len(prefix):] if sid.startswith(prefix) else sid
+        wpath = WORKTREES / repo / name
+        pdir = projects_dir(wpath)
+        jsonls = sorted(pdir.glob("*.jsonl"), key=lambda p: p.stat().st_mtime) if pdir.is_dir() else []
+        if not jsonls:
+            continue
+        latest = jsonls[-1]
+        conv = latest.stem
+        h = archive_detect_harness(conv, latest, codex_uuids)
+        said, said_at, goal, goal_state = archive_tail_info(latest)
+        linked = archive_link(latest, ARCHIVE / f"{sid}.jsonl")
+        rec = {
+            "id": sid,
+            "repo": repo,
+            "name": name,
+            "branch": name,
+            "base": "",
+            "path": str(wpath),
+            "title": "",
+            "task": str(r.get("task") or "") or name,
+            "claude_title": "",
+            "created": int(r.get("created") or 0),
+            "archived_at": int(r.get("at") or now),
+            "merged": int(r.get("merged") or 0),
+            "harness": h,
+            "engine": "chat",
+            "conversation": conv,
+            "model": "",
+            "effort": "",
+            "mode": "",
+            "by": "",
+            "previews": [],
+            "said": said,
+            "said_at": said_at,
+            "goal": goal,
+            "goal_state": goal_state,
+            "gemini_prompts": 0,
+            "codex_turns": [],
+            "has_transcript": bool(linked or latest.is_file()),
+            "backfilled": True,
+        }
+        try:
+            write_file(ARCHIVE / f"{sid}.json", json.dumps(rec))
+            imported += 1
+        except OSError:
+            pass
+    try:
+        write_file(marker, f"{now}\n")
+    except OSError:
+        pass
+    _archive_cache["stamp"] = None
+    return imported
+
+
+def archive_prune(now=None):
+    """Delete archived missions older than ARCHIVE_DAYS days and orphan transcripts."""
+    global _archive_pruned_at
+    now = int(time.time() if now is None else now)
+    _archive_pruned_at = float(now)
+    if not ARCHIVE.is_dir():
+        return 0
+    cutoff = now - ARCHIVE_TTL
+    removed = 0
+    kept = set()
+    for f in list(ARCHIVE.glob("*.json")):
+        sid = f.stem
+        try:
+            rec = json.loads(f.read_text())
+        except (OSError, ValueError):
+            f.unlink(missing_ok=True)
+            (ARCHIVE / f"{sid}.jsonl").unlink(missing_ok=True)
+            removed += 1
+            continue
+        at = int((rec.get("archived_at") if isinstance(rec, dict) else 0) or 0)
+        if at < cutoff:
+            f.unlink(missing_ok=True)
+            (ARCHIVE / f"{sid}.jsonl").unlink(missing_ok=True)
+            removed += 1
+        else:
+            kept.add(sid)
+    for f in list(ARCHIVE.glob("*.jsonl")):
+        if f.stem not in kept:
+            f.unlink(missing_ok=True)
+    if removed:
+        _archive_cache["stamp"] = None
+    return removed
+
+
+def archive_records(now=None):
+    """All live (non-expired, non-active) archived records, cached by ARCHIVE dir stamp."""
+    now_i = int(time.time() if now is None else now)
+    if not (ARCHIVE / ".backfilled").exists():
+        archive_backfill(now_i)
+    if now is not None or time.time() - _archive_pruned_at >= ARCHIVE_PRUNE_EVERY:
+        archive_prune(now_i)
+    if not ARCHIVE.is_dir():
+        return []
+    try:
+        st_dir = ARCHIVE.stat()
+        files = sorted(ARCHIVE.glob("*.json"))
+        stamp = (st_dir.st_mtime_ns, len(files))
+    except OSError:
+        return []
+    if _archive_cache["stamp"] != stamp:
+        recs = []
+        for f in files:
+            try:
+                r = json.loads(f.read_text())
+            except (OSError, ValueError):
+                continue
+            if isinstance(r, dict) and archive_id_ok(r.get("id")):
+                recs.append(r)
+        recs.sort(key=lambda r: (-(int(r.get("archived_at") or 0)), r["id"]))
+        _archive_cache.update(stamp=stamp, records=recs)
+    cutoff = now_i - ARCHIVE_TTL
+    active = {f.stem for f in SESSIONS.glob("*.json")} if SESSIONS.is_dir() else set()
+    return [r for r in _archive_cache["records"] if int(r.get("archived_at") or 0) >= cutoff and r["id"] not in active]
+
+
+def archive_summary(now=None):
+    """Compact archive summary for app_watch / board_view (hundreds of bytes, not full rows)."""
+    recs = archive_records(now)
+    by_repo = {}
+    for r in recs:
+        repo = r.get("repo") or ""
+        if repo:
+            by_repo[repo] = by_repo.get(repo, 0) + 1
+    sig_src = "|".join(f"{r['id']}:{r.get('archived_at', 0)}" for r in recs[:20]) + f"|{len(recs)}"
+    sig = hashlib.sha1(sig_src.encode()).hexdigest()[:12] if recs else ""
+    return {"count": len(recs), "by_repo": by_repo, "sig": sig, "days": ARCHIVE_DAYS}
+
+
+def archive_repo_branches(repos):
+    """Local branches per repo, checked once per repo (never once per archived mission)."""
+    out = {}
+    for repo in repos:
+        if not repo or repo in out:
+            continue
+        rd = WORK / repo
+        if not (rd / ".git").exists():
+            out[repo] = set()
+            continue
+        r = sh("git", "for-each-ref", "--format=%(refname:short)", "refs/heads/", cwd=rd)
+        out[repo] = set(r.stdout.splitlines()) if r.returncode == 0 else set()
+    return out
+
+
+def archive_transcript_file(rec):
+    """The transcript file of an archived mission: our archive copy first, else Claude's folder."""
+    if not isinstance(rec, dict) or not archive_id_ok(rec.get("id")):
+        return None
+    f = ARCHIVE / f"{rec['id']}.jsonl"
+    if f.is_file():
+        return f
+    conv = rec.get("conversation") or ""
+    path = rec.get("path") or ""
+    if conv and path:
+        p = projects_dir(path) / f"{conv}.jsonl"
+        if p.is_file():
+            return p
+    return None
+
+
+def archive_row(rec, branches=None, crew=None, machine=None):
+    """Public summary of one archived mission, for API, UI, and CLI."""
+    repo = rec.get("repo") or ""
+    branch = rec.get("branch") or rec.get("name") or ""
+    has_branch = branch in (branches.get(repo) or set()) if branches is not None else False
+    archived_at = int(rec.get("archived_at") or 0)
+    owner = mission_owner(rec, crew) if rec.get("by") else ""
+    return {
+        "id": rec["id"],
+        "repo": repo,
+        "name": rec.get("name") or "",
+        "branch": branch,
+        "task": rec.get("task") or rec.get("title") or rec.get("name") or rec["id"],
+        "title": rec.get("title") or "",
+        "claude_title": rec.get("claude_title") or "",
+        "harness": rec.get("harness") if rec.get("harness") in ("gemini", "codex") else "claude",
+        "created": int(rec.get("created") or 0),
+        "archived_at": archived_at,
+        "expires_at": archived_at + ARCHIVE_TTL,
+        "merged": int(rec.get("merged") or 0),
+        "said": rec.get("said") or "",
+        "said_at": int(rec.get("said_at") or 0),
+        "goal": rec.get("goal") or "",
+        "goal_state": rec.get("goal_state") or "",
+        "has_branch": has_branch,
+        "has_transcript": bool(archive_transcript_file(rec)),
+        "by": rec.get("by") or "",
+        "owner": owner,
+        "machine": machine or machine_name(),
+    }
+
+
+def archive_list(repo=None, now=None):
+    """Every archived mission on this machine (newest archived first), optionally for one repo."""
+    recs = archive_records(now)
+    if repo:
+        recs = [r for r in recs if r.get("repo") == repo]
+    branches = archive_repo_branches({r.get("repo") or "" for r in recs})
+    crew = team()
+    me = machine_name()
+    return [archive_row(r, branches, crew, me) for r in recs]
+
+
+def archive_read(sid, now=None):
+    """One archived mission record by id, or None if missing, expired, or active."""
+    if not archive_id_ok(sid) or session(sid):
+        return None
+    if not (ARCHIVE / ".backfilled").exists():
+        archive_backfill(now)
+    f = ARCHIVE / f"{sid}.json"
+    try:
+        rec = json.loads(f.read_text())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(rec, dict) or rec.get("id") != sid:
+        return None
+    now_i = int(time.time() if now is None else now)
+    if int(rec.get("archived_at") or 0) < now_i - ARCHIVE_TTL:
+        archive_drop(sid)
+        return None
+    return rec
+
+
+def archive_transcript(sid):
+    """The latest APP_CHUNK whole turns of an archived mission's conversation."""
+    rec = archive_read(sid)
+    if not rec:
+        return None
+    branches = archive_repo_branches({rec.get("repo") or ""})
+    item = archive_row(rec, branches, team(), machine_name())
+    f = archive_transcript_file(rec)
+    if not f:
+        return {"item": item, "items": [], "start": 0}
+    try:
+        with open(f, "rb") as fh:
+            end = fh.seek(0, 2)
+            last = turn_start(fh, end)
+            start = turn_start(fh, line_start(fh, end - APP_CHUNK))
+            if start >= last > 0:
+                start = turn_start(fh, last)
+        items = app_items(read_records(f, start, end), rec, turns_hidden(rec))
+    except OSError:
+        items, start = [], 0
+    return {"item": item, "items": items, "start": start}
+
+
+def archive_earlier(sid, before):
+    """Earlier messages of an archived mission's conversation before byte offset."""
+    rec = archive_read(sid)
+    if not rec or before <= 0:
+        return [], 0
+    f = archive_transcript_file(rec)
+    if not f:
+        return [], 0
+    try:
+        with open(f, "rb") as fh:
+            start = turn_start(fh, line_start(fh, before - APP_CHUNK))
+        return app_items(read_records(f, start, before), rec, turns_hidden(rec)), start
+    except OSError:
+        return [], 0
+
+
+def archive_image(sid, rec_id, n):
+    """The n-th image of a message in an archived mission's transcript."""
+    rec = archive_read(sid)
+    f = archive_transcript_file(rec) if rec else None
+    return transcript_image_in(f, rec_id, n)
+
+
+def search_archived(q):
+    """Fast metadata + last-reply search across archived missions."""
+    words = [w for w in (q or "").lower().split() if w][:8]
+    if not words:
+        return []
+    recs = archive_records()
+    matched = []
+    for r in recs:
+        hay = " ".join(str(r.get(k) or "") for k in ("task", "title", "claude_title", "repo", "name", "branch", "goal", "said")).lower()
+        if not all(w in hay for w in words):
+            continue
+        name = " ".join(str(r.get(k) or "") for k in ("task", "title", "claude_title", "repo", "name", "branch")).lower()
+        in_name = all(w in name for w in words)
+        matched.append((not in_name, -(int(r.get("archived_at") or 0)), r))
+    matched.sort(key=lambda x: (x[0], x[1]))
+    top = [x[2] for x in matched[:SEARCH_MAX]]
+    branches = archive_repo_branches({r.get("repo") or "" for r in top})
+    crew = team()
+    me = machine_name()
+    return [archive_row(r, branches, crew, me) for r in top]
+
+
+def archive_revive(sid, start=True):
+    """Bring an archived mission back to life: restores its transcript and
+    claude_dir state, recreates its session row (setup=True, reviving=True) so
+    make_worktree reattaches a kept unmerged branch or cuts a fresh branch off
+    main, and starts its chat engine to resume the conversation. Returns
+    (sid, None) or (None, error)."""
+    if not archive_id_ok(sid):
+        return None, f"No archived mission {sid!r}"
+    if session(sid):
+        return None, "That mission is already active"
+    # If the user revives a moment after completing, wait briefly for reap to finish.
+    deadline = time.time() + 5.0
+    while (CLOSING / f"{sid}.json").exists() and time.time() < deadline:
+        time.sleep(0.1)
+    if (CLOSING / f"{sid}.json").exists():
+        return None, "Still finishing closing — try again in a moment"
+    rec = archive_read(sid)
+    if not rec:
+        return None, f"No archived mission {sid!r} (it may have expired after {ARCHIVE_DAYS} days)"
+    repo = rec.get("repo") or ""
+    repo_dir = WORK / repo
+    if not repo or not (repo_dir / ".git").exists():
+        return None, f"Project {repo!r} isn't on this machine"
+    name = rec.get("name") or (sid[len(repo) + 1:] if sid.startswith(repo + "-") else sid)
+    branch = rec.get("branch") or name
+    path = Path(rec.get("path") or (WORKTREES / repo / name))
+    base = rec.get("base") or default_base(repo_dir)
+    if base and sh("git", "rev-parse", "--verify", "--quiet", base, cwd=repo_dir).returncode != 0:
+        base = default_base(repo_dir)
+    conv = rec.get("conversation") or ""
+    arch_jsonl = ARCHIVE / f"{sid}.jsonl"
+    if conv:
+        dst = projects_dir(path) / f"{conv}.jsonl"
+        if not dst.is_file() and arch_jsonl.is_file():
+            archive_link(arch_jsonl, dst)
+        set_conversation_id(sid, conv)
+    cdir = claude_dir(sid)
+    chosen = {k: rec[k] for k in ("model", "effort", "mode") if isinstance(rec.get(k), str) and rec[k]}
+    if chosen:
+        write_file(cdir / "chosen.json", json.dumps(chosen))
+    if rec.get("claude_title"):
+        write_file(cdir / "title", rec["claude_title"])
+    if rec.get("harness") == "gemini" and rec.get("gemini_prompts"):
+        write_file(cdir / "gemini-prompts", str(int(rec["gemini_prompts"])))
+    if rec.get("harness") == "codex" and rec.get("codex_turns"):
+        write_file(cdir / "codex-turns.json", json.dumps(rec["codex_turns"]))
+    s = {
+        "id": sid,
+        "repo": repo,
+        "name": name,
+        "branch": branch,
+        "base": base,
+        "path": str(path),
+        "created": int(rec.get("created") or time.time()),
+        "setup": True,
+        "reviving": True,
+        "engine": rec.get("engine") or "chat",
+    }
+    if rec.get("harness") in ("gemini", "codex"):
+        s["harness"] = rec["harness"]
+    if rec.get("title"):
+        s["title"] = rec["title"]
+    elif rec.get("backfilled") and rec.get("task") and rec["task"] != name:
+        s["title"] = rec["task"]
+    if rec.get("by"):
+        s["by"] = rec["by"]
+    if isinstance(rec.get("previews"), list) and rec["previews"]:
+        s["previews"] = [preview_stored(p) for p in rec["previews"] if isinstance(p, dict)]
+    save_session(s)
+    STATUS.mkdir(parents=True, exist_ok=True)
+    (STATUS / sid).write_text("idle")
+    mark_seen(sid)
+    _archive_cache["stamp"] = None
+    if start:
+        host_start(s)
+    return sid, None
+
+
+def cmd_archive(args):
+    """amarchy archive [--json] [--repo <project>]: list archived missions (kept 30 days)."""
+    as_json, repo = False, None
+    it = iter(args)
+    for a in it:
+        if a == "--json":
+            as_json = True
+        elif a == "--repo" or a.startswith("--repo="):
+            repo = a.split("=", 1)[1] if "=" in a else next(it, None)
+            if not repo:
+                return fail("--repo takes a project name")
+        else:
+            return fail(f"unexpected argument {a!r}\n{usage('archive')}")
+    items = archive_list(repo=repo)
+    if as_json:
+        print(json.dumps(items, indent=2))
+        return 0
+    if not items:
+        print("No archived missions.")
+        return 0
+    now = int(time.time())
+    for a in items:
+        left_days = max(0, int((a["expires_at"] - now + 86399) // 86400))
+        mark = "merged" if a["merged"] else ("branch kept" if a["has_branch"] else "closed")
+        print(f"{a['id']:<36} {a['repo']:<14} {left_days:>2}d left  [{mark}]  {a['task']}")
+    return 0
+
+
+def revive_on(name, sid):
+    """amarchy revive <machine>:<id>: revive an archived mission on another paired machine."""
+    m = machine_find(name)
+    if not m:
+        return fail(f"no machine {name} is paired with this one (amarchy machines lists them)")
+    if not archive_id_ok(sid):
+        return fail(f"No archived mission {name}:{sid!r}")
+    try:
+        status, d = peer_json(m, "POST", f"/api/archive/{urllib.parse.quote(sid, safe='')}/revive", {}, timeout=60)
+    except PeerError as e:
+        return fail(f"{m['label']} is off: {e}")
+    if status == 200:
+        print(f"{name}:{sid}")
+        return 0
+    label = m["label"]
+    return fail(f"{name}:{sid}: {d.get('error') or f'{label} said no ({status})'}")
+
+
+def cmd_revive(args):
+    """amarchy revive <id> [--on <machine>]: bring an archived mission back to life."""
+    on, rest = None, []
+    it = iter(args)
+    for a in it:
+        if a == "--on" or a.startswith("--on="):
+            on = a.split("=", 1)[1] if "=" in a else next(it, None)
+            if not on:
+                return fail("--on needs a machine (amarchy machines lists them)")
+        else:
+            rest.append(a)
+    if len(rest) != 1:
+        print(usage("revive"), file=sys.stderr)
+        return 1
+    sid = rest[0]
+    if ":" in sid:
+        where, _, sid = sid.rpartition(":")
+        if on and on != where:
+            return fail(f"{where}:{sid} is on {where}, not {on}")
+        on = where
+    if on and on != machine_name():
+        return revive_on(on, sid)
+    revived, err = archive_revive(sid)
+    if err:
+        return fail(f"{sid}: {err}")
+    print(revived)
+    return 0
 
 
 def cmd_rename(args):
@@ -12484,10 +13219,9 @@ def app_upload(s, data):
     return {"path": str(f.relative_to(root)), "full": str(f), "size": len(raw)}
 
 
-def transcript_image(s, rec, n):
-    """The n-th image of a message in the session's conversation (rec: its
-    uuid): (media type, bytes), or None."""
-    f = transcript(s)
+def transcript_image_in(f, rec, n):
+    """The n-th image of a message in transcript file f (rec: its uuid):
+    (media type, bytes), or None."""
     if not f or not re.fullmatch(r"[\w-]{8,80}", rec):
         return None
     key = rec.encode()
@@ -12513,6 +13247,12 @@ def transcript_image(s, rec, n):
     except (OSError, ValueError):
         return None
     return None
+
+
+def transcript_image(s, rec, n):
+    """The n-th image of a message in the session's conversation (rec: its
+    uuid): (media type, bytes), or None."""
+    return transcript_image_in(transcript(s), rec, n)
 
 
 def chat_answer(s, request):
@@ -14121,7 +14861,7 @@ def app_watch(st):
                     "models": known_models() + (gemini_models() if agy_path() else []) + (codex_models() if codex_path() else []),
                     "gemini": gemini_state(), "codex": codex_state(), "share": share_state(),
                     "engine_problem": protocol_problem(), "today": today_view(), "needs": needs_you(ss),
-                    "missions": missions_view(), "ghostty": ghostty_here(), "moved": moved_shared(),
+                    "missions": missions_view(), "archived": archive_summary(), "ghostty": ghostty_here(), "moved": moved_shared(),
                     # A cloud machine (track F): the ones made here, and this machine's sign-ins.
                     "cloud": cloud_view(), "signin": {"claude": signin_brief("claude"), "github": signin_brief("github"),
                                                          "google": signin_brief("google"), "openai": signin_brief("openai")}}
@@ -18153,7 +18893,7 @@ class Peers:
         self.saved_at[name] = time.time()
         try:
             write_file(PEERS_SEEN / f"{name}.json", json.dumps(
-                {**{k: now.get(k) for k in ("hello", "sessions", "projects", "tasks", "boards", "moved", "at")}, "on": bool(now.get("on"))}))
+                {**{k: now.get(k) for k in ("hello", "sessions", "projects", "tasks", "boards", "moved", "archived", "at")}, "on": bool(now.get("on"))}))
         except OSError:
             pass
 
@@ -18250,7 +18990,8 @@ class Peers:
                                     projects=got.get("projects") or [], tasks=got.get("tasks") or [],
                                     boards=got.get("boards") if isinstance(got.get("boards"), list) else None,
                                     moved=[r for r in got.get("moved") or [] if isinstance(r, dict)
-                                           and isinstance(r.get("from"), str) and isinstance(r.get("to"), str)])
+                                           and isinstance(r.get("from"), str) and isinstance(r.get("to"), str)],
+                                    archived=got.get("archived") if isinstance(got.get("archived"), dict) else None)
                         if hello_now.get("label") and hello_now["label"] != m["label"]:
                             try:
                                 machine_keep({**m, "label": hello_now["label"]})
@@ -18277,7 +19018,7 @@ def peer_state(view):
     the ones it shows from others), its projects and its agents' tasks."""
     return {"machine": hello(), "sessions": view.get("sessions") or [], "projects": view.get("projects") or [],
             "tasks": (view.get("today") or {}).get("tasks") or [], "boards": (view.get("today") or {}).get("boards") or [],
-            "moved": view.get("moved") or []}
+            "moved": view.get("moved") or [], "archived": view.get("archived") or {"count": 0, "by_repo": {}, "sig": "", "days": ARCHIVE_DAYS}}
 
 
 def boards_of_tasks(tasks):
@@ -18383,9 +19124,21 @@ def board_view(st):
             sessions.append({**row, "id": to_id, "machine": where, "moved_from": r["from"]})
             board_keys.add(to)
     # What needs you: not a chat on a machine that's off (nothing to answer it with until it's back).
+    arch_own = view.get("archived") if isinstance(view.get("archived"), dict) else {"count": 0, "by_repo": {}, "sig": "", "days": ARCHIVE_DAYS}
+    arch_count = int(arch_own.get("count") or 0)
+    arch_repos = dict(arch_own.get("by_repo") or {})
+    arch_sigs = [f"{me}:{arch_own.get('sig') or ''}"]
+    for name, p in peers.items():
+        if name in paired and p.get("on") and not p.get("update") and isinstance(p.get("archived"), dict):
+            pa = p["archived"]
+            arch_count += int(pa.get("count") or 0)
+            for rk, rv in (pa.get("by_repo") or {}).items():
+                arch_repos[rk] = arch_repos.get(rk, 0) + int(rv or 0)
+            arch_sigs.append(f"{name}:{pa.get('sig') or ''}")
     waiting = [{"id": i["id"], "machine": i["machine"], "chat": f"{i['machine']}:{i['chat']}", "kind": i["kind"], "text": i["text"],
                 "pictures": i.get("pictures") or 0, "at": i["at"]} for i in outbox_list()]
     board = {**view, "sessions": sessions, "machine": me, "machines": machines, "merges": True, "machines_as": machines_as(),
+             "archived": {"count": arch_count, "by_repo": arch_repos, "sig": "|".join(arch_sigs), "days": ARCHIVE_DAYS},
              "outbox": waiting,
              "dictation": dictate_view(st, view.get("dictation") or dictate_status()),
              "needs": needs_you([s for s in sessions if not s.get("machine_off")]),
@@ -18537,7 +19290,7 @@ def outbox_tend(st):
 def peers_search(st, q, timeout=4):
     """What was said in the chats of every paired machine that's on, with
     each result's machine (the home's search)."""
-    found, ms = [], {m["name"]: m for m in machines_read()}
+    found, arch, ms = [], [], {m["name"]: m for m in machines_read()}
     on = [ms[n] for n, p in st.peers.snapshot().items() if p.get("on") and n in ms]
 
     def ask(m):
@@ -18547,6 +19300,27 @@ def peers_search(st, q, timeout=4):
             return
         if status == 200:
             found.extend({**r, "machine": m["name"]} for r in d.get("results") or [] if isinstance(r, dict) and r.get("id"))
+            arch.extend({**r, "machine": m["name"]} for r in d.get("archived") or [] if isinstance(r, dict) and r.get("id"))
+    ts = [threading.Thread(target=ask, args=(m,), daemon=True) for m in on]
+    for t_ in ts:
+        t_.start()
+    for t_ in ts:
+        t_.join(timeout + 1)
+    return list(found), list(arch)
+
+
+def peers_archive(st, timeout=4):
+    """Archived missions from every paired machine that's on."""
+    found, ms = [], {m["name"]: m for m in machines_read()}
+    on = [ms[n] for n, p in st.peers.snapshot().items() if p.get("on") and n in ms]
+
+    def ask(m):
+        try:
+            status, d = peer_json(m, "GET", "/api/archive", timeout=timeout)
+        except PeerError:
+            return
+        if status == 200:
+            found.extend({**r, "machine": m["name"]} for r in d.get("archived") or [] if isinstance(r, dict) and r.get("id"))
     ts = [threading.Thread(target=ask, args=(m,), daemon=True) for m in on]
     for t_ in ts:
         t_.start()
@@ -24153,12 +24927,64 @@ def app_handler(st, users, address):
                 with st.changed:
                     ss = list(st.view.get("sessions") or [])
                 results = [{**r, "machine": machine_name()} for r in search_chats(q, ss)]
+                archived = search_archived(q)
                 # Every machine's chats (see "machines"), asked of each at once;
                 # a machine's own search only (a peer asking isn't passed on).
                 if self.via != "peer" and st.peers and q.strip():
-                    results += peers_search(st, q)
+                    peer_res, peer_arch = peers_search(st, q)
+                    results += peer_res
                     results.sort(key=lambda r: (not r.get("name"), -min(r.get("hits") or 0, 20), -(r.get("at") or 0)))
-                return self.send(200, {"q": q, "results": results[:SEARCH_MAX]})
+                    archived += peer_arch
+                    archived.sort(key=lambda r: (-(int(r.get("archived_at") or 0)), r.get("id") or ""))
+                return self.send(200, {"q": q, "results": results[:SEARCH_MAX], "archived": archived[:SEARCH_MAX]})
+            if path == "/api/archive":      # completed missions kept for 30 days
+                repo = (args.get("repo") or [None])[0] or None
+                items = archive_list(repo=repo)
+                if self.via != "peer" and st.peers:
+                    items += [x for x in peers_archive(st) if not repo or x.get("repo") == repo]
+                    items.sort(key=lambda r: (-(int(r.get("archived_at") or 0)), r.get("id") or ""))
+                return self.send(200, {"archived": items, "days": ARCHIVE_DAYS})
+            m = re.fullmatch(r"/api/archive/([^/]+)/transcript", path)
+            if m:
+                sid = urllib.parse.unquote(m.group(1))
+                found = archive_transcript(sid)
+                return self.send(200, found) if found else self.error(404, "That archived mission is gone")
+            m = re.fullmatch(r"/api/archive/([^/]+)/earlier", path)
+            if m:
+                sid = urllib.parse.unquote(m.group(1))
+                if not archive_read(sid):
+                    return self.error(404, "That archived mission is gone")
+                try:
+                    items, start = archive_earlier(sid, int(args.get("before", ["0"])[0]))
+                except (ValueError, OSError):
+                    return self.error(400, "bad offset")
+                return self.send(200, {"items": items, "start": start})
+            m = re.fullmatch(r"/api/archive/([^/]+)/image/([\w-]+)/(\d{1,2})", path)
+            if m:
+                sid = urllib.parse.unquote(m.group(1))
+                found = archive_image(sid, m.group(2), int(m.group(3)))
+                if not found:
+                    return self.error(404, "no such image")
+                self.head(200, found[0], [("Content-Length", str(len(found[1])))], cache="private, max-age=604800, immutable")
+                self.end_headers()
+                self.wfile.write(found[1])
+                return
+            m = re.fullmatch(r"/api/archive/([^/]+)/media", path)
+            if m:
+                sid = urllib.parse.unquote(m.group(1))
+                rec = archive_read(sid)
+                if not rec:
+                    return self.error(404, "That archived mission is gone")
+                src = (args.get("src") or [""])[0]
+                if re.match(r"^https://", src, re.I):
+                    found, kind = media_fetch(src)
+                    cache = "private, max-age=86400"
+                else:
+                    found, kind = media_path(src, rec.get("path"))
+                    cache = "private, no-cache"
+                if not found:
+                    return self.error(404, f"no picture or video there ({kind})")
+                return self.send_media(found, kind, cache)
             if path == "/api/automations":      # what runs by itself (see "automations"), and the chats' previews
                 return self.send(200, {"automations": automation_list(), "previews": preview_running(), "at": time.time()})
             if path == "/api/automations/log":
@@ -24731,6 +25557,14 @@ def app_handler(st, users, address):
             if self.path == "/api/missions/clear":    # all clear: nothing needed you, nothing left to complete
                 mission_log({"kind": "clear"})
                 return self.send(200, {})
+            m = re.fullmatch(r"/api/archive/([^/]+)/revive", self.path)
+            if m:
+                sid = urllib.parse.unquote(m.group(1))
+                revived, err = archive_revive(sid)
+                if err:
+                    code = 404 if err.startswith("No archived mission") else 409
+                    return self.error(code, err)
+                return self.send(200, {"id": revived})
             if self.path == "/api/today/loop":      # Done, Chase, Ask or New chat on one of your loops: {key, action, text}, to your assistant
                 why = loop_tell(data.get("key"), data.get("action"), data.get("text") or "")
                 return self.error(409, why) if why else self.send(200, {})
@@ -35117,6 +35951,8 @@ OPTIONS = {
     "projects": ({"--github", "--json"}, set(), set()),
     "list": ({"--compact", "--all"}, set(), set()),
     "close": ({"--force", "--on"}, {"--on"}, set()),
+    "archive": ({"--json", "--repo"}, {"--repo"}, set()),
+    "revive": ({"--on"}, {"--on"}, set()),
     "rename": ({"--id", "--reset"}, {"--id"}, set()),
     "run": ({"--show", "--set", "--save", "--forget", "--list"}, {"--forget"}, {"--set", "--save"}),
     "preview": ({"--id", "--clear", "--run", "--stop", "--url", "--port", "--memory", "--idle", "--lines", "--no-start", "--name", "--rename"},
@@ -35216,9 +36052,10 @@ def check_args(cmd, args):
         if a in HELP:
             print(usage(cmd))
             return 0
-        # new's --option=value, close's --on=<machine>
+        # new's --option=value, close/revive's --on=<machine>, archive's --repo=<project>
         name = a.split("=", 1)[0] if (cmd == "new" and re.match(r"--(prompt|model|attach|effort|agent|on|by)=", a)
-                                      or cmd == "close" and a.startswith("--on=")) else a
+                                      or cmd in ("close", "revive") and a.startswith("--on=")
+                                      or cmd == "archive" and a.startswith("--repo=")) else a
         if name in text:
             break
         if name in values and name == a:
@@ -35259,6 +36096,10 @@ def main(argv):
         return cmd_projects(args)
     elif cmd == "close":
         return cmd_close(args)
+    elif cmd == "archive":
+        return cmd_archive(args)
+    elif cmd == "revive":
+        return cmd_revive(args)
     elif cmd == "rename":
         return cmd_rename(args)
     elif cmd == "priority":

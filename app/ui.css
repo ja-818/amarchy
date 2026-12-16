@@ -518,6 +518,8 @@ html.keyed .chat.writing .ui-in { outline: none; }
 .tbtn.chosen { color: var(--on-hue); background: var(--success); border-color: var(--success); }
 .tbtn.quiet { background: none; border-color: transparent; color: var(--link); }
 @media (hover: hover) { .tbtn.quiet:hover { border-color: var(--button-hover-border); } }
+.tcard.k-archived { cursor: pointer; }
+.tcard.k-archived .tcard-title .task { color: var(--text); }
 .today-more { align-self: flex-start; }
 
 /* ---- a section: a small head and its count, folded (a chevron) or not */
@@ -779,6 +781,11 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
   text-align: left; white-space: nowrap; overflow: hidden;
 }
 @media (hover: hover) { .head-title:hover { box-shadow: inset 0 0 0 1px var(--lit-border); } }
+.head-title.readonly { cursor: default; }
+@media (hover: hover) { .head-title.readonly:hover { box-shadow: none; } }
+.ui-action.revive { color: var(--button-primary-text); background: var(--button-primary-bg); border-color: var(--button-primary-bg); }
+@media (hover: hover) { .ui-action.revive:hover { border-color: var(--button-primary-bg); filter: brightness(1.06); } }
+.ui-action.revive:disabled { opacity: .6; }
 .head-title .task { flex: 0 1 auto; min-width: 0; font-size: var(--title); overflow: hidden; text-overflow: ellipsis; }
 /* Your assistant's or an agent's: its picture, its name, what it's up to under it (uiPresence). */
 .head-title.who { gap: 10px; }

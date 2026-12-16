@@ -415,6 +415,11 @@ dev server). Restart the terminal (`amarchy run`) so the user sees the result to
   `--force` without explicit approval: it discards them. A chat on another
   machine (one you started with `new --on`): `amarchy close <machine>:<id>` (or
   `amarchy close <id> --on <machine>`), with the same care, done there.
+- `amarchy archive [--json] [--repo <project>]` / `amarchy revive <id>`: completed
+  missions stay archived for 30 days (then disappear automatically); `revive`
+  recreates the worktree (reattaching a kept unmerged branch, else fresh off main)
+  and resumes the conversation. `<machine>:<id>` (or `--on <machine>`) revives one
+  on another paired machine.
 - `amarchy automations run|pause|resume <timer>`: run a job now, or pause it
   (until resumed, even across restarts) and resume it.
 - `amarchy alerts`, `amarchy sound`, `amarchy theme`, `amarchy assistant`,

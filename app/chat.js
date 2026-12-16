@@ -1794,6 +1794,7 @@ class Chat {
   constructor(opts) {
     this.opts = opts;
     this.id = opts.id;
+    this.archived = !!opts.archived;
     this.row = opts.row || null;
     this.screen = null;
     this.live = null;
@@ -1835,6 +1836,8 @@ class Chat {
   who() { return this.bubbles ? (this.row && this.row.assistant_name) || "Assistant" : agentWord(this.row); }
 
   get engine() { return this.row && this.row.engine === "chat" ? "chat" : "terminal"; }
+
+  url(rest) { return this.archived ? archivePath(this.id, rest) : chatPath(this.id, rest); }
 
   build() {
     this.conv = h("div", { class: "conv chat-conv" });
@@ -1878,7 +1881,7 @@ class Chat {
     // or a key is you moving (open's keys: onNavKey).
     this.landing = false;
     this.dock = h("div", { class: "dock chat-dock" });
-    this.buildComposer();
+    if (!this.archived) this.buildComposer();
     // The message the keys are on, lit (navMark), kept by the chat whatever
     // the browser does with its focus: wherever the keys or a click go in the
     // messages, that one; drawn again, the one in its place.
@@ -1892,14 +1895,15 @@ class Chat {
     // Writing (the box, what's asked in the dock): no message lit.
     this.dock.addEventListener("focusin", () => this.el.classList.add("writing"));
     this.dock.addEventListener("focusout", (e) => { if (!this.dock.contains(e.relatedTarget)) this.el.classList.remove("writing"); });
-    this.input.addEventListener("focus", () => { this.navSel = null; });      // written to: the latest one, after
+    if (this.input) this.input.addEventListener("focus", () => { this.navSel = null; });      // written to: the latest one, after
     let marking = 0;
     new MutationObserver(() => { if (!marking) marking = requestAnimationFrame(() => { marking = 0; this.navMark(); }); })
       .observe(this.scroller, { childList: true, subtree: true });
-    this.el = h("div", { class: `chat${this.bubbles ? " bubbles" : ""}`, "data-chat": this.id }, h("div", { class: "chat-main" }, this.scroller, this.latest), this.dock);
+    this.el = h("div", { class: `chat${this.bubbles ? " bubbles" : ""}${this.archived ? " archived" : ""}`, "data-chat": this.id },
+      h("div", { class: "chat-main" }, this.scroller, this.latest), this.dock);
     const moved = () => { this.landing = false; };
     for (const type of ["pointerdown", "touchstart", "wheel"]) this.el.addEventListener(type, moved, { capture: true, passive: true });
-    this.listenDrops();
+    if (!this.archived) this.listenDrops();
     this.renderDock();
   }
 
@@ -2012,6 +2016,7 @@ class Chat {
   // ---- the stream
 
   open() {
+    if (this.archived) return this.openArchived();
     this.loadInfo();
     // Opened (its stream coming back later, reopen, isn't: you may have
     // moved by then, and where you are stays, conversation).
@@ -2071,6 +2076,38 @@ class Chat {
     });
   }
 
+  async openArchived() {
+    if (!this.landed) { this.landed = true; this.landing = true; }
+    this.onNavKey = this.onNavKey || ((e) => {
+      if (!["Shift", "Control", "Alt", "Meta"].includes(e.key)) this.landing = false;
+      this.navKey(e);
+    });
+    window.addEventListener("keydown", this.onNavKey, true);
+    this.archFetch = new AbortController();
+    this.tail.replaceChildren(h("div", { class: "empty" }, "Loading conversation…"));
+    try {
+      const res = await fetch(archivePath(this.id, "/transcript"), { signal: this.archFetch.signal });
+      const d = await res.json();
+      if (this.closed) return;
+      if (!res.ok) {
+        if (res.status === 404 && this.opts.onGone) return this.opts.onGone();
+        this.tail.replaceChildren(h("div", { class: "empty" }, d.error || "Couldn't load archived conversation."));
+        return;
+      }
+      if (d.item) {
+        this.row = rowIn(d.item);
+        if (this.opts.onItem) this.opts.onItem(this.row);
+      }
+      this.tail.replaceChildren();
+      this.conversation({ reset: true, items: d.items || [], start: d.start || 0 });
+      if (!(d.items || []).length) this.tail.replaceChildren(h("div", { class: "empty" }, "No conversation messages saved for this mission."));
+      this.renderDock();
+    } catch (e) {
+      if (this.closed || (e && e.name === "AbortError")) return;
+      this.tail.replaceChildren(h("div", { class: "empty" }, "Can't reach Amarchy."));
+    }
+  }
+
   // Made an agent (or your assistant), or not one any more, while it's open:
   // drawn again the other way (bubbles or a working chat's).
   // What the chat calls its agent where it was drawn before its row came
@@ -2096,7 +2133,8 @@ class Chat {
 
   close() {
     clearInterval(this.bgTimer);
-    if (this.items.length) {
+    if (this.archFetch) { this.archFetch.abort(); this.archFetch = null; }
+    if (!this.archived && this.items.length) {
       chatsSeen.delete(this.id);
       chatsSeen.set(this.id, { items: this.items.slice(), start: this.start });
       while (chatsSeen.size > CHATS_SEEN) chatsSeen.delete(chatsSeen.keys().next().value);
@@ -2112,7 +2150,7 @@ class Chat {
     this.bgSig = this.pillsSig = null;
     if (chatsOpen.get(this.id) === this) chatsOpen.delete(this.id);
     this.closed = true;
-    this.talk.cancel();
+    if (this.talk) this.talk.cancel();
   }
 
   reopen() {
@@ -2222,7 +2260,7 @@ class Chat {
   // From the messages to the box, at the bottom; false when a card's up
   // (its keys are its own).
   toBox() {
-    if (!this.dock.contains(this.input)) return false;
+    if (!this.input || !this.dock.contains(this.input)) return false;
     this.input.focus({ preventScroll: true });
     this.toBottom(true);
     return true;
@@ -2233,12 +2271,17 @@ class Chat {
   takeKeys() {
     const card = this.dock.querySelector(".card");
     if (card) (menuStart(card) || card).focus({ preventScroll: true });
-    else if (this.dock.contains(this.input)) this.input.focus({ preventScroll: true });
+    else if (this.input && this.dock.contains(this.input)) this.input.focus({ preventScroll: true });
+    else if (this.archived) {
+      const btn = this.dock.querySelector(".dock-archive .tbtn");
+      if (btn) btn.focus({ preventScroll: true });
+    }
   }
 
   // Whether Esc has something to stop: Claude at work, or asking you (a
   // stop is a no then, as in Claude Code).
   stoppable() {
+    if (this.archived) return false;
     if (this.working()) return true;
     if (this.engine === "chat") return !!(this.live && Array.isArray(this.live.pending) && this.live.pending.length);
     return !!(this.row && this.row.status === "waiting" && this.dock.querySelector(".card"));
@@ -2264,7 +2307,7 @@ class Chat {
     // for what's open on it and takes Esc first (a menu, the / list, a
     // dictation), and a terminal's own.
     if (k === "Escape") {
-      if (this.menu || this.talk.on() || e.isComposing) return false;
+      if (this.menu || (this.talk && this.talk.on()) || e.isComposing) return false;
       if (a && a.closest && a.closest(".term-box, .term-text")) return false;
       if (!this.stoppable()) return false;
       this.stop();
@@ -2273,7 +2316,7 @@ class Chat {
     // In the box, unless the key is for something in it (a menu, the
     // dictation, the / list): ↑ with nothing above it goes up onto the
     // messages, and Page Up / Page Down scroll them without leaving the box.
-    if (a === this.input) {
+    if (this.input && a === this.input) {
       if (this.menu || this.talk.on() || e.isComposing) return false;
       if (k === "ArrowUp" && !e.shiftKey && this.input.selectionEnd === 0) return this.navLatest() ? done() : false;
       if (k === "PageUp" || k === "PageDown") {
@@ -2382,7 +2425,7 @@ class Chat {
   // You're writing: words in the box not sent yet, or saying them. (The box
   // just in focus isn't: on a computer it's where the keys rest.)
   writing() {
-    return !!this.input && (!!this.input.value.trim() || this.talk.on());
+    return !!this.input && (!!this.input.value.trim() || !!(this.talk && this.talk.on()));
   }
 
   // Where you are in the conversation, to be there again once it's drawn
@@ -2558,7 +2601,7 @@ class Chat {
   async earlier() {
     this.earlierBtn.disabled = true;
     try {
-      const res = await fetch(chatPath(this.id, `/earlier?before=${this.start}`));
+      const res = await fetch(this.url(`/earlier?before=${this.start}`));
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || "couldn't load it");
       // Nothing before it after all: the button goes, nothing drawn again.
@@ -2657,7 +2700,7 @@ class Chat {
       if (p.kind !== "choices") return this.blockView(p, `${key}|b${n++}`);
       if (p !== asked[0]) return null;
       const box = this.choicesView({ waiting: asked.map((q) => ({ question: q.attrs.question || "", options: q.options.slice(0, 4) })) }, `${key}|q`);
-      if (box && past) this.markPast(box);
+      if (box && (past || this.archived)) this.markPast(box);
       return box;
     };
     // A message (bubbles) is read as it was written, nothing folded: an old
@@ -2782,7 +2825,7 @@ class Chat {
 
   // Where a block's picture or video comes from (a path here, or an https
   // address): the server, the only place the page takes pictures from.
-  mediaUrl(src) { return chatPath(this.id, `/media?src=${encodeURIComponent(src)}`); }
+  mediaUrl(src) { return this.url(`/media?src=${encodeURIComponent(src)}`); }
 
   // A block's parts (a reply's block: replyParts): its icon, title, the line
   // under it, its quick action, what it shows open and the actions there;
@@ -2890,7 +2933,7 @@ class Chat {
       const prev = rec && (where.lastElementChild || (!earlier && this.tail.previousElementSibling));
       const same = prev && prev.matches(".msg.user") && prev.dataset.rec === rec ? prev.querySelector(".bubble") : null;
       if (typeof it.image === "number") {
-        const url = chatPath(this.id, `/image/${encodeURIComponent(rec)}/${it.image}`);
+        const url = this.url(`/image/${encodeURIComponent(rec)}/${it.image}`);
         const bubble = same || h("div", { class: "bubble" });
         let shots = bubble.querySelector(".shots");
         if (!shots) bubble.prepend(shots = h("div", { class: "shots" }));
@@ -3304,6 +3347,7 @@ class Chat {
   // engine's partial text) and what it's doing now.
 
   working() {
+    if (this.archived) return false;
     if (this.live && this.engine === "chat") return this.live.state === "working" || this.live.state === "starting";
     return !!this.row && this.row.status === "working";
   }
@@ -3591,6 +3635,24 @@ class Chat {
   }
 
   renderDock() {
+    if (this.archived) {
+      const a = this.row || {};
+      const reviving = typeof archiveUI !== "undefined" && archiveUI.reviving.has(this.id);
+      const parts = [];
+      if (a.archived_at && typeof archiveWhen === "function") parts.push(archiveWhen(a));
+      else parts.push("Archived mission");
+      if (a.expires_at && typeof archiveDaysLeft === "function") parts.push(archiveDaysLeft(a));
+      if (a.has_branch) parts.push("Unmerged branch kept");
+      const key = `arch|${parts.join("|")}|${reviving}`;
+      if (key === this.cardKey) return;
+      this.cardKey = key;
+      const btn = uiButton(reviving ? "Reviving…" : "Revive mission", () => { if (this.opts.onRevive) this.opts.onRevive(); }, false, "primary");
+      btn.disabled = reviving;
+      this.dock.replaceChildren(h("div", { class: "dock-archive", role: "status" },
+        h("div", { class: "dock-archive-meta" }, h("span", { class: "dock-archive-text" }, parts.join(" · "))),
+        btn));
+      return;
+    }
     const content = !this.view.content;
     const now = content ? this.current() : null;
     const sleep = sleepOf(this.row);
@@ -4249,6 +4311,7 @@ class Chat {
   // move meanwhile): measured again only when what's in it (or the window)
   // changed, not by every update of Claude's that draws the dock.
   grow() {
+    if (!this.input) return;
     const now = `${this.input.value}\u0000${window.innerWidth}x${window.innerHeight}`;
     if (now === this.grownFor) return;
     const tall = uiFitField(this.input, { max: window.innerHeight * 0.4 });
@@ -4536,7 +4599,7 @@ class Chat {
 
   setPlaceholder(text) {
     this.placeholder = text;
-    if (!this.composer.classList.contains("listening")) this.input.placeholder = text;
+    if (this.input && this.composer && !this.composer.classList.contains("listening")) this.input.placeholder = text;
   }
 
   // ---- what goes with the message: pictures and files (the tray)

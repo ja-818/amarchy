@@ -421,16 +421,16 @@ function uiButton(label, act, primary = false, cls = "") {
 // A section: its head (a count, folded or not, and an action), its cards.
 // fold: null never folds; true / false folds, open / closed at first (then
 // as you left it). Nothing in it: nothing drawn.
-function uiSection(kind, title, { count = null, fold = null, extra = null } = {}, ...kids) {
+function uiSection(kind, title, { count = null, fold = null, extra = null, onToggle = null } = {}, ...kids) {
   kids = kids.flat().filter(Boolean);
-  if (!kids.length) return null;
+  if (!kids.length && !onToggle) return null;
   const head = h("h2", { class: "tsec-head" }, h("span", { class: "tsec-title" }, title),
     count !== null ? h("span", { class: "tsec-count" }, String(count)) : null, h("span", { class: "tsec-gap" }), extra);
   if (fold === null) return h("section", { class: `tsec today-${kind}` }, head, h("div", { class: "tsec-cards" }, ...kids));
   const isOpen = uiState.open.has(kind) ? uiState.open.get(kind) : fold;
   const d = h("details", { class: `tsec today-${kind}`, ...(isOpen ? { open: true } : {}) },
     h("summary", { "aria-label": `${title}, ${count}` }, head), h("div", { class: "tsec-cards" }, ...kids));
-  d.addEventListener("toggle", () => uiState.open.set(kind, d.open));
+  d.addEventListener("toggle", () => { uiState.open.set(kind, d.open); if (onToggle) onToggle(d.open); });
   return d;
 }
 
@@ -925,7 +925,21 @@ function asAgent(text, s) {
 // Your assistant's or an agent's: its picture and name, what it's up to
 // under the name (uiPresence: typing…), as a messaging app's head has them,
 // and no state box.
-function uiChatHead(s, { back, rename, complete, more, backTitle = "Back", board = null } = {}) {
+function uiChatHead(s, { back, rename, complete, more, backTitle = "Back", board = null, archived = false, revive = null, reviving = false } = {}) {
+  if (archived) {
+    return [
+      h("button", { class: "control ui-action board-back", type: "button", title: backTitle, "aria-label": "Back", onclick: back }, glyph("back")),
+      h("div", { class: "head-title readonly", title: s.repo ? `${projectName(s.repo)} · ${s.name || s.id}` : s.task || "" },
+        s.repo ? h("span", { class: `tcard-chip ph-${todayHue(s.repo)}` }, projectName(s.repo)) : null,
+        taskText(s.task || s.name || "Archived mission")),
+      h("div", { class: "head-btns" },
+        uiMachine(s, { head: true }),
+        h("span", { class: "head-state", role: "status" }, uiPill(s.merged ? "Merged ✓" : "Archived", s.merged ? "done" : "quiet")),
+        revive ? h("button", { class: "control ui-action revive", type: "button", disabled: reviving,
+                               title: "Bring this mission back to life", "aria-label": "Revive mission", onclick: revive },
+          glyph("revive"), h("span", { class: "label" }, reviving ? "Reviving…" : "Revive")) : null),
+    ];
+  }
   const main = isAgent(s);
   const now = main ? uiPresence(s) : null;
   return [

@@ -210,3 +210,5 @@ body.new-chat-up:not(.desk) .toast { top: calc(var(--top) + var(--gap)); bottom:
 }
 .mission-tick .glyph { font-size: 34px; line-height: 1; }
 .tcard-complete .tick .glyph { font-size: 22px; line-height: 1; }
+.archived-note { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.missions-archived-row { display: flex; justify-content: flex-start; padding-top: 4px; }

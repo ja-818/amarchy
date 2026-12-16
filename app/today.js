@@ -989,7 +989,213 @@ function missionsSheet() {
     uiSection("missions-badges", "Badges", { count: `${earned}/${m.badges.length}` },
       uiBadges(m.badges.map((b) => ({ name: b.name, about: b.about, on: !!b.at,
                                       when: b.at ? `Earned ${new Date(b.at * 1000).toLocaleDateString([], { day: "numeric", month: "short" })}` : "" })))),
-    list.length ? uiSection("missions-done", "Merged today", { count: list.length }, h("ol", { class: "missions-list" }, ...list)) : null));
+    list.length ? uiSection("missions-done", "Merged today", { count: list.length }, h("ol", { class: "missions-list" }, ...list)) : null,
+    ((app.view && app.view.archived && app.view.archived.count) || 0) > 0
+      ? h("div", { class: "missions-archived-row" },
+          uiButton(`Browse ${app.view.archived.count} archived mission${app.view.archived.count === 1 ? "" : "s"} →`, () => {
+            closeSheets();
+            if (typeof boardTab === "function") boardTab("projects");
+            uiState.open.set("archived", true);
+            archiveLoad();
+            todayRedraw();
+            requestAnimationFrame(() => {
+              const sec = document.querySelector(".today-archived");
+              if (sec) uiReveal(sec, { scroller: typeof board !== "undefined" ? board.scroll : null, block: "start", smooth: true });
+            });
+          }, false, "quiet"))
+      : null));
+}
+
+// ---- archived missions (kept 30 days, read-only browse + revive)
+
+const archiveUI = {
+  items: null,          // loaded list from /api/archive (normalized keys)
+  sig: null,            // server's archived.sig when items were loaded
+  loading: false,
+  error: "",
+  limit: 25,
+  version: 0,
+  reviving: new Set(),  // ids being revived right now
+};
+
+function archiveDaysLeft(a) {
+  const left = (a.expires_at || 0) - Date.now() / 1000;
+  if (left <= 0) return "expires soon";
+  const days = Math.ceil(left / 86400);
+  return days <= 1 ? "expires today" : `${days}d left`;
+}
+
+function archiveWhen(a) {
+  if (!a.archived_at) return "Archived";
+  const sec = Math.max(0, Date.now() / 1000 - a.archived_at);
+  if (sec < 3600) return `Archived ${Math.max(1, Math.round(sec / 60))}m ago`;
+  if (sec < 86400) return `Archived ${Math.round(sec / 3600)}h ago`;
+  const d = Math.round(sec / 86400);
+  return d === 1 ? "Archived yesterday" : `Archived ${d}d ago`;
+}
+
+function archiveFind(id) {
+  const k = normKey(id);
+  if (archiveUI.items) {
+    const hit = archiveUI.items.find((x) => x.id === k);
+    if (hit) return hit;
+  }
+  if (typeof board !== "undefined" && board.found && Array.isArray(board.found.archived)) {
+    const hit = board.found.archived.find((x) => x.id === k);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+async function archiveLoad(force = false) {
+  const sig = (app.view && app.view.archived && app.view.archived.sig) || "";
+  if (archiveUI.loading) return;
+  if (!force && archiveUI.items !== null && archiveUI.sig === sig && !archiveUI.error) return;
+  archiveUI.loading = true;
+  archiveUI.error = "";
+  archiveUI.version++;
+  todayRedraw();
+  try {
+    const res = await fetch("/api/archive", { headers: { Accept: "application/json" } });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || "Amarchy didn't answer");
+    archiveUI.items = (d.archived || []).map((x) => rowIn(x));
+    archiveUI.sig = (app.view && app.view.archived && app.view.archived.sig) || sig;
+  } catch (e) {
+    archiveUI.error = e instanceof TypeError ? "Can't reach Amarchy" : e.message;
+  }
+  archiveUI.loading = false;
+  archiveUI.version++;
+  todayRedraw();
+}
+
+function archiveOpen(a) {
+  const id = typeof a === "string" ? a : a.id;
+  if (typeof boardSelectId === "function") boardSelectId(id);
+  go(`#/a/${encodeURIComponent(id)}`);
+}
+
+function archiveRedrawOpen(id) {
+  if (app.desk && typeof desk !== "undefined" && desk.archived === id) {
+    deskHead();
+    if (desk.chat) desk.chat.renderDock();
+  }
+  if (!app.desk && app.archive && app.archive.id === id) {
+    app.archive.renderHeader();
+    if (app.archive.chat) app.archive.chat.renderDock();
+  }
+}
+
+async function archiveRevive(a) {
+  const id = typeof a === "string" ? a : a.id;
+  if (archiveUI.reviving.has(id)) return;
+  archiveUI.reviving.add(id);
+  archiveUI.version++;
+  archiveRedrawOpen(id);
+  todayRedraw();
+  try {
+    await api(archivePath(id, "/revive"), {});
+    if (archiveUI.items) archiveUI.items = archiveUI.items.filter((x) => x.id !== id);
+    if (typeof board !== "undefined" && board.found && Array.isArray(board.found.archived)) {
+      board.found.archived = board.found.archived.filter((x) => x.id !== id);
+    }
+    archiveUI.version++;
+    const label = (typeof a === "object" && (a.task || a.name)) || id;
+    toast(`Revived: ${label}`);
+    if (rowOf(id)) {
+      archiveUI.reviving.delete(id);
+      if (typeof boardOpen === "function") boardOpen(id);
+      else go(`#/s/${encodeURIComponent(id)}`);
+    } else if (!app.desk) {
+      archiveUI.reviving.delete(id);
+      go(`#/s/${encodeURIComponent(id)}`);
+    } else {
+      board.waitFor = id;
+      setTimeout(() => {
+        if (archiveUI.reviving.has(id)) {
+          archiveUI.reviving.delete(id);
+          archiveUI.version++;
+          archiveRedrawOpen(id);
+          todayRedraw();
+        }
+      }, 6000);
+    }
+  } catch (e) {
+    archiveUI.reviving.delete(id);
+    archiveUI.version++;
+    archiveRedrawOpen(id);
+    todayRedraw();
+    toast(e instanceof TypeError ? "Can't reach Amarchy" : e.message);
+  }
+}
+
+function archivedCard(a, words = null) {
+  const reviving = archiveUI.reviving.has(a.id);
+  const name = a.task || a.name || a.id;
+  const meta = [archiveWhen(a), archiveDaysLeft(a), a.has_branch ? "Branch kept" : ""].filter(Boolean).join(" · ");
+  const reviveBtn = uiButton(reviving ? "Reviving…" : "Revive", () => archiveRevive(a), false, "primary");
+  reviveBtn.disabled = reviving;
+  const body = [
+    h("p", { class: "tcard-text muted" }, meta),
+    a.said ? h("p", { class: "tcard-text" }, words ? h("span", { html: lit(cut(a.said, 160), words) }) : cut(a.said, 160)) : null,
+  ];
+  const card = uiCard({
+    kind: "archived",
+    hue: todayHue(a.repo),
+    chip: projectName(a.repo || ""),
+    id: a.id,
+    title: words ? h("span", { class: "task", html: lit(name, words) }) : name,
+    pill: uiPill(a.merged ? "Merged ✓" : "Closed", a.merged ? "done" : "quiet"),
+    where: uiMachine(a),
+    open: () => archiveOpen(a),
+    body,
+    actions: [reviveBtn],
+  });
+  card.todayData = JSON.stringify(["archived", a.id, a.task, a.repo, a.archived_at, a.merged, a.has_branch, a.said, reviving, words || null]);
+  return card;
+}
+
+function homeArchivedSection(v, onProject = "") {
+  const info = (v && v.archived) || {};
+  const count = onProject ? ((info.by_repo && info.by_repo[onProject]) || 0) : (info.count || 0);
+  if (!count) return null;
+  const isOpen = !!uiState.open.get("archived");
+  const days = info.days || 30;
+  // Refresh automatically when unfolded and the server's archive stamp changed.
+  if (isOpen && !archiveUI.loading && !archiveUI.error && (archiveUI.items === null || archiveUI.sig !== (info.sig || ""))) {
+    queueMicrotask(() => archiveLoad());
+  }
+  let kids = [];
+  if (isOpen) {
+    if (archiveUI.error) {
+      kids = [h("div", { class: "today-clear archived-note" },
+        h("span", {}, archiveUI.error),
+        uiButton("Try again", () => archiveLoad(true), false, "quiet"))];
+    } else if (archiveUI.items === null) {
+      kids = [h("p", { class: "today-clear archived-note" }, "Loading archived missions…")];
+    } else {
+      const shown = onProject ? archiveUI.items.filter((a) => a.repo === onProject) : archiveUI.items;
+      const slice = shown.slice(0, archiveUI.limit);
+      kids = slice.map((a) => archivedCard(a));
+      if (shown.length > slice.length) {
+        const left = shown.length - slice.length;
+        const more = h("button", { class: "tbtn today-more", type: "button",
+          onclick: () => { archiveUI.limit += 25; archiveUI.version++; todayRedraw(); } },
+          `Show ${Math.min(25, left)} more (${left} left)`);
+        more.todayData = JSON.stringify(["arch-more", left]);
+        kids.push(more);
+      } else if (!shown.length) {
+        kids = [h("p", { class: "today-clear archived-note" }, "No archived missions here.")];
+      }
+    }
+  } else {
+    kids = [h("p", { class: "today-clear archived-note" }, "Open to browse archived missions.")];
+  }
+  return uiSection("archived", "Archived", {
+    count, fold: false,
+    extra: uiPill(`${days}d`, "quiet"),
+    onToggle: (open) => { if (open) archiveLoad(); todayRedraw(); },
+  }, kids);
 }
 
 // The home, as nodes (todayFill): the tab, Agents or Projects (only); a
@@ -1138,8 +1344,11 @@ function homeProjectsPart(home) {
   const { v, p } = home;
   const all = todaySort(v, home.chats.filter((s) => !isAgent(s)));
   if (!all.length) {
-    return h("div", { class: "home-part today-home-projects" }, h("div", { class: "today-clear home-none" }, h("span", {}, "No chats now."),
-      uiButton("New chat", () => boardNew(), false, "quiet")));
+    const arch = homeArchivedSection(v);
+    return h("div", { class: "home-part today-home-projects" },
+      h("div", { class: "today-clear home-none" }, h("span", {}, "No chats now."),
+        uiButton("New chat", () => boardNew(), false, "quiet")),
+      arch);
   }
   // One project's chats only, when you picked one over them (projectsFilter).
   const on = projectsShown(all);
@@ -1158,6 +1367,7 @@ function homeProjectsPart(home) {
   // Folded, what waits in it counted on its head.
   nodes.push(uiSection("forlater", "For later", { count: put.length, fold: false,
     extra: waiting ? uiPill(`${waiting} need${waiting === 1 ? "s" : ""} you`, "ask") : null }, put.map(card)));
+  nodes.push(homeArchivedSection(v, on));
   return h("div", { class: "home-part today-home-projects" }, ...nodes);
 }
 
@@ -1247,7 +1457,8 @@ function todayKey(v) {
   // A card's pill says its minutes left: drawn again each minute while there's one.
   const minute = boardsTimed(v) ? Math.floor(Date.now() / 60000) : 0;
   return JSON.stringify([todayUI.version, new Date().toDateString(), minute, v.today, v.needs, boardsKey(),
-    [m.n, m.streak, m.goal, m.total], (v.sessions || []).map((s) => s.id).join(), (v.sessions || []).map((s) => [todayRowKey(s), todayTimes(s)])]);
+    [m.n, m.streak, m.goal, m.total], v.archived || null, archiveUI.version, !!uiState.open.get("archived"),
+    (v.sessions || []).map((s) => s.id).join(), (v.sessions || []).map((s) => [todayRowKey(s), todayTimes(s)])]);
 }
 
 // What a chat's card says, and what its buttons act on (a permission's
@@ -1291,7 +1502,7 @@ function todayFill(box, force, top = null) {
   const onBoard = box.classList.contains("board-today");
   // Under a computer's open chat the board isn't in sight: drawn once it's
   // back (boardShown), its order the one you left.
-  if (onBoard && !force && typeof desk !== "undefined" && desk.current) return;
+  if (onBoard && !force && typeof desk !== "undefined" && (desk.current || desk.archived)) return;
   // An empty amarchy's board is the welcome (tasks.js boardFill): not an
   // empty Today in its place whenever something here asks for a redraw.
   if (onBoard && box.dataset.key === "welcome" && typeof boardEmpty === "function" && boardEmpty()) return;

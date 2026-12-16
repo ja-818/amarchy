@@ -88,7 +88,7 @@ function boardBuild() {
   // Back in the window (a screenshot, another app): the keys where they were.
   window.addEventListener("focus", () => {
     const a = document.activeElement;
-    if (!desk.current && (!a || a === document.body || !a.isConnected || !shown(a))) boardRefocus();
+    if (!desk.current && !desk.archived && (!a || a === document.body || !a.isConnected || !shown(a))) boardRefocus();
   });
   // The search it had, over an update (app.js keepForReload).
   if (typeof kept !== "undefined" && kept && kept.search) { board.search.value = kept.search; boardSearch(kept.search); }
@@ -140,7 +140,7 @@ function boardSelectId(id) {
 // The stop the keys are on: kept; in a folded group, its head; gone, the one
 // in its place; at first, the first card. Null while the board isn't in sight.
 function boardSel() {
-  if (!board.box || !board.box.isConnected || desk.current) return null;
+  if (!board.box || !board.box.isConnected || desk.current || desk.archived) return null;
   const stops = boardStops();
   if (!stops.length) return null;
   const s = board.sel[selSlot()];
@@ -194,7 +194,7 @@ function boardFocus(el, smooth) {
 // Back on the board (from a chat, a sheet, another window): the keys on
 // the card lit (boardSel).
 function boardRefocus() {
-  if (desk.current || !board.box) return;
+  if (desk.current || desk.archived || !board.box) return;
   // New chat's: its box, with a keyboard (a phone's would cover the screen).
   if (boardNewShown()) {
     if (desk.newChat && (app.desk || matchMedia("(pointer: fine)").matches) && !board.slot.contains(document.activeElement)) desk.newChat.focus();
@@ -306,7 +306,7 @@ function boardTab(tab) {
   board.tab = tab;
   board.tabPicked = true;
   store.set("board-tab", tab);
-  if (desk.current) boardBack(true);
+  if (desk.current || desk.archived) boardBack(true);
   board.scroll.scrollTop = 0;
   // The keys off the card they were on: the other tab's cards aren't the
   // same (keepFocus would put them on whatever is in its place), boardRefocus
@@ -339,7 +339,7 @@ function boardTasks() {
 
 // An empty amarchy: no project and no chat yet (the board is the welcome).
 function boardEmpty(v = app.view) {
-  return !!v && !v.sessions.length && !(v.projects || []).length;
+  return !!v && !v.sessions.length && !(v.projects || []).length && !((v.archived && v.archived.count) || 0);
 }
 
 // The board drawn: Today's queue, or with no project yet the welcome. top:
@@ -361,6 +361,7 @@ function boardRefresh(force) {
   if (board.waitFor && row(board.waitFor)) {
     const id = board.waitFor;
     board.waitFor = null;
+    if (typeof archiveUI !== "undefined") archiveUI.reviving.delete(id);
     boardOpen(id);
   }
   const v = app.view;
@@ -377,7 +378,7 @@ function boardRefresh(force) {
   // The first time it's drawn, the keys on its first card: they work at
   // once. With keys (a computer): on a phone, a ring on a card nobody's
   // keys are on.
-  if (!board.keyed && v && !desk.current && !board.composing && boardStops().length) {
+  if (!board.keyed && v && !desk.current && !desk.archived && !board.composing && boardStops().length) {
     board.keyed = true;
     const keys = app.desk || matchMedia("(pointer: fine)").matches;
     if (keys && (!document.activeElement || document.activeElement === document.body || document.activeElement === board.scroll)) boardRefocus();
@@ -421,10 +422,10 @@ function boardShown() {
 
 // Back to the board, where you were, on the card you opened.
 function boardBack(quiet) {
-  if (!desk.current) return;
-  const id = desk.current;
+  if (!desk.current && !desk.archived) return;
+  const id = desk.current || desk.archived;
   show(null);
-  if (/^#\/s\//.test(here())) go("#/today");
+  if (/^#\/[sa]\//.test(here())) go("#/today");
   boardSelectId(id);
   boardMark();
   if (!quiet) boardRefocus();
@@ -606,7 +607,8 @@ function boardSearch(q) {
       if (ask.signal.aborted || asked !== board.query) return;      // you typed on
       // Each chat found by its key (another machine's: <machine>:<id>).
       const results = (d.results || []).map((x) => ({ ...x, id: chatKeyOf(x.machine, x.id) }));
-      board.found = r.ok ? { q: asked, results } : { q: asked, results: [], error: d.error || "Amarchy didn't answer" };
+      const archived = (d.archived || []).map((x) => rowIn(x));
+      board.found = r.ok ? { q: asked, results, archived } : { q: asked, results: [], archived: [], error: d.error || "Amarchy didn't answer" };
     } catch (e) {
       if (ask.signal.aborted) return;
       board.found = { q: asked, results: [], error: "Can't reach Amarchy" };
@@ -646,9 +648,11 @@ function boardSearchDraw() {
   // Your agents' cards and your commitments that have them too (who and what; a card: its agent, what, its note).
   const loops = ((v.today && v.today.loops) || []).filter((l) => { const t = `${l.who} ${l.what}`.toLowerCase(); return words.every((w) => t.includes(w)); });
   const theirs = boardsFound(v, words);
+  const archived = (board.found && Array.isArray(board.found.archived)) ? board.found.archived : [];
   // Drawn again only when what it shows changed: the list comes every
   // second while chats work, and the same cards stay as they are.
-  const key = `search|${JSON.stringify([board.query, answered, board.found, todayUI.version, rows.map((s) => [todayRowKey(s), todayTimes(s)]), loops, theirs.map(({ b, c }) => [b.key, c, boardsKey()]),
+  const key = `search|${JSON.stringify([board.query, answered, board.found, todayUI.version, typeof archiveUI !== "undefined" ? archiveUI.version : 0, rows.map((s) => [todayRowKey(s), todayTimes(s)]), loops, theirs.map(({ b, c }) => [b.key, c, boardsKey()]),
+    archived.map((a) => [a.id, a.archived_at, typeof archiveUI !== "undefined" && archiveUI.reviving.has(a.id)]),
     ((v.today || {}).assistant || {}).name, (v.today || {}).sent, (found || []).map((r) => (r.at ? autoPast(r.at) : ""))])}`;
   if (board.box.dataset.key === key) return;
   const cards = rows.map((s) => {
@@ -663,13 +667,15 @@ function boardSearchDraw() {
                h("span", { html: lit(l.text, words) })))] }));
   });
   const taskCards = [...theirs.map(({ b, c }) => boardsCard(b, c, { list: true })), ...loops.map((l) => todayLoop(l, v))];
+  const archCards = typeof archivedCard === "function" ? archived.map((a) => boardTicket(a, archivedCard(a, words))) : [];
   const chatsSec = cards.length ? uiSection("found-chats", "Chats", { count: cards.length }, cards) : null;
   const tasksSec = taskCards.length ? uiSection("found-tasks", "Cards", { count: taskCards.length }, taskCards) : null;
-  const n = rows.length + taskCards.length;
+  const archSec = archCards.length ? uiSection("found-archived", "Archived", { count: archCards.length }, archCards) : null;
+  const n = rows.length + taskCards.length + archCards.length;
   // A count once it's the host's for what you typed: before, it isn't one yet.
   const head = h("div", { class: "today-summary" }, !answered ? `Searching “${board.query}”…`
     : board.found.error || `${n || "Nothing"} with “${board.query}”`);
-  keepFocus(board.box, () => board.box.replaceChildren(head, ...[chatsSec, tasksSec].filter(Boolean),
+  keepFocus(board.box, () => board.box.replaceChildren(head, ...[chatsSec, tasksSec, archSec].filter(Boolean),
     ...(!n && answered && !board.found.error ? [h("p", { class: "today-clear" }, "Nothing has that, in a name, in what was said or on your agents' cards. Fewer words find more.")] : [])));
   board.box.dataset.key = key;
   boardMark();      // (not Today's: Today draws itself again when the search is emptied)

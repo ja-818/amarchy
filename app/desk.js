@@ -12,6 +12,8 @@
 
 const desk = {
   current: null,        // the session on screen
+  archived: null,       // an archived mission open read-only over the board
+  archivedItem: null,   // its metadata
   chat: null,           // its chat (chat.js's Chat)
   focus: "chat",        // where the keyboard is: chat, side (the panel), term (a terminal in it)
   focusPane: null,      // the terminal (TermPane) with the keyboard
@@ -679,6 +681,12 @@ function row(id) { return app.view && app.view.sessions.find((s) => s.id === id)
 // (#/new) is the box at the board's top; anything else, the board.
 function deskRoute() {
   closeSheets();
+  const am = here().match(/^#\/a\/(.+)$/);
+  if (am) {
+    board.waitFor = null;
+    showArchived(normKey(decodeURIComponent(am[1])));
+    return;
+  }
   const m = here().match(/^#\/s\/(.+)$/);
   if (m) boardsUI.route = here();      // (a chat opened from a board: back from it, the board)
   if (m) {
@@ -697,10 +705,13 @@ function deskRoute() {
 // The chat over the board (id), or the board (null).
 function show(id) {
   if (id && app.view && !row(id)) id = null;
-  const changed = id !== desk.current;
-  if (changed && id && !desk.current) board.from = board.scroll.scrollTop;      // where the board was
+  const wasArch = desk.archived;
+  const changed = id !== desk.current || !!wasArch;
+  if (changed && id && !desk.current && !wasArch) board.from = board.scroll.scrollTop;      // where the board was
   if (changed && desk.chat) letGoOf(desk.chat.el);
   desk.current = id;
+  desk.archived = null;
+  desk.archivedItem = null;
   desk.el.classList.toggle("chat-open", !!id);
   if (changed) uiWhole();      // the window's all of it new: drawn whole a moment (ui.js)
   if (changed) {
@@ -726,6 +737,37 @@ function show(id) {
     desk.details.close();
     deskLayout();
     if (changed) boardShown();
+  }
+}
+
+// An archived mission opened read-only over the board (same chat renderer, no side panel).
+function showArchived(id) {
+  const changed = id !== desk.archived || !!desk.current;
+  if (changed && !desk.current && !desk.archived) board.from = board.scroll.scrollTop;
+  if (changed && desk.chat) letGoOf(desk.chat.el);
+  desk.current = null;
+  desk.archived = id;
+  desk.archivedItem = typeof archiveFind === "function" ? archiveFind(id) : null;
+  desk.el.classList.toggle("chat-open", true);
+  if (changed) {
+    uiWhole();
+    if (desk.chat) try { desk.chat.close(); } catch (e) { console.error("Couldn't close the chat:", e); }
+    desk.terminal.close();
+    desk.changes.close();
+    desk.details.close();
+    const chat = new Chat({
+      id, row: desk.archivedItem, archived: true,
+      onItem: (item) => { if (desk.archived === id) { desk.archivedItem = item; deskHead(); } },
+      onRevive: () => { if (typeof archiveRevive === "function") archiveRevive(desk.archivedItem || { id }); },
+      onGone: () => { if (desk.archived === id) { toast("That archived mission is gone."); boardBack(true); } },
+    });
+    desk.chat = chat;
+    desk.chatSlot.replaceChildren(chat.el);
+    chat.open();
+    board.composing = false;
+    boardComposeShow();
+    deskLayout();
+    toChat();
   }
 }
 
@@ -776,6 +818,16 @@ function markSeen() {
 
 function deskHead() {
   if (!desk.head) return;
+  if (desk.archived) {
+    const item = desk.archivedItem || (typeof archiveFind === "function" ? archiveFind(desk.archived) : null) || { id: desk.archived, repo: "", task: "Archived mission" };
+    const reviving = typeof archiveUI !== "undefined" && archiveUI.reviving.has(desk.archived);
+    uiSwap(desk.head, uiChatHead(item, {
+      backTitle: "Back to the board (Ctrl+Alt+←)", back: () => boardBack(),
+      archived: true, reviving,
+      revive: () => { if (typeof archiveRevive === "function") archiveRevive(item); },
+    }));
+    return;
+  }
   const s = row(desk.current);
   if (!s) { desk.head.replaceChildren(); return; }
   // The box calls your assistant or an agent by its name, as the phone's does.
@@ -1610,11 +1662,12 @@ window.addEventListener("keyup", deskKeysUp, true);
 
 // The chat open, either layout: its id, and its Chat (chat.js) while it shows.
 function openId() {
-  return app.desk ? desk.current : app.session ? app.session.id : null;
+  return app.desk ? (desk.current || desk.archived) : app.session ? app.session.id : app.archive ? app.archive.id : null;
 }
 
 function openChat() {
   if (app.desk) return desk.chat;
+  if (app.archive) return app.archive.chat;
   return app.session && app.session.mode === "chat" ? app.session.chat : null;
 }
 
@@ -1622,7 +1675,8 @@ function openChat() {
 // terminal: its chat first, as its ‹ does); a board open: where you opened
 // it from; New chat: the board again (what you wrote stays, for the next).
 function keysBack() {
-  if (app.desk && desk.current) return boardBack();
+  if (app.desk && (desk.current || desk.archived)) return boardBack();
+  if (!app.desk && app.archive) return go("#/");
   if (!app.desk && app.session) {
     if (app.session.mode !== "chat") { app.session.setMode("chat"); return app.session.chat.takeKeys(); }
     return go("#/");
@@ -1637,6 +1691,7 @@ function keysInto() {
   if (openId()) return;
   const id = keyedId();
   if (id && row(id)) boardOpen(id);
+  else if (id && typeof archiveFind === "function" && archiveFind(id)) archiveOpen(archiveFind(id));
 }
 
 // Ctrl+Alt+T: the chat's terminal, with the keyboard; again, back to the chat.

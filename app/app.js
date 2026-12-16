@@ -75,6 +75,7 @@ const ICONS = {
   newest: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v13M6 11l6 6 6-6M5 20h14"/></svg>',
   oldest: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V7M6 13l6-6 6 6M5 4h14"/></svg>',
   order: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"/></svg>',
+  revive: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
 };
 
 // ---- small helpers
@@ -268,6 +269,7 @@ function machinePath(x, path) {
   return machine ? `/api/m/${encodeURIComponent(machine)}${path}` : path;
 }
 function chatPath(x, rest = "") { return machinePath(x, `/api/session/${encodeURIComponent(chatIdOf(x))}${rest}`); }
+function archivePath(x, rest = "") { return machinePath(x, `/api/archive/${encodeURIComponent(chatIdOf(x))}${rest}`); }
 // A chat's id on its own machine.
 function chatIdOf(x) { return keyParts(keyOfChat(x)).id; }
 
@@ -1424,6 +1426,45 @@ class SessionView {
       ...sessionActions({ ...row, id: this.id }),
       agent ? null : closeButton({ ...row, id: this.id }),
       h("div", { class: "section" }, terminalsShown() ? "Terminals" : "Advanced"), terminals);
+  }
+}
+
+// ---- an archived mission (read-only transcript, with Revive)
+
+class ArchiveView {
+  constructor(id) {
+    this.id = id;
+    this.item = typeof archiveFind === "function" ? archiveFind(id) : null;
+    this.build();
+    this.open();
+  }
+
+  build() {
+    this.titleEl = h("header", { class: "chat-head phone-head ui-bar" });
+    this.chat = new Chat({
+      id: this.id, row: this.item, archived: true,
+      onItem: (item) => { this.item = item; this.renderHeader(); },
+      onRevive: () => { if (typeof archiveRevive === "function") archiveRevive(this.item || { id: this.id }); },
+      onGone: () => { toast("That archived mission is gone."); go("#/"); },
+    });
+    this.el = h("div", { class: "view" }, this.titleEl, this.chat.el);
+    root.replaceChildren(this.el);
+    this.renderHeader();
+  }
+
+  open() { this.chat.open(); }
+  close() { this.chat.close(); this.closed = true; }
+  reopen() { this.chat.reopen(); this.closed = false; }
+
+  renderHeader() {
+    const item = this.item || (typeof archiveFind === "function" ? archiveFind(this.id) : null) || { id: this.id, repo: "", task: "Archived mission" };
+    const reviving = typeof archiveUI !== "undefined" && archiveUI.reviving.has(this.id);
+    uiSwap(this.titleEl, uiChatHead(item, {
+      back: () => go("#/"),
+      archived: true,
+      reviving,
+      revive: () => { if (typeof archiveRevive === "function") archiveRevive(item); },
+    }));
   }
 }
 
@@ -3134,9 +3175,10 @@ function route() {
 
 // The chat open, let go of (closed if it can be).
 function routeLetGo() {
-  const open = [app.session, typeof desk !== "undefined" ? desk.chat : null].filter(Boolean);
+  const open = [app.session, app.archive, typeof desk !== "undefined" ? desk.chat : null].filter(Boolean);
   app.session = null;
-  if (typeof desk !== "undefined") { desk.chat = null; desk.current = null; }
+  app.archive = null;
+  if (typeof desk !== "undefined") { desk.chat = null; desk.current = null; desk.archived = null; desk.archivedItem = null; }
   for (const c of open) try { c.close(); } catch (e) { /* let go of all the same */ }
 }
 
@@ -3153,7 +3195,9 @@ function routeReload() {
 function routeNow() {
   if (app.desk) return deskRoute();
   closeSheets();
-  const m = here().match(/^#\/s\/(.+)$/);
+  const am = here().match(/^#\/a\/(.+)$/);
+  const archId = am ? normKey(decodeURIComponent(am[1])) : null;
+  const m = !archId ? here().match(/^#\/s\/(.+)$/) : null;
   if (m) boardsUI.route = here();      // (a chat opened from a board: back from it, the board)
   const id = m ? routeKey(m[1]) : null;      // <this machine>:<id> is <id>; a moved chat, where it is
   if (id !== app.fromToday) app.fromToday = null;      // only the chat Today opened goes back there on send
@@ -3162,7 +3206,14 @@ function routeNow() {
     app.session.close();
     app.session = null;
   }
-  if (id) {
+  if (app.archive && app.archive.id !== archId) {
+    letGoOf(app.archive.el);
+    app.archive.close();
+    app.archive = null;
+  }
+  if (archId) {
+    if (!app.archive) app.archive = new ArchiveView(archId);
+  } else if (id) {
     if (!app.session) app.session = new SessionView(id);
   } else {
     renderHome();
@@ -3189,10 +3240,12 @@ document.addEventListener("visibilitychange", () => {
     if (app.updating) loadWhenSafe();      // a new build waiting: loaded now, out of sight
     closeList();
     if (app.session) app.session.close();
+    if (app.archive) app.archive.close();
   } else {
     openList();
     if (backFromAway()) newChatAgain();
     else if (app.session) app.session.reopen();
+    else if (app.archive) app.archive.reopen();
   }
 });
 

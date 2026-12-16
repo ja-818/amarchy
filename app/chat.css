@@ -282,6 +282,18 @@
 .chat-dock .dock-note .cut-mark { color: var(--warn, var(--warning)); }
 /* Its machine doesn't answer: over the box, saying what you send waits. */
 .chat-dock .dock-note.machine-off { padding: 4px 12px 6px; }
+/* An archived mission's footer bar: when it was archived, expiry, and Revive. */
+.chat-dock .dock-archive {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--box-bg);
+}
+.chat-dock .dock-archive-meta { flex: 1 1 14em; min-width: 0; font-size: var(--caption); color: var(--text-muted); }
+.chat-dock .dock-archive-text { display: block; }
+@media (max-width: 559px) {
+  .chat-dock .dock-archive { flex-direction: column; align-items: stretch; gap: 8px; }
+  .chat-dock .dock-archive-meta { flex: none; }
+  .chat-dock .dock-archive .tbtn { width: 100%; justify-content: center; }
+}
 /* A message waiting for its machine: under its bubble, and Cancel. */
 .msg.user.waiting .bubble { opacity: .7; }
 .msg-waits { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 4px;
