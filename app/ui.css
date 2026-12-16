@@ -575,6 +575,7 @@ html.keyed .chat.writing .ui-in { outline: none; }
 .tsec-head .tbtn { letter-spacing: 0; text-transform: none; font-size: var(--caption); min-height: var(--control-h-small); padding: 4px 10px; }
 
 .tsec-cards { display: flex; flex-direction: column; gap: var(--card-gap); }
+details.tsec:not([open]) > .tsec-cards { display: none; }
 details.tsec > summary { list-style: none; cursor: pointer; border-radius: var(--radius-item); }
 details.tsec > summary:focus-visible, .keyed details.tsec > summary.ui-sel { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 details.tsec > summary::-webkit-details-marker { display: none; }

@@ -1188,8 +1188,6 @@ function homeArchivedSection(v, onProject = "") {
         kids = [h("p", { class: "today-clear archived-note" }, "No archived missions here.")];
       }
     }
-  } else {
-    kids = [h("p", { class: "today-clear archived-note" }, "Open to browse archived missions.")];
   }
   return uiSection("archived", "Archived", {
     count, fold: false,

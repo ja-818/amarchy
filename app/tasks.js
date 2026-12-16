@@ -590,7 +590,7 @@ function boardSearchBox() {
 // the host answers for what you typed (the one asked before let go).
 let searchTimer = null, searchAsk = null;
 function boardSearch(q) {
-  if (q.trim() !== board.query) board.sel.search = null;      // what it finds now: from its first
+  if (q.trim() !== board.query) { board.sel.search = null; uiState.open.delete("found-archived"); }      // what it finds now: from its first
   if (q.trim() && board.composing) boardLeaveNew();      // (New chat's screen: the board, what it finds)
   board.query = q.trim();
   clearTimeout(searchTimer);
@@ -670,7 +670,7 @@ function boardSearchDraw() {
   const archCards = typeof archivedCard === "function" ? archived.map((a) => boardTicket(a, archivedCard(a, words))) : [];
   const chatsSec = cards.length ? uiSection("found-chats", "Chats", { count: cards.length }, cards) : null;
   const tasksSec = taskCards.length ? uiSection("found-tasks", "Cards", { count: taskCards.length }, taskCards) : null;
-  const archSec = archCards.length ? uiSection("found-archived", "Archived", { count: archCards.length }, archCards) : null;
+  const archSec = archCards.length ? uiSection("found-archived", "Archived", { count: archCards.length, fold: !cards.length && !taskCards.length }, archCards) : null;
   const n = rows.length + taskCards.length + archCards.length;
   // A count once it's the host's for what you typed: before, it isn't one yet.
   const head = h("div", { class: "today-summary" }, !answered ? `Searching “${board.query}”…`

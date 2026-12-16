@@ -430,7 +430,15 @@ function uiSection(kind, title, { count = null, fold = null, extra = null, onTog
   const isOpen = uiState.open.has(kind) ? uiState.open.get(kind) : fold;
   const d = h("details", { class: `tsec today-${kind}`, ...(isOpen ? { open: true } : {}) },
     h("summary", { "aria-label": `${title}, ${count}` }, head), h("div", { class: "tsec-cards" }, ...kids));
-  d.addEventListener("toggle", () => { uiState.open.set(kind, d.open); if (onToggle) onToggle(d.open); });
+  // Setting open:true queues an async toggle event even on detached nodes discarded
+  // by todayPatch: ignore detached nodes and initial-state echoes so collapsing works.
+  let wasOpen = Boolean(isOpen);
+  d.addEventListener("toggle", () => {
+    if (!d.isConnected || d.open === wasOpen) return;
+    wasOpen = d.open;
+    uiState.open.set(kind, d.open);
+    if (onToggle) onToggle(d.open);
+  });
   return d;
 }
 

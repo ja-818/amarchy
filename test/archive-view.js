@@ -253,19 +253,61 @@ async function runLayout(browser, layout) {
 
     const foldedState = await p.evaluate(() => {
       const sec = document.querySelector(".today-archived");
+      const cards = sec ? sec.querySelector(".tsec-cards") : null;
       return {
         open: sec ? sec.open : null,
         count: sec ? sec.querySelector(".tsec-count")?.textContent?.trim() : "",
         pill: sec ? sec.querySelector(".tsec-head .tpill")?.textContent?.trim() : "",
+        cardsHeight: cards ? cards.getBoundingClientRect().height : -1,
+        cardsCount: sec ? sec.querySelectorAll(".tcard").length : -1,
       };
     });
-    check(layout, foldedState.open === false && foldedState.count === "3" && foldedState.pill === "30d",
-      `Archived starts folded with count 3 and 30d pill (${JSON.stringify(foldedState)})`);
+    check(layout, foldedState.open === false && foldedState.count === "3" && foldedState.pill === "30d"
+      && foldedState.cardsHeight === 0 && foldedState.cardsCount === 0,
+      `Archived starts visually collapsed by default with count 3 and 30d pill (${JSON.stringify(foldedState)})`);
 
-    // Unfold Archived -> fetches /api/archive and renders all 3 archived cards.
+    // Screenshot 0: Projects with Archived collapsed by default
+    await p.screenshot({ path: path.join(SHOTS, `${layout}-archived-collapsed.png`), fullPage: false });
+
+    // Track redraws so a detached <details open> toggle loop is caught immediately.
+    await p.evaluate(() => {
+      window.__archRedraws = 0;
+      const orig = todayRedraw;
+      todayRedraw = (...a) => { window.__archRedraws++; return orig(...a); };
+    });
+
+    // Unfold Archived -> fetches /api/archive and renders all 3 archived cards without redraw loop.
     await p.click(".today-archived > summary");
     check(layout, await until(p, () => document.querySelectorAll(".today-archived .tcard.k-archived").length === 3),
       "unfolding Archived loads and renders 3 archived cards");
+    await p.waitForTimeout(350);
+    const openState = await p.evaluate(() => ({
+      open: document.querySelector(".today-archived")?.open,
+      redraws: window.__archRedraws,
+    }));
+    check(layout, openState.open === true && openState.redraws <= 6,
+      `opening Archived stays open without a toggle redraw loop (${JSON.stringify(openState)})`);
+
+    // Collapse Archived by clicking summary again -> stays collapsed!
+    await p.click(".today-archived > summary");
+    await p.waitForTimeout(350);
+    const collapsedAgain = await p.evaluate(() => {
+      const sec = document.querySelector(".today-archived");
+      const cards = sec ? sec.querySelector(".tsec-cards") : null;
+      return {
+        open: sec ? sec.open : null,
+        cardsHeight: cards ? cards.getBoundingClientRect().height : -1,
+        cardsCount: sec ? sec.querySelectorAll(".tcard").length : -1,
+        redraws: window.__archRedraws,
+      };
+    });
+    check(layout, collapsedAgain.open === false && collapsedAgain.cardsHeight === 0 && collapsedAgain.cardsCount === 0 && collapsedAgain.redraws <= 10,
+      `clicking Archived summary collapses it and keeps it collapsed (${JSON.stringify(collapsedAgain)})`);
+
+    // Re-open Archived to continue exercising cards, filter, and read-only view.
+    await p.click(".today-archived > summary");
+    check(layout, await until(p, () => document.querySelectorAll(".today-archived .tcard.k-archived").length === 3),
+      "re-opening Archived shows all 3 archived cards again");
 
     const cardInfo = await p.evaluate(() => [...document.querySelectorAll(".today-archived .tcard.k-archived")].map((c) => ({
       id: c.dataset.id,
@@ -339,6 +381,16 @@ async function runLayout(browser, layout) {
     await p.click(".missions-archived-row .tbtn");
     check(layout, await until(p, () => !document.querySelector(".sheet-back") && document.querySelector(".today-archived")?.open),
       "Browse archived missions button closes sheet and opens Archived");
+
+    // Collapsing after programmatic open from Your missions also works cleanly!
+    await p.waitForTimeout(200);
+    await p.click(".today-archived > summary");
+    await p.waitForTimeout(250);
+    const collapsedAfterSheet = await p.evaluate(() => document.querySelector(".today-archived")?.open);
+    check(layout, collapsedAfterSheet === false, "Archived collapses cleanly after opening from Your missions sheet");
+    await p.click(".today-archived > summary");
+    check(layout, await until(p, () => document.querySelectorAll(".today-archived .tcard.k-archived").length === 3),
+      "re-opening Archived after sheet collapse works");
 
     // Click Revive on the unmerged archived mission (alpha-wip-sidebar) -> switches into live chat!
     await p.click('.today-archived .tcard[data-id="alpha-wip-sidebar"] .tbtn.primary');
