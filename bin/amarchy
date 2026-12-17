@@ -2631,7 +2631,7 @@ def secrets_sh(repo):
             f'done; unset __amarchy_f')
 
 
-_MASKS = {"sig": None, "values": ()}
+_MASKS = {"sig": None, "values": (), "pairs": ()}
 
 
 def secret_values():
@@ -2646,22 +2646,24 @@ def secret_values():
         except OSError:
             pass
     if sig != _MASKS["sig"]:
-        values = {v for f in files for v, _ in secrets_read(f).values() if len(v) >= SECRET_MASK_MIN}
-        _MASKS.update(sig=sig, values=tuple(sorted(values, key=len, reverse=True)))
+        values = tuple(sorted({v for f in files for v, _ in secrets_read(f).values() if len(v) >= SECRET_MASK_MIN},
+                              key=len, reverse=True))
+        pairs = tuple((v, None if (e := json.dumps(v)[1:-1]) == v else e) for v in values)
+        _MASKS.update(sig=sig, values=values, pairs=pairs)
     return _MASKS["values"]
 
 
 def mask_secrets(text):
     """Text with every secret's value in it masked: as it is, and as JSON
     writes it (for a payload already encoded)."""
-    values = secret_values()
-    if not values or not text:
+    if not text:
         return text
-    for v in values:
+    if not secret_values():
+        return text
+    for v, encoded in _MASKS["pairs"]:
         if v in text:
             text = text.replace(v, SECRET_MASK)
-        encoded = json.dumps(v)[1:-1]
-        if encoded != v and encoded in text:
+        if encoded is not None and encoded in text:
             text = text.replace(encoded, SECRET_MASK)
     return text
 
@@ -3916,18 +3918,100 @@ def clear_waking(sid):
     (claude_dir(sid) / "waking").unlink(missing_ok=True)
 
 
+_claude_dir_cache = {"sig": None, "at": 0.0, "live": []}
+_claude_file_cache = {}
+_claude_sess_lock = threading.Lock()
+
+
+def _pid_alive(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
+def live_claude_sessions():
+    """Every alive Claude Code session record from ~/.claude/sessions/*.json.
+    Checks filename PID liveness before opening files and caches the live
+    entry set by directory stat, so thousands of dead session files cost
+    microseconds instead of hundreds of milliseconds per second."""
+    root = HOME / ".claude/sessions"
+    try:
+        st_dir = os.stat(root)
+    except OSError:
+        return []
+    dir_sig = (str(root), st_dir.st_ino, st_dir.st_mtime_ns, st_dir.st_size)
+    now = time.monotonic()
+    with _claude_sess_lock:
+        if _claude_dir_cache["sig"] == dir_sig and now - _claude_dir_cache["at"] < 30.0:
+            candidates = list(_claude_dir_cache["live"])
+            scanned = False
+        else:
+            candidates = []
+            try:
+                for entry in os.scandir(root):
+                    name = entry.name
+                    if not name.endswith(".json"):
+                        continue
+                    stem = name[:-5]
+                    if stem.isdigit():
+                        if not _pid_alive(int(stem)):
+                            continue
+                    candidates.append((name, entry.path, int(stem) if stem.isdigit() else None))
+            except OSError:
+                return []
+            _claude_dir_cache.update(sig=dir_sig, at=now, live=candidates)
+            scanned = True
+        out, alive_candidates = [], []
+        for item in candidates:
+            name, fpath, stem_pid = item
+            if stem_pid is not None and not _pid_alive(stem_pid):
+                _claude_file_cache.pop(fpath, None)
+                continue
+            try:
+                st_f = os.stat(fpath)
+            except OSError:
+                _claude_file_cache.pop(fpath, None)
+                continue
+            fsig = (st_f.st_mtime_ns, st_f.st_size)
+            cached = _claude_file_cache.get(fpath)
+            if cached and cached[0] == fsig:
+                d = cached[1]
+            else:
+                try:
+                    with open(fpath, "r", encoding="utf-8") as fh:
+                        d = json.loads(fh.read())
+                except (OSError, ValueError):
+                    d = None
+                if not isinstance(d, dict):
+                    d = None
+                _claude_file_cache[fpath] = (fsig, d)
+            if not d:
+                continue
+            try:
+                pid = int(d["pid"])
+            except (KeyError, ValueError, TypeError):
+                continue
+            if stem_pid == pid or _pid_alive(pid):
+                out.append(d)
+                alive_candidates.append(item)
+        if not scanned and len(alive_candidates) != len(candidates):
+            _claude_dir_cache["live"] = alive_candidates
+        if len(_claude_file_cache) > 256:
+            keep = {p for _, p, _ in alive_candidates}
+            for k in list(_claude_file_cache):
+                if k not in keep:
+                    _claude_file_cache.pop(k, None)
+        return out
+
+
 def all_background_sessions():
     """Every Claude Code background session (/bg, `claude --bg`) still
     running, as Claude Code lists them in ~/.claude/sessions."""
-    out = []
-    for f in (HOME / ".claude/sessions").glob("*.json"):
-        try:
-            d = json.loads(f.read_text())
-        except (OSError, ValueError):
-            continue
-        if d.get("kind") == "bg" and d.get("pid") and Path(f"/proc/{d['pid']}").exists():
-            out.append(d)
-    return out
+    return [d for d in live_claude_sessions() if d.get("kind") == "bg" and d.get("pid")]
 
 
 def background_sessions(s, every=None):
@@ -6495,11 +6579,14 @@ def archive_records(now=None):
         return []
     try:
         st_dir = ARCHIVE.stat()
-        files = sorted(ARCHIVE.glob("*.json"))
-        stamp = (st_dir.st_mtime_ns, len(files))
+        dir_stamp = (str(ARCHIVE), st_dir.st_ino, st_dir.st_mtime_ns, st_dir.st_size)
     except OSError:
         return []
-    if _archive_cache["stamp"] != stamp:
+    if _archive_cache["stamp"] != dir_stamp:
+        try:
+            files = sorted(ARCHIVE.glob("*.json"))
+        except OSError:
+            return []
         recs = []
         for f in files:
             try:
@@ -6509,9 +6596,12 @@ def archive_records(now=None):
             if isinstance(r, dict) and archive_id_ok(r.get("id")):
                 recs.append(r)
         recs.sort(key=lambda r: (-(int(r.get("archived_at") or 0)), r["id"]))
-        _archive_cache.update(stamp=stamp, records=recs)
+        _archive_cache.update(stamp=dir_stamp, records=recs)
     cutoff = now_i - ARCHIVE_TTL
-    active = {f.stem for f in SESSIONS.glob("*.json")} if SESSIONS.is_dir() else set()
+    try:
+        active = {e.name[:-5] for e in os.scandir(SESSIONS) if e.name.endswith(".json")}
+    except OSError:
+        active = set()
     return [r for r in _archive_cache["records"] if int(r.get("archived_at") or 0) >= cutoff and r["id"] not in active]
 
 
@@ -6637,7 +6727,7 @@ def archive_transcript(sid):
             end = fh.seek(0, 2)
             last = turn_start(fh, end)
             start = turn_start(fh, line_start(fh, end - APP_CHUNK))
-            if start >= last > 0:
+            if start >= last > 0 and end - last < APP_CHUNK:
                 start = turn_start(fh, last)
         items = app_items(read_records(f, start, end), rec, turns_hidden(rec))
     except OSError:
@@ -7377,12 +7467,7 @@ def claude_agents():
     wins over a background job in the same folder, unless it has handed its
     conversation over to that job (parked: ListAgents then shows only the job)."""
     agents = {}
-    for f in (HOME / ".claude/sessions").glob("*.json"):
-        try:
-            d = json.loads(f.read_text())
-            os.kill(int(d["pid"]), 0)
-        except (OSError, ValueError, KeyError, TypeError):
-            continue
+    for d in live_claude_sessions():
         if not d.get("name") or not d.get("cwd") or d.get("parkedJobId"):
             continue
         rank = (d.get("kind") == "interactive", d.get("startedAt") or 0)
@@ -8413,18 +8498,68 @@ def last_words(s, limit=240, deep=False):
     if not f:
         return none
     try:
-        size = f.stat().st_size
+        st_f = f.stat()
+        size = st_f.st_size
         hidden = turns_hidden(s)        # (the quiet turns and the one held: not words you'd read)
-        stamp = (f.stat().st_mtime_ns, len(hidden[0]), hidden[0][-1:], hidden[1])
+        stamp = (st_f.st_mtime_ns, len(hidden[0]), hidden[0][-1:], hidden[1])
     except OSError:
         return none
     key = f"{f}|{int(deep)}"
-    if _said.get(key, (None,))[0] == stamp:
-        return _said[key][1]
-    words = none
+    cached = _said.get(key)
+    if cached and cached[0] == stamp:
+        return cached[1]
+    # Fast incremental path: when the file only grew with tool calls/results/thinking (no new
+    # text, human turn, or reply_fix), keep said/stamps and update only `step` from the new bytes.
+    if cached and len(cached) == 4 and cached[0][1:] == stamp[1:] and 0 < cached[2] < size and size - cached[2] <= 200_000:
+        try:
+            with open(f, "rb") as fh:
+                fh.seek(cached[2])
+                raw = fh.read(size - cached[2])
+        except OSError:
+            raw = None
+        if raw is not None:
+            done_nl = raw.rfind(b"\n") + 1
+            delta_ok = True
+            step, step_id = cached[1]["step"], cached[3]
+            for line in raw[:done_nl].splitlines():
+                if not line.strip() or _is_api_req_line(line):
+                    continue
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(r, dict) or r.get("isSidechain") or record_hidden(r, hidden):
+                    continue
+                rtype = r.get("type")
+                content = (r.get("message") or {}).get("content") if isinstance(r.get("message"), dict) else None
+                if rtype == "user":
+                    if human_record(r) or fix_feedback(r):
+                        delta_ok = False
+                        break
+                    if isinstance(content, list):
+                        for b in content:
+                            if isinstance(b, dict) and b.get("type") == "tool_result" and b.get("tool_use_id") == step_id:
+                                step, step_id = None, None
+                elif rtype == "assistant":
+                    texts = [b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text"] \
+                        if isinstance(content, list) else [content] if isinstance(content, str) else []
+                    if any(without_goal(t).strip() for t in texts):
+                        delta_ok = False
+                        break
+                    if isinstance(content, list):
+                        uses = [b for b in content if isinstance(b, dict) and b.get("type") == "tool_use"]
+                        if uses:
+                            u = uses[-1]
+                            step = {"tool": u.get("name") or "", "input": step_input(u.get("input"))}
+                            step_id = u.get("id")
+            if delta_ok:
+                words = {**cached[1], "step": step}
+                _said[key] = (stamp, words, cached[2] + done_nl, step_id)
+                return words
+    words, step_id = none, None
     # The last 64 KB has it nearly always; a long tool result can push it further back.
     for tail in (64_000, 400_000):
-        said, said_at, stamps, after_you, step, done, looking, counting, fixed = "", 0, [], 0, None, set(), True, True, False
+        said, said_at, stamps, after_you, step, step_id, done, looking, counting, fixed = "", 0, [], 0, None, None, set(), True, True, False
         wrote = False       # words of Claude's after this point, before your next message
         for r in reversed(conversation_records(f, tail=tail)):
             if not isinstance(r, dict) or r.get("isSidechain") or record_hidden(r, hidden):
@@ -8452,6 +8587,7 @@ def last_words(s, limit=240, deep=False):
                     looking = False
                     if uses[-1].get("id") not in done:
                         step = {"tool": uses[-1].get("name") or "", "input": step_input(uses[-1].get("input"))}
+                        step_id = uses[-1].get("id")
             texts = [b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text"] \
                 if isinstance(content, list) else [content] if isinstance(content, str) else []
             texts = [t for t in (without_goal(t).strip() for t in texts) if t]      # (its goal: Today's, not words)
@@ -8481,7 +8617,7 @@ def last_words(s, limit=240, deep=False):
         words = {"said": said, "said_at": said_at, "stamps": stamps, "after_you": after_you, "step": step}
         if size <= tail or (said and not (deep and counting and len(stamps) < UNREAD_MAX)):
             break
-    _said[key] = (stamp, words)
+    _said[key] = (stamp, words, size, step_id)
     if len(_said) > 500:        # sessions long closed
         _said.clear()
     return words
@@ -9670,7 +9806,7 @@ APP_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf
 APP_CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; "
            "connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; "
            "base-uri 'none'; form-action 'none'")
-APP_CHUNK = 1_500_000           # bytes of a transcript read at a time (the latest first, earlier on request)
+APP_CHUNK = 400_000             # bytes of a transcript read at a time (the latest first, earlier on request)
 APP_KEYS = {"Enter", "Escape", "Up", "Down", "Left", "Right", "Tab", "BTab", "Space", "BSpace",
             *"0123456789"}
 APP_SEEN = 15                   # seconds a session you're looking at on the phone counts as seen
@@ -12282,6 +12418,7 @@ def brief_text(b):
 
 
 APP_MARKS = ("sentback", "withdrawn")       # what app_items says of a reply sent back, not items to show
+QUIET_RESULT_TOOLS = frozenset(("Read", "Edit", "MultiEdit", "Write", "NotebookEdit"))
 
 
 def app_items(records, s, hidden=None, carry=None):
@@ -12307,6 +12444,7 @@ def app_items(records, s, hidden=None, carry=None):
     for the one it replaces (the app takes it away)."""
     out, briefed = [], False
     tail, back = list((carry or {}).get("tail") or []), list((carry or {}).get("back") or [])
+    tools = dict((carry or {}).get("tools") or {})
     mark = None         # the "sentback" said in this part (none to say once it's settled here)
     # What a script, a timer or another chat sent it (amarchy send), each
     # matched once, by its words, to the message it became: "from".
@@ -12362,9 +12500,15 @@ def app_items(records, s, hidden=None, carry=None):
                     found.append({"kind": "user", "text": "[image]", "rec": rid, "turn": True,
                                   "image": sum(1 for x in found if x and x.get("image") is not None)})
                 elif b.get("type") == "tool_result":
-                    text = result_text(b.get("content"))
-                    found.append({"kind": "result", "tool": b.get("tool_use_id", ""), "error": bool(b.get("is_error")),
-                                  "text": text[:4000] + ("\n…" if len(text) > 4000 else ""), **extra})
+                    tid = b.get("tool_use_id", "")
+                    err = bool(b.get("is_error"))
+                    if not err and tools.get(tid) in QUIET_RESULT_TOOLS:
+                        text = ""       # app/chat.js hides non-error output for file read/edit tools
+                    else:
+                        text = result_text(b.get("content"))
+                        if len(text) > 4000:
+                            text = text[:4000] + "\n…"
+                    found.append({"kind": "result", "tool": tid, "error": err, "text": text, **extra})
         elif kind == "assistant":
             for b in blocks:
                 if not isinstance(b, dict):
@@ -12377,9 +12521,12 @@ def app_items(records, s, hidden=None, carry=None):
                     if text:
                         found.append({"kind": "claude", "text": text})
                 elif b.get("type") == "tool_use":
-                    found.append({"kind": "tool", "id": b.get("id", ""), "name": b.get("name", ""),
-                                  "summary": tool_summary(b.get("name"), b.get("input"), s)[:600],
-                                  "input": tool_input_view(b.get("name"), b.get("input"), s)})
+                    tid, tname = b.get("id", ""), b.get("name", "")
+                    if tid:
+                        tools[tid] = tname
+                    found.append({"kind": "tool", "id": tid, "name": tname,
+                                  "summary": tool_summary(tname, b.get("input"), s)[:600],
+                                  "input": tool_input_view(tname, b.get("input"), s)})
         elif kind == "system":
             sub = r.get("subtype")
             if sub == "away_summary" and r.get("content"):
@@ -12408,6 +12555,9 @@ def app_items(records, s, hidden=None, carry=None):
             out.append(item)
     if carry is not None:
         carry["tail"], carry["back"] = said_keys(app_tail(out, tail)), said_keys(back)
+        if len(tools) > 256:
+            tools = dict(list(tools.items())[-256:])
+        carry["tools"] = tools
     return out
 
 
@@ -12454,6 +12604,16 @@ def line_start(fh, pos):
     return fh.tell()
 
 
+def _is_user_line(line):
+    """Fast pre-filter for JSONL user records (compact Claude or spaced Python JSON)."""
+    return b'"type":"user"' in line or b'"type": "user"' in line
+
+
+def _is_api_req_line(line):
+    head = line[:48]
+    return b'"type":"api-request' in head or b'"type": "api-request' in head
+
+
 def read_records(f, start, end):
     """The records of a transcript between two offsets (at line starts)."""
     with open(f, "rb") as fh:
@@ -12461,7 +12621,7 @@ def read_records(f, start, end):
         data = fh.read(max(end - start, 0))
     out = []
     for line in data.splitlines():
-        if b'"type":"api-request' in line[:40] or not line.strip():
+        if _is_api_req_line(line) or not line.strip():
             continue        # copies of what went to the API: big, and nothing to show
         try:
             out.append(json.loads(line))
@@ -12494,55 +12654,147 @@ def turn_start(fh, pos, back=1, limit=16_000_000):
     pos, or back of them back: where the app's first page of a conversation
     starts, so its turns are whole (a long turn's own message isn't cut off,
     and its headline has it to go under). The file's start if there are fewer;
-    pos if none is within limit bytes."""
+    pos if none is within limit bytes. Reads backwards in expanding chunks so
+    the common case (a turn within 128 KB) avoids reading 16 MB."""
     if pos <= 0:
         return 0
-    lo = max(0, pos - limit)
-    fh.seek(lo)
-    data = fh.read(pos - lo)
-    found, end = [], len(data)
-    while end > 0 and len(found) < back:
-        cut = data.rfind(b"\n", 0, end - 1) + 1     # the start of the line that ends at end
-        line = data[cut:end]
-        if b'"type":"user"' in line:
-            try:
-                if human_record(json.loads(line)):
-                    found.append(lo + cut)
-            except ValueError:
-                pass
-        end = cut
-    if len(found) == back or lo == 0 and found:
+    floor = max(0, pos - limit)
+    found, cursor, span = [], pos, 131_072
+    while cursor > floor and len(found) < back:
+        lo = max(floor, cursor - span)
+        if lo > 0:
+            fh.seek(lo - 1)
+            fh.readline()
+            lo = fh.tell()
+        if lo >= cursor:
+            if span >= cursor - floor:
+                lo = floor
+            else:
+                span = min(span * 4, limit)
+                continue
+        fh.seek(lo)
+        data = fh.read(cursor - lo)
+        end = len(data)
+        while end > 0 and len(found) < back:
+            cut = data.rfind(b"\n", 0, end - 1) + 1     # the start of the line that ends at end
+            line = data[cut:end]
+            if _is_user_line(line):
+                try:
+                    if human_record(json.loads(line)):
+                        found.append(lo + cut)
+                except ValueError:
+                    pass
+            end = cut
+        cursor = lo
+        span = min(span * 4, limit)
+    if len(found) == back or (floor == 0 and found):
         return found[-1] if len(found) == back else 0
-    return 0 if lo == 0 else pos
+    return 0 if floor == 0 else pos
+
+
+_CONV_CACHE = {}        # (path, ino, size, mtime_ns, sig, chunk) -> (start, offset, items, carry)
+_CONV_LOCK = threading.Lock()
+_CONV_CACHE_MAX = 32
+
+
+def conv_sig(f, st_stat, hidden):
+    h_last = hidden[0][-1] if hidden and hidden[0] else ""
+    h_hold = hidden[1] if hidden else None
+    return f"{st_stat.st_ino}:{f.name}:{len(hidden[0]) if hidden else 0}:{h_last}:{h_hold}"
 
 
 class AppConversation:
     """Follows the conversation a session is in (it changes with /clear): the
-    latest of it first, then what's added."""
+    latest of it first, then what's added. When initialized with after & sig
+    from a client that already holds an earlier snapshot, resumes cleanly from
+    after (sending only new items, or nothing if unchanged) when safe."""
 
-    def __init__(self, s):
-        self.s, self.file, self.start, self.offset = s, None, 0, 0
+    def __init__(self, s, after=None, sig=None):
+        self.s, self.file, self.start, self.offset, self.sig = s, None, 0, 0, ""
+        self.want_after = after if isinstance(after, int) and after > 0 else None
+        self.want_sig = sig if isinstance(sig, str) and sig else None
         self.carry = {}         # app_items': what a reply sent back is, from one read to the next
 
     def poll(self):
-        """(items, reset): what's new, or with reset, all there is to show from scratch."""
+        """(items, mode): what's new. mode is True (reset from scratch),
+        False (incremental append), or "same" (resumed at EOF, nothing new)."""
         f = transcript(self.s)
         if f != self.file:
             self.file, self.carry = f, {}
+            want_after, want_sig = self.want_after, self.want_sig
+            self.want_after = self.want_sig = None
             if not f:
                 self.start = self.offset = 0
+                self.sig = ""
                 return [], True
+            try:
+                st_stat = f.stat()
+            except OSError:
+                self.start = self.offset = 0
+                self.sig = ""
+                return [], True
+            hidden = turns_hidden(self.s)
+            sig = conv_sig(f, st_stat, hidden)
+            self.sig = sig
+            # Fast delta resume: client already has up to want_after on the exact same transcript & hidden state.
+            if want_after is not None and want_sig == sig and want_after <= st_stat.st_size and st_stat.st_size - want_after <= APP_CHUNK:
+                if want_after == st_stat.st_size:
+                    self.start = 0
+                    self.offset = st_stat.st_size
+                    return [], "same"
+                try:
+                    with open(f, "rb") as fh:
+                        fh.seek(want_after)
+                        probe = fh.read(st_stat.st_size - want_after)
+                except OSError:
+                    probe = None
+                # If a reply-rewrite feedback sits across the seam, fall back to reset so sentback/withdrawn stays exact.
+                if probe is not None and HOOK_FEEDBACK.encode() not in probe:
+                    self.start = 0
+                    self.offset = want_after
+                    items = self.read()
+                    if not items and self.offset == want_after:
+                        return [], "same"
+                    return items, False
+            ck = (str(f), st_stat.st_ino, st_stat.st_size, st_stat.st_mtime_ns, sig, APP_CHUNK)
+            with _CONV_LOCK:
+                hit = _CONV_CACHE.get(ck)
+            if hit is not None:
+                self.start, self.offset, items, carry = hit
+                self.carry = {"tail": list(carry.get("tail") or []), "back": list(carry.get("back") or []),
+                              "tools": dict(carry.get("tools") or {})}
+                return items, True
             with open(f, "rb") as fh:
                 end = fh.seek(0, 2)
                 # Whole turns: from the start of the one the chunk begins in, and
                 # at least the turn before the last (its headline shows while the next goes).
                 last = turn_start(fh, end)
                 self.start = turn_start(fh, line_start(fh, end - APP_CHUNK))
-                if self.start >= last > 0:
+                if self.start >= last > 0 and end - last < APP_CHUNK:
                     self.start = turn_start(fh, last)
             self.offset = self.start
-            return self.read(), True
-        return (self.read(), False) if f else ([], False)
+            items = self.read()
+            if self.offset == end:
+                carry_copy = {"tail": list(self.carry.get("tail") or []), "back": list(self.carry.get("back") or []),
+                              "tools": dict(self.carry.get("tools") or {})}
+                with _CONV_LOCK:
+                    _CONV_CACHE.pop(ck, None)
+                    _CONV_CACHE[ck] = (self.start, self.offset, items, carry_copy)
+                    while len(_CONV_CACHE) > _CONV_CACHE_MAX:
+                        _CONV_CACHE.pop(next(iter(_CONV_CACHE)))
+            return items, True
+        if not f:
+            return [], False
+        try:
+            st_stat = f.stat()
+            if st_stat.st_size < self.offset:
+                self.file = None
+                return self.poll()
+            if st_stat.st_size == self.offset and conv_sig(f, st_stat, turns_hidden(self.s)) == self.sig:
+                return [], False
+        except OSError:
+            return [], False
+        return self.read(), False
 
     def read(self):
         try:
@@ -12557,7 +12809,7 @@ class AppConversation:
         while pos < done:
             end = data.index(b"\n", pos) + 1
             line = data[pos:end]
-            if line.strip() and b'"type":"api-request' not in line[:40]:      # (read_records's)
+            if line.strip() and not _is_api_req_line(line):      # (read_records's)
                 try:
                     r = json.loads(line)
                 except ValueError:
@@ -14785,7 +15037,7 @@ class AppState:
         # Every machine's chats (see "machines"): the paired ones followed
         # (app_serve starts them), and this one's own list's changes counted
         # apart (own_version: what the other machines follow).
-        self.peers, self.own_version, self.board = None, 0, None
+        self.peers, self.own_version, self.board, self.list_frame = None, 0, None, None
 
     def bump(self):
         """The board changed (another machine's chats): every list stream again."""
@@ -15881,14 +16133,55 @@ def chat_reply(s):
     cached = _replies.get(str(f))
     if cached and cached[0] == stamp:
         return cached[2]
+    # Fast incremental path: if the file only grew with tool calls/results/thinking (no new
+    # human turn or assistant text), goal/asks/links/you_at cannot change — avoid re-reading 2 MB/s.
+    if cached and len(cached) == 4 and cached[0][1:] == stamp[1:] and 0 < cached[1] < st.st_size and st.st_size - cached[1] <= 200_000:
+        try:
+            with open(f, "rb") as fh:
+                fh.seek(cached[1])
+                raw = fh.read(st.st_size - cached[1])
+        except OSError:
+            raw = None
+        if raw is not None:
+            done_nl = raw.rfind(b"\n") + 1
+            delta_ok, saw_shown = True, False
+            for line in raw[:done_nl].splitlines():
+                if not line.strip() or _is_api_req_line(line):
+                    continue
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(r, dict) or r.get("isSidechain"):
+                    continue
+                if record_hidden(r, hidden):
+                    continue
+                if r.get("type") in ("user", "assistant"):
+                    saw_shown = True
+                if human_turn(r):
+                    delta_ok = False
+                    break
+                if r.get("type") == "assistant":
+                    content = (r.get("message") or {}).get("content") if isinstance(r.get("message"), dict) else None
+                    text = "\n".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text") \
+                        if isinstance(content, list) else content if isinstance(content, str) else ""
+                    if text.strip():
+                        delta_ok = False
+                        break
+            if delta_ok:
+                out = {**cached[2], "at": st.st_mtime if saw_shown else cached[2]["at"]}
+                _replies[str(f)] = (stamp, cached[1] + done_nl, out, cached[3])
+                return out
     # The file only grows: a goal read before is still its newest unless the
     # end has a newer one. A chat at work a long while pushes its last goal
     # block out of the end read; it keeps it (not a chat with no goal, then
     # its goal again, every other second), and the end is all that's read.
     before = cached[2] if cached and cached[1] <= st.st_size else None
+    deep_done = bool(cached and len(cached) == 4 and cached[1] <= st.st_size and cached[3])
     out = {**empty, "at": st.st_mtime}
     answered, reply_seen = False, False
-    for tail in (200_000, 2_000_000):
+    tails = (max(200_000, st.st_size - cached[1] + 8192),) if deep_done else (200_000, 2_000_000)
+    for tail in tails:
         out.update(goal="", state="", goal_at=0, asks=[], links=[], you_at=0)
         answered, reply_seen, moved = False, False, None
         for r in reversed(conversation_records(f, tail=tail)):
@@ -15931,7 +16224,7 @@ def chat_reply(s):
         out.update(goal=before["goal"], state=before["state"], goal_at=before["goal_at"])
     if not out["you_at"] and before:
         out["you_at"] = before["you_at"]      # (further back than what's read)
-    _replies[str(f)] = (stamp, st.st_size, out)
+    _replies[str(f)] = (stamp, st.st_size, out, True)
     if len(_replies) > 500:
         _replies.clear()
     return out
@@ -25104,7 +25397,7 @@ def app_handler(st, users, address):
                 if m.group(2) == "commands":
                     return self.send(200, {"commands": app_commands(s)})
                 if m.group(2) == "stream":
-                    return self.session_stream(s)
+                    return self.session_stream(s, args)
                 if m.group(2) == "closing":
                     return self.send(200, app_closing(s))
                 try:
@@ -25234,7 +25527,7 @@ def app_handler(st, users, address):
             # ?plain=1 if gzip held it back on the way (the client asks so
             # when its first event doesn't come).
             plain = urllib.parse.parse_qs(self.path.partition("?")[2]).get("plain") == ["1"]
-            self.zip = zlib.compressobj(6, zlib.DEFLATED, 31) \
+            self.zip = zlib.compressobj(1, zlib.DEFLATED, 31) \
                 if not plain and "gzip" in self.headers.get("Accept-Encoding", "") else None
             self.head(200, "text/event-stream", [("X-Accel-Buffering", "no"), ("Vary", "Accept-Encoding"),
                                                  *([("Content-Encoding", "gzip")] if self.zip else [])])
@@ -25304,19 +25597,35 @@ def app_handler(st, users, address):
                             continue
                         changed, version = st.version != version, st.version
                     if changed:
-                        self.event("list", board_view(st))
+                        memo = st.list_frame
+                        if memo and memo[0] == version:
+                            frame = memo[1]
+                        else:
+                            frame = f"event: list\ndata: {mask_secrets(json.dumps(board_view(st)))}\n\n".encode()
+                            st.list_frame = (version, frame)
+                        self.out(frame)
                     else:
                         self.out(b": still here\n\n")
             except OSError:
                 pass
 
-        def session_stream(self, s):
+        def session_stream(self, s, args=None):
             """A session as it goes on: its row in the list, its conversation
             (the latest of it first), and its screen with any question on it."""
-            if not s.get("setup") and Path(s["path"]).is_dir() and not tmux_has(tmux_name(s["id"])):
+            row0 = st.row(s["id"])
+            if not s.get("setup") and not (row0 and row0.get("awake")) and Path(s["path"]).is_dir() and not tmux_has(tmux_name(s["id"])):
                 host_start(s)       # after a reboot, before anyone attached: asleep, until you send it something
             self.stream_start()
-            conv, screen, row, beat = AppConversation(s), None, None, time.time()
+            after = None
+            sig_want = None
+            if args:
+                try:
+                    raw_after = (args.get("after") or [""])[0]
+                    after = int(raw_after) if raw_after else None
+                except ValueError:
+                    after = None
+                sig_want = (args.get("sig") or [""])[0] or None
+            conv, screen, row, beat = AppConversation(s, after=after, sig=sig_want), None, None, time.time()
             screen_at = 0       # when its pane was last read (app_screen)
             # On the chat engine, its live state too (live.json, chat_live) as
             # it changes: what Claude is writing, doing and asking.
@@ -25354,24 +25663,28 @@ def app_handler(st, users, address):
                     if now is not None and now != row:
                         row = now
                         self.event("session", row)
-                    # Its screen (the question on it) before its conversation: the
-                    # card isn't held up by hundreds of KB of it, or by git.
-                    # On the chat engine, with its broker running, the screen's
-                    # facts are live.json's (chat_screen): its pane isn't read.
-                    # Without it (asleep, exited), the pane says, every few seconds.
+                    # Its screen (the question on it) before its conversation when it's fast
+                    # (chat_screen reads live.json in ~0.1ms); when asleep on the chat engine,
+                    # send the conversation first so tmux capture-pane never delays chat open.
                     seen = chat_screen(s) if chat else None
                     if seen is not None:
                         screen_at = 0
-                    elif not chat or time.time() - screen_at > 2:
-                        seen, screen_at = app_screen(s), time.time()
-                    if seen is not None and seen != screen:
-                        screen = seen
-                        self.event("screen", screen)
-                    items, reset = conv.poll()
-                    if reset:
-                        self.event("conversation", {"reset": True, "items": items, "start": conv.start})
+                        if seen != screen:
+                            screen = seen
+                            self.event("screen", screen)
+                    items, mode = conv.poll()
+                    if mode == "same":
+                        self.event("conversation", {"same": True, "offset": conv.offset, "sig": conv.sig})
+                    elif mode:
+                        self.event("conversation", {"reset": True, "items": items, "start": conv.start,
+                                                    "offset": conv.offset, "sig": conv.sig})
                     elif items:
-                        self.event("conversation", {"items": items})
+                        self.event("conversation", {"items": items, "offset": conv.offset, "sig": conv.sig})
+                    if seen is None and (not chat or time.time() - screen_at > 2):
+                        seen, screen_at = app_screen(s), time.time()
+                        if seen != screen:
+                            screen = seen
+                            self.event("screen", screen)
                     if time.time() - beat > KEEPALIVE:
                         self.out(b": still here\n\n")
                         beat = time.time()
@@ -30916,7 +31229,7 @@ class Agent:
                             title = d.get("customTitle") or d.get("aiTitle") or title
                         except ValueError:
                             pass
-                    elif first is None and b'"type":"user"' in line:
+                    elif first is None and _is_user_line(line):
                         try:
                             r = json.loads(line)
                         except ValueError:
@@ -31763,7 +32076,7 @@ class GeminiAgent(Agent):
         if message is not None:
             r["message"] = message
         r.update(extra)
-        line = mask_secrets(json.dumps(r)) + "\n"
+        line = mask_secrets(json.dumps(r, separators=(",", ":"))) + "\n"
         with self.record_lock:
             try:
                 f.parent.mkdir(parents=True, exist_ok=True)
@@ -33948,7 +34261,7 @@ class CodexAgent(Agent):
         if message is not None:
             r["message"] = message
         r.update(extra)
-        line = mask_secrets(json.dumps(r)) + "\n"
+        line = mask_secrets(json.dumps(r, separators=(",", ":"))) + "\n"
         with self.record_lock:
             try:
                 f.parent.mkdir(parents=True, exist_ok=True)

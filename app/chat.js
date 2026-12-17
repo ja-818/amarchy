@@ -357,7 +357,7 @@ function peerName(to) {
 
 // Tools that are Claude's bookkeeping: not shown.
 const HIDDEN_TOOLS = new Set(["ToolSearch", "TodoRead", "TaskList", "TaskGet"]);
-const CHATS_SEEN = 16;      // chats whose conversation is kept, to draw it at once when opened again
+const CHATS_SEEN = 24;      // chats whose conversation is kept, to draw it at once when opened again
 const chatsSeen = new Map();
 const chatsOpen = new Map();      // the chat open now for an id (a message that didn't go comes back to its box)
 const ASK_HELD = 15000;     // ms a card you answered stays off the dock while Claude hasn't moved on (Chat.act)
@@ -1227,10 +1227,19 @@ let suggestFailedSaid = false;    // a suggestion failed: said once (a toast), n
 let suggestWarmed = 0;            // when a box's focus last had Haiku made ready
 let streamEarly = null;       // {id, es, got: [[type, event]], keep: {type: listener}, timer}
 
+function chatStreamURL(id, resume) {
+  let path = chatPath(id, "/stream");
+  if (resume && resume.offset > 0 && resume.sig) {
+    const q = new URLSearchParams({ after: String(resume.offset), sig: resume.sig });
+    path += `?${q}`;
+  }
+  return streamURL(path);
+}
+
 function chatStreamEarly(id) {
   if (streamEarly && streamEarly.id === id && streamEarly.es.readyState !== EventSource.CLOSED) return;
   chatStreamDrop();
-  const es = new EventSource(streamURL(chatPath(id, "/stream")));
+  const es = new EventSource(chatStreamURL(id, chatsSeen.get(id)));
   const early = { id, es, got: [], keep: {} };
   for (const type of STREAM_EVENTS) {
     early.keep[type] = (e) => early.got.push([type, e]);
@@ -1272,7 +1281,8 @@ addEventListener("pointerdown", (e) => {
   const control = e.target.closest("button, a, input, textarea, select, summary");
   if (control && !control.matches(".today-go")) return;      // its own buttons do their own thing
   Object.assign(earlyTouch, { id: card.dataset.id, x: e.clientX, y: e.clientY });
-  earlyTouch.timer = setTimeout(() => chatStreamEarly(earlyTouch.id), EARLY_STILL);
+  if (e.pointerType === "mouse") chatStreamEarly(earlyTouch.id);
+  else earlyTouch.timer = setTimeout(() => chatStreamEarly(earlyTouch.id), EARLY_STILL);
 }, true);
 addEventListener("pointermove", (e) => {
   if (!earlyTouch.id || Math.hypot(e.clientX - earlyTouch.x, e.clientY - earlyTouch.y) < 10) return;
@@ -1804,6 +1814,9 @@ class Chat {
     this.goal = null;           // what the chat is for, from its replies (keepItems)
     this.items = [];
     this.itemKeys = new Set();
+    this.offset = 0;
+    this.sig = "";
+    this._batch = null;
     this.answers = new Map();   // your answers to a message's choices, by its key: {picks, sent}
     this.opened = new Map();    // the blocks you opened or folded, by their key -> open
     this.outbox = [];           // what you sent, shown at once, until the conversation (or the queue) has it (send)
@@ -2021,19 +2034,25 @@ class Chat {
     // Opened (its stream coming back later, reopen, isn't: you may have
     // moved by then, and where you are stays, conversation).
     if (!this.landed) { this.landed = true; this.landing = true; }
-    // Opened before: drawn at once as it was when you left it, the stream's
-    // own then adding only what came since (conversation), and landing on
-    // the latest of it.
+    chatsOpen.set(this.id, this);
     const was = chatsSeen.get(this.id);
-    if (was && !this.items.length) {
+    const resume = this.items.length ? { offset: this.offset, sig: this.sig } : was;
+    // Start or claim the stream FIRST so the network round trip runs while any cached view paints.
+    const early = chatStreamTake(this.id);
+    const es = early ? early.es : new EventSource(chatStreamURL(this.id, resume));
+    this.es = es;
+    // Opened before: drawn at once as it was when you left it, unless the early stream already
+    // brought a full fresh reset (in which case we paint the fresh conversation directly).
+    const earlyReset = early && early.got.some(([t, e]) => {
+      if (t !== "conversation") return false;
+      try { return !!JSON.parse(e.data).reset; } catch { return false; }
+    });
+    if (was && !this.items.length && !earlyReset) {
+      this.offset = was.offset || 0;
+      this.sig = was.sig || "";
       this.conversation({ reset: true, items: was.items, start: was.start });
     }
-    chatsOpen.set(this.id, this);
     this.outboxSeen();          // what waits for its machine, as it waits
-    // Asked for already, as your finger landed on its card: that one, and what came on it.
-    const early = chatStreamTake(this.id);
-    const es = early ? early.es : new EventSource(streamURL(chatPath(this.id, "/stream")));
-    this.es = es;
     if (!early || !early.got.length) streamWatch(es, () => { if (this.es === es && !this.closed) this.reopen(); });
     this.onAskEvent = this.onAskEvent || ((e) => { if (e.detail && e.detail.id === this.id) this.showCard(); });
     window.addEventListener("amarchy-ask", this.onAskEvent);
@@ -2136,7 +2155,7 @@ class Chat {
     if (this.archFetch) { this.archFetch.abort(); this.archFetch = null; }
     if (!this.archived && this.items.length) {
       chatsSeen.delete(this.id);
-      chatsSeen.set(this.id, { items: this.items.slice(), start: this.start });
+      chatsSeen.set(this.id, { items: this.items.slice(), start: this.start, offset: this.offset || 0, sig: this.sig || "" });
       while (chatsSeen.size > CHATS_SEEN) chatsSeen.delete(chatsSeen.keys().next().value);
     }
     if (this.es) this.es.close();
@@ -2520,6 +2539,12 @@ class Chat {
   // ---- the conversation
 
   conversation(d) {
+    if (typeof d.offset === "number") this.offset = d.offset;
+    if (typeof d.sig === "string") this.sig = d.sig;
+    if (d.same) {
+      if (this.landing) this.toReply(true);
+      return;
+    }
     // What became of a reply sent back to be written again: not items to
     // show (settleBack, once they're drawn). And a reply shown that the
     // conversation has aside now (the stream came again after it was
@@ -2573,7 +2598,13 @@ class Chat {
       this.emptyEl = null;
     }
     const frag = document.createDocumentFragment();
-    for (const item of d.items) this.add(item, frag);
+    this._batch = { folds: new Set(), works: new Set(), steps: new Set() };
+    try {
+      for (const item of d.items) this.add(item, frag);
+      this.flushBatch();
+    } finally {
+      this._batch = null;
+    }
     this.tail.before(frag);
     this.settleBack(marks);
     this.renderTail();
@@ -2618,7 +2649,13 @@ class Chat {
       this.tasks = new Map();
       this.taskCard = null;
       const frag = document.createDocumentFragment();
-      for (const item of d.items) this.add(item, frag, true);
+      this._batch = { folds: new Set(), works: new Set(), steps: new Set() };
+      try {
+        for (const item of d.items) this.add(item, frag, true);
+        this.flushBatch();
+      } finally {
+        this._batch = null;
+      }
       if (kept.todo) frag.querySelectorAll(".todo").forEach((t) => t.classList.remove("open"));
       // The same day on both sides of the seam: its mark once, before what came first.
       const seam = this.earlierBtn.nextElementSibling;
@@ -3086,7 +3123,9 @@ class Chat {
   // something since), or a card of its own (the checklist, a question, a plan).
   tool(it, where, earlier) {
     const input = it.input || {};
-    const step = { id: it.id, name: it.name, input, at: it.at, words: stepWords(it.name, input), result: null };
+    const t0 = it.at ? Date.parse(it.at) : NaN;
+    const step = { id: it.id, name: it.name, input, at: it.at, t0, t1: NaN, words: stepWords(it.name, input),
+                   result: null, _diffKey: undefined, _diff: null };
     this.steps.set(it.id, step);
     if (!earlier) this.lastStep = step;
     if (HIDDEN_TOOLS.has(it.name)) return;
@@ -3127,10 +3166,22 @@ class Chat {
     step.fold = this.fold;
     step.work = this.work;
     this.work.steps.push(step);
-    step.el = this.stepRow(step);
-    this.fold.list.append(step.el);
-    this.drawFold(this.fold);
-    this.drawWork(this.work);
+    if (this._batch) {
+      this._batch.folds.add(this.fold);
+      this._batch.works.add(this.work);
+    } else {
+      if (this.fold.steps.length === 1 || this.fold.el.classList.contains("open")) {
+        step.el = this.stepRow(step);
+        this.fold.list.append(step.el);
+        this.fold.filled = true;
+      } else if (this.fold.filled) {
+        this.fold.list.replaceChildren();
+        for (const s of this.fold.steps) s.el = null;
+        this.fold.filled = false;
+      }
+      this.drawFold(this.fold);
+      this.drawWork(this.work);
+    }
   }
 
   // A turn's work: Claude's steps and what it said between them, on the way
@@ -3155,7 +3206,8 @@ class Chat {
     if (this.loose && this.loose.parentNode && !this.bubbles) this.work.body.append(this.loose);
     this.loose = null;
     this.work.body.append(el);
-    this.drawWork(this.work);
+    if (this._batch) this._batch.works.add(this.work);
+    else this.drawWork(this.work);
   }
 
   endWork() {
@@ -3168,12 +3220,17 @@ class Chat {
   drawWork(work) {
     if (!work) return;
     const steps = work.steps;
-    const times = steps.flatMap((s) => [s.at, s.result && s.result.at]).filter(Boolean).map((x) => Date.parse(x)).filter((x) => !isNaN(x));
-    const took = times.length > 1 ? Math.max(...times) - Math.min(...times) : 0;
-    const failed = steps.filter((s) => s.result && s.result.error && !DENIED.test(String(s.result.text || ""))).length;
+    let minT = Infinity, maxT = -Infinity, failed = 0, running = false;
+    for (const s of steps) {
+      if (s.t0 === s.t0) { if (s.t0 < minT) minT = s.t0; if (s.t0 > maxT) maxT = s.t0; }
+      if (s.t1 === s.t1) { if (s.t1 < minT) minT = s.t1; if (s.t1 > maxT) maxT = s.t1; }
+      if (!s.result) running = true;
+      else if (s.result.error && !DENIED.test(String(s.result.text || ""))) failed++;
+    }
+    const took = maxT > minT ? maxT - minT : 0;
     work.el.classList.toggle("plain", !this.bubbles && work.body.children.length < 2);
     work.head.replaceChildren(...[
-      steps.some((s) => !s.result) ? spinner() : icon("check", "ok"),
+      running ? spinner() : icon("check", "ok"),
       h("span", { class: "what" }, `Worked${took >= 5000 ? ` ${duration(took)}` : ""} · ${steps.length} step${steps.length === 1 ? "" : "s"}`),
       failed ? h("span", { class: "chip bad" }, `${failed} didn't work`) : null,
       icon("chevron", "chev")].filter(Boolean));
@@ -3188,6 +3245,7 @@ class Chat {
     const step = this.steps.get(it.tool);
     if (!step) return;
     step.result = it;
+    step.t1 = it.at ? Date.parse(it.at) : NaN;
     if (step.name === "TaskCreate" && !it.error) {
       const id = (String(it.text).match(/#(\w+)/) || [])[1];
       if (id) this.taskChanged({ taskId: id, subject: step.input.subject, activeForm: step.input.activeForm, status: "pending" }, true);
@@ -3196,13 +3254,55 @@ class Chat {
     if (step.name === "AskUserQuestion" && step.el) step.el.replaceWith(step.el = this.askedCard(step));
     else if (step.name === "ExitPlanMode" && step.el) step.el.replaceWith(step.el = this.planCard(step));
     else if (step.fold) {
-      const row = this.stepRow(step);
-      if (step.el.classList.contains("open")) row.classList.add("open");
-      step.el.replaceWith(row);
-      step.el = row;
-      this.drawFold(step.fold);
-      this.drawWork(step.work);
+      if (this._batch) {
+        this._batch.folds.add(step.fold);
+        this._batch.works.add(step.work);
+        if (step.el) this._batch.steps.add(step);
+      } else {
+        if (step.el) {
+          const row = this.stepRow(step);
+          if (step.el.classList.contains("open")) row.classList.add("open");
+          step.el.replaceWith(row);
+          step.el = row;
+        }
+        this.drawFold(step.fold);
+        this.drawWork(step.work);
+      }
     }
+  }
+
+  // Flush batched fold/work headers and visible step rows once per conversation chunk (O(N), not O(N^2)).
+  flushBatch() {
+    const b = this._batch;
+    this._batch = null;
+    if (!b) return;
+    for (const fold of b.folds) {
+      const single = fold.steps.length === 1;
+      const open = fold.el.classList.contains("open");
+      if (single || open) {
+        if (!fold.filled) {
+          this.fillFold(fold);
+        } else {
+          for (const s of fold.steps) {
+            if (!s.el) {
+              s.el = this.stepRow(s);
+              fold.list.append(s.el);
+            } else if (b.steps.has(s)) {
+              const row = this.stepRow(s);
+              if (s.el.classList.contains("open")) row.classList.add("open");
+              s.el.replaceWith(row);
+              s.el = row;
+            }
+          }
+        }
+      } else if (fold.filled) {
+        fold.list.replaceChildren();
+        for (const s of fold.steps) s.el = null;
+        fold.filled = false;
+      }
+      this.drawFold(fold);
+    }
+    for (const work of b.works) this.drawWork(work);
   }
 
   // A task added or changed: the checklist drawn anew where it is (first
@@ -3229,12 +3329,35 @@ class Chat {
     const list = h("div", { class: "fold-steps" });
     const head = h("button", { class: "fold-head", type: "button", "aria-expanded": "false" });
     const el = h("div", { class: "fold" }, head, list);
-    const fold = { el, head, list, steps: [] };
+    const fold = { el, head, list, steps: [], filled: false };
     head.addEventListener("click", () => {
       const open = el.classList.toggle("open");
       head.setAttribute("aria-expanded", String(open));
+      if (open && !fold.filled) this.fillFold(fold);
     });
     return fold;
+  }
+
+  fillFold(fold) {
+    fold.filled = true;
+    const frag = document.createDocumentFragment();
+    for (const s of fold.steps) {
+      if (!s.el) s.el = this.stepRow(s);
+      frag.append(s.el);
+    }
+    fold.list.replaceChildren(frag);
+  }
+
+  stepDiffOf(step) {
+    if (step._diffKey !== step.result) {
+      step._diffKey = step.result;
+      const w = step.words;
+      const diff = w.kind === "edit" || w.kind === "create" ? stepDiff(step.name, step.input, step.result) : null;
+      if (w.kind === "create" && step.result && diff && diff[0] && diff[0].created === false && diff[0].del)
+        w.past = `Rewrote ${baseName(w.path)}`;
+      step._diff = diff;
+    }
+    return step._diff;
   }
 
   // A fold's line: what its steps did, in words, how long they took, the
@@ -3244,16 +3367,27 @@ class Chat {
     fold.el.classList.toggle("single", steps.length === 1);
     if (steps.length === 1) return;
     // What you said no to isn't something that didn't work.
-    const refused = steps.filter((s) => s.result && s.result.error && DENIED.test(String(s.result.text || ""))).length;
-    const failed = steps.filter((s) => s.result && s.result.error).length - refused;
-    const running = steps.some((s) => !s.result);
-    const times = steps.flatMap((s) => [s.at, s.result && s.result.at]).filter(Boolean).map((t) => Date.parse(t)).filter((t) => !isNaN(t));
-    const took = times.length > 1 ? Math.max(...times) - Math.min(...times) : 0;
-    const diffs = steps.flatMap((s) => (s.words.kind === "edit" || s.words.kind === "create" ? stepDiff(s.name, s.input, s.result) || [] : []));
+    let refused = 0, failed = 0, running = false, minT = Infinity, maxT = -Infinity;
+    const doneSteps = [], diffs = [];
+    for (const s of steps) {
+      if (s.t0 === s.t0) { if (s.t0 < minT) minT = s.t0; if (s.t0 > maxT) maxT = s.t0; }
+      if (s.t1 === s.t1) { if (s.t1 < minT) minT = s.t1; if (s.t1 > maxT) maxT = s.t1; }
+      if (!s.result) {
+        running = true;
+      } else {
+        doneSteps.push(s);
+        if (s.result.error) {
+          if (DENIED.test(String(s.result.text || ""))) refused++;
+          else failed++;
+        }
+      }
+      const d = this.stepDiffOf(s);
+      if (d) for (const x of d) diffs.push(x);
+    }
+    const took = maxT > minT ? maxT - minT : 0;
     fold.head.replaceChildren(...[
       running ? spinner() : icon(failed ? "failed" : "check", failed ? "bad" : "ok"),
-      h("span", { class: "what" }, steps.some((s) => s.result) ? stepsSummary(steps.filter((s) => s.result))
-                                                               : `${steps[0].words.now}…`),
+      h("span", { class: "what" }, doneSteps.length ? stepsSummary(doneSteps) : `${steps[0].words.now}…`),
       diffChip(diffs),
       failed ? h("span", { class: "chip bad" }, `${failed} didn't work`) : null,
       refused ? h("span", { class: "chip" }, `you said no to ${refused}`) : null,
@@ -3267,8 +3401,7 @@ class Chat {
     const r = step.result;
     const failed = r && r.error;
     const w = step.words;
-    const diff = w.kind === "edit" || w.kind === "create" ? stepDiff(step.name, step.input, r) : null;
-    if (w.kind === "create" && r && diff && diff[0] && diff[0].created === false && diff[0].del) w.past = `Rewrote ${baseName(w.path)}`;
+    const diff = this.stepDiffOf(step);
     const label = failed ? failedWords(step.name, w, r.text) : r ? w.past : w.now;
     const row = h("div", { class: `step ${failed ? "failed" : r ? "done" : "running"}` });
     const head = h("button", { class: "step-head", type: "button", "aria-expanded": "false" },
