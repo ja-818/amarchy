@@ -40,8 +40,8 @@ its iPhone app: your amarchy, in your pocket.
   push service never read them.
 - Share into a chat: a screenshot, a link or some text, from any app's
   share sheet.
-- A widget on the home screen and the lock screen: "2 need you", and
-  which.
+- A widget on the home screen and the lock screen: whether
+  something's new, and in which chats.
 - Dictate instead of typing.
 
 Amarchy runs on your own machine: a Linux box that stays on (a server, a

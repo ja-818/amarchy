@@ -6,8 +6,8 @@ import qs.Ui
 
 // amarchy's Ⓐ in Omarchy's bar, among its icons on the right. Stop
 // babysitting your agents, manage them: it turns red (the bar's own red, the
-// theme's) when a chat needs you, and is the bar's plain color otherwise; how
-// many, and which, are in its tooltip. A click opens the first of them in the
+// theme's) when a chat needs you, and is the bar's plain color otherwise;
+// which ones are in its tooltip, never how many. A click opens the first of them in the
 // desktop app (none: your chats), a right click opens your chats.
 //
 // What it shows comes from `amarchy bar --follow`, a process of its own that
@@ -72,11 +72,11 @@ BarWidget {
     if (root.ended !== "") return strings.t("tooltip.down").arg(strings.t("why." + root.ended))
     if (!root.up) return strings.t("tooltip.down").arg(root.why)
     if (root.needs === 0) return strings.t("tooltip.none") + "\n" + strings.t("tooltip.openBoard")
-    const lines = [strings.tn("tooltip.needs", root.needs).arg(Commons.I18n.formatNumber(root.needs))]
+    const lines = [strings.t("tooltip.needs")]
     for (let i = 0; i < root.chats.length && i < 5; i++)
       lines.push(strings.t("tooltip.chat").arg(root.chats[i].name).arg(root.chats[i].why))
     if (root.needs > lines.length - 1)
-      lines.push(strings.tn("tooltip.more", root.needs - (lines.length - 1)).arg(Commons.I18n.formatNumber(root.needs - (lines.length - 1))))
+      lines.push(strings.t("tooltip.more"))
     lines.push(strings.t("tooltip.openFirst"))
     return lines.join("\n")
   }

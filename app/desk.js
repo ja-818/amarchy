@@ -575,8 +575,8 @@ function showTerminals() {
 
 // The side panel's tab open now, or null: the one you left open (or closed),
 // else the terminal if terminals show (as the terminal beside Claude was).
-// An agent's chat with a board has its own: its Board, open by itself,
-// unless you closed the panel or picked another tab on an agent's chat
+// An agent's chat with a board has its own: its Board, open each time you
+// open the chat. Closing the panel or picking another tab is for that visit
 // (desk.agentSide); on any other chat there's no Board.
 function sideTab() {
   const agent = deskHasBoard();
@@ -599,7 +599,7 @@ function sideTabs() {
 function deskStart() {
   document.body.classList.add("desk");
   desk.sideTab = store.get("desk-side") || null;
-  desk.agentSide = store.get("desk-side-agent") || null;     // an agent's chat's: its Board unless you said otherwise
+  desk.agentSide = null;       // an agent's chat's, this visit: its Board unless you pick another
   desk.boardPane = new BoardPane();
   desk.sideWidth = parseInt(store.get("desk-side-width"), 10) || SIDE_START;
   if (desk.sideTab === null || desk.sideTab === "term") preloadXterm();
@@ -630,6 +630,10 @@ function deskStart() {
     if (id && id !== desk.current && row(id)) go2(id);
   });
   window.addEventListener("focus", () => markSeen());
+  // In another window, or this one put away: the chat's no longer looked at
+  // (a frame of this page with the keyboard isn't another window).
+  window.addEventListener("blur", () => setTimeout(() => { if (!document.hasFocus()) leftNow(); }));
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") leftNow(); else markSeen(); });
   setInterval(markSeen, 10000);
   deskLayout();
   deskRoute();
@@ -709,6 +713,8 @@ function show(id) {
   const changed = id !== desk.current || !!wasArch;
   if (changed && id && !desk.current && !wasArch) board.from = board.scroll.scrollTop;      // where the board was
   if (changed && desk.chat) letGoOf(desk.chat.el);
+  if (changed) leftNow();
+  if (desk.current !== id) desk.agentSide = null;     // an agent's chat opens with its board
   desk.current = id;
   desk.archived = null;
   desk.archivedItem = null;
@@ -729,7 +735,7 @@ function show(id) {
       boardComposeShow();
       deskLayout();
       toChat();
-      seenNow(id);      // opened: seen
+      seenNow(id, true);      // opened: seen
     }
   } else {
     desk.terminal.close();
@@ -745,7 +751,9 @@ function showArchived(id) {
   const changed = id !== desk.archived || !!desk.current;
   if (changed && !desk.current && !desk.archived) board.from = board.scroll.scrollTop;
   if (changed && desk.chat) letGoOf(desk.chat.el);
+  leftNow();
   desk.current = null;
+  desk.agentSide = null;
   desk.archived = id;
   desk.archivedItem = typeof archiveFind === "function" ? archiveFind(id) : null;
   desk.el.classList.toggle("chat-open", true);
@@ -809,7 +817,7 @@ function go2(id) {
 
 function markSeen() {
   if (desk.current && document.visibilityState === "visible" && document.hasFocus())
-    seenNow(desk.current);
+    seenNow(desk.current, true);
 }
 
 // ---- over the chat: Back to the board, its project, its name (a click:
@@ -918,7 +926,6 @@ function sideToggle(tab, keep) {
   if (next === "term" && !showTerminals()) desk.revealed = true;
   if (deskHasBoard()) {
     desk.agentSide = next || "none";
-    store.set("desk-side-agent", desk.agentSide);
   } else {
     desk.sideTab = next || "none";
     store.set("desk-side", desk.sideTab);
@@ -2078,7 +2085,7 @@ function deskMenu() {
     s && desk.current ? { label: "This chat", icon: "more", desk: true, group: () => ({ title: s.task || where(s), items: sessionItems(s) }) } : null,
     s && isAgent(s) && boardsOf(s).length ? { label: boardsOf(s).length > 1 ? `${s.assistant_name || "Its"} boards` : `${s.assistant_name || "Its"} board`, icon: "board",
       detail: boardsOf(s).length > 1 ? "" : boardsOf(s)[0].title, group: boardsOf(s).length > 1 ? () => ({ title: "Boards",
-        items: boardsOf(s).map((b) => ({ label: b.title, icon: "board", detail: boardsYoursOf(b) ? `${boardsYoursOf(b)} for you` : "", act: () => boardsGo(b.key, open === s.id ? s.id : null) })) }) : undefined,
+        items: boardsOf(s).map((b) => ({ label: b.title, icon: "board", detail: boardsYoursOf(b) ? "something for you" : "", act: () => boardsGo(b.key, open === s.id ? s.id : null) })) }) : undefined,
       act: boardsOf(s).length > 1 ? undefined : () => boardsGo(boardsOf(s)[0].key, open === s.id ? s.id : null) } : null,
     { label: "Automations", icon: "clock", detail: autoState.failed ? `${autoState.failed} failed last time` : "what runs by itself", act: () => automationsSheet() },
     { label: "Theme, font and wallpaper…", icon: "image", act: () => openLook() },
@@ -2138,7 +2145,7 @@ function sessionItems(s) {
     { label: s.assistant === "main" ? "Your assistant…" : s.assistant === "agent" ? `${s.assistant_name || "Agent"}, an agent…` : "Make it an agent…",
       detail: isAgent(s) ? "name, picture, chime" : "or your assistant", act: () => agentSheet(s) },
     // Its boards: each a tap away (Back: this chat again).
-    ...boardsOf(s).map((b) => ({ label: b.title, icon: "board", detail: boardsYoursOf(b) ? `its board · ${boardsYoursOf(b)} for you` : "its board",
+    ...boardsOf(s).map((b) => ({ label: b.title, icon: "board", detail: boardsYoursOf(b) ? "its board · something for you" : "its board",
                                  act: () => boardsGo(b.key, desk.current === s.id ? s.id : null) })),
     // Your assistant and your agents are on top whatever their priority.
     ...(isAgent(s) ? [] : LEVELS.slice().reverse().map((p) => ({ label: PRIORITY[p], detail: on((s.priority || "normal") === p),

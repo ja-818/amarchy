@@ -92,9 +92,9 @@ final class LinkTests: XCTestCase {
 
 final class WidgetStatusTests: XCTestCase {
     func testItsWords() {
-        XCTAssertEqual(WidgetStatus(needs: 0, chats: [], machine: nil, at: Date()).words, "Nothing needs you")
-        XCTAssertEqual(WidgetStatus(needs: 1, chats: [], machine: nil, at: Date()).words, "1 needs you")
-        XCTAssertEqual(WidgetStatus(needs: 2, chats: [], machine: nil, at: Date()).words, "2 need you")
+        XCTAssertEqual(WidgetStatus(needs: 0, chats: [], machine: nil, at: Date()).words, "Nothing new")
+        XCTAssertEqual(WidgetStatus(needs: 1, chats: [], machine: nil, at: Date()).words, "Something new")
+        XCTAssertEqual(WidgetStatus(needs: 2, chats: [], machine: nil, at: Date()).words, "Something new")
     }
 
     func testFromThePageAndFromANotification() throws {

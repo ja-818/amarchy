@@ -1,4 +1,4 @@
-// The widget (phone/README.md, "The widget"): "2 need you" and the first
+// The widget (phone/README.md, "The widget"): "Something new" and the first
 // chats' names, on the home screen and the lock screen, from the app
 // group's status.json (the page's `status`, each notification's
 // `waiting`). Tapped: the app; a chat's line: that chat.
@@ -19,7 +19,7 @@ struct NeedsYouWidget: Widget {
             NeedsYouView(entry: entry)
         }
         .configurationDisplayName("Who needs you")
-        .description("How many chats need you, and which.")
+        .description("Whether something is new for you, and in which chats.")
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
     }
 }
@@ -70,7 +70,7 @@ struct NeedsYouView: View {
 
     /// The one chat that needs you, else the app.
     private var tapped: URL? {
-        if status.needs == 1, status.chats.count == 1, let url = status.link(for: status.chats[0]) { return url }
+        if status.needs > 0, status.chats.count == 1, let url = status.link(for: status.chats[0]) { return url }
         return URL(string: "amarchy://app")
     }
 
@@ -81,10 +81,12 @@ struct NeedsYouView: View {
         case .accessoryCircular:
             ZStack {
                 AccessoryWidgetBackground()
-                VStack(spacing: 0) {
-                    Text("\(status.needs)").font(.system(.title2, design: .monospaced).weight(.semibold))
-                    Text(status.needs == 1 ? "needs you" : "need you").font(.system(size: 8, design: .monospaced))
+                VStack(spacing: 2) {
+                    Image(systemName: status.needs > 0 ? "circle.fill" : "circle").font(.system(size: 12))
+                    Text(status.needs > 0 ? "new" : "nothing").font(.system(size: 8, design: .monospaced))
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(status.words)
             }
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1) {
@@ -101,18 +103,15 @@ struct NeedsYouView: View {
         }
     }
 
-    /// The home screen's: the count in the accent, the chats under it.
+    /// The home screen's: a dot in the accent when something's new, the chats under it.
     private func board(lines: Int) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+            HStack(spacing: 6) {
                 if status.needs > 0 {
-                    Text("\(status.needs)").font(.system(size: 34, weight: .bold, design: .monospaced)).foregroundStyle(Look.accent)
-                    Text(status.needs == 1 ? "needs you" : "need you").font(.system(.subheadline, design: .monospaced))
-                        .foregroundStyle(Look.text)
-                } else {
-                    Text("Nothing needs you").font(.system(.subheadline, design: .monospaced).weight(.semibold))
-                        .foregroundStyle(Look.text)
+                    Circle().fill(Look.accent).frame(width: 9, height: 9)
                 }
+                Text(status.words).font(.system(.subheadline, design: .monospaced).weight(.semibold))
+                    .foregroundStyle(Look.text)
             }
             ForEach(status.chats.prefix(lines), id: \.key) { chat in
                 line(chat)

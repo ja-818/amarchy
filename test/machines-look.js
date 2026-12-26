@@ -113,7 +113,7 @@ const LAYOUTS = { phone: { viewport: { width: 390, height: 844 } }, wide: { view
                 }
                 const acts = c.querySelector(".tcard-actions");
                 if (acts) {
-                  const btns = [...acts.querySelectorAll(":scope > .tbtn:not(.quiet):not(.agent-board)")];
+                  const btns = [...acts.querySelectorAll(":scope > .tbtn:not(.quiet)")];
                   const ar = acts.getBoundingClientRect();
                   const pl = parseFloat(getComputedStyle(acts).paddingLeft) || 0, pr = parseFloat(getComputedStyle(acts).paddingRight) || 0;
                   if (btns.length && btns[0].getBoundingClientRect().left > ar.left + pl + 2) bad.push(`${c.dataset.id}:actions-left`);

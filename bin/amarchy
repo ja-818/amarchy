@@ -46,11 +46,13 @@ Sessions:
                                         agent): it texts you, lives on, never a chat to complete. Without
                                         an emoji and a tone, it offers you three to pick from first, and
                                         writes its soul for the one you tap
-  amarchy new <project> [name] --by <agent> [...]
+  amarchy new <project> [name] --by <agent> --asked [...]
                                         an agent's mission: the app shows it under that agent (its id;
                                         <machine>:<id> for another machine's), and the agent hears when it's
                                         done and when you complete it. From an agent's own chat, or a mission
-                                        of an agent's, a new chat is that agent's by itself
+                                        of an agent's, a new chat is that agent's by itself. An agent never
+                                        starts one on its own: --asked says you asked for it, and isn't
+                                        taken in a turn a timer, a script or another chat started
   amarchy new <project> [name] --on <machine> [...]
                                         the same on another machine of yours (amarchy machines): its project
                                         cloned there first from GitHub when it isn't there; prints <machine>:<id>
@@ -254,10 +256,11 @@ tells you when it needs you or is done, under its name and picture, with a chime
                                         An agent has what your assistant has but your loops file: its
                                         place on the home's Agents tab, after your assistant; its own picture
                                         (its initial until you give it one) and chime; it always
-                                        tells you when it needs you or is done; boards whose cards for you
-                                        show on the home (Waiting on you) and beside its chat (amarchy board);
-                                        the chats it starts, its missions, wear its face; a chat like a messaging
-                                        app's (bubbles, typing…, unread counts), its Claude writing as someone
+                                        tells you when it needs you or is done; boards, open beside its chat (amarchy
+                                        board; a dot on its row when there's something new there or in its
+                                        chat); the chats you ask it to start, its missions, wear its face (it
+                                        never starts one by itself); a chat like a messaging
+                                        app's (bubbles, typing…), its Claude writing as someone
                                         you text; and it's never a
                                         mission to complete. Its identity, its voice: its tone (who it is and
                                         how it talks, in a line: "proud, grumpy fire demon under contract"),
@@ -591,6 +594,7 @@ SESSIONS = STATE / "sessions"
 STATUS = STATE / "status"
 UNSEEN = STATE / "unseen"       # sessions that finished while you weren't looking, until you open them
 SEEN = STATE / "seen"           # when you last looked at each session (its file's time): what came after is unread
+TOLD = STATE / "told"           # sessions you've had a notification from and haven't opened since: no other until you do
 SENT_BY = STATE / "sent-by"     # <id>.jsonl: what a script, a timer or another chat sent a session (amarchy send), not you
 RUN = STATE / "run"             # per project: <repo> its run command, <repo>.json its other saved commands
 PROJECT_ORDER = STATE / "project-order"  # the order your projects come in, one name a line (see project_order)
@@ -1002,7 +1006,8 @@ def save_session(s):
 
 # What session_view() adds for the UIs, never saved.
 VIEW_FIELDS = ("status", "awake", "sleeping", "waking", "task", "claude_title", "age", "background", "agent",
-               "running", "serving", "unseen", "assistant", "assistant_name", "emoji", "tone", "said", "said_at", "unread", "picture", "chime",
+               "running", "serving", "unseen", "assistant", "assistant_name", "emoji", "tone", "said", "said_at", "unread", "news", "told",
+               "picture", "chime",
                "today", "permission", "merged", "cut", "interrupted", "moving", "move_error", "owner")
 
 
@@ -3669,16 +3674,19 @@ def cmd_new(args):
     <file|-> its identity (else it offers you some first). --by <agent>: whose mission it is (one
     of your agents' ids, <machine>:<id> for another machine's); from an
     agent's own chat (or a mission of an agent's) it's that agent's by
-    itself (mission_owner_env). --no-jump, from when a desktop showed the
+    itself (mission_owner_env), and only when you asked for it (--asked:
+    new_refused). --no-jump, from when a desktop showed the
     new session, is still taken, and changes nothing: nothing opens
     anywhere."""
     prompt, model, effort, agent, rest, attach, on = None, None, None, None, [], [], None
-    by, soul_from = None, None
+    by, soul_from, asked = None, None, False
     identity = {}
     it = iter(args)
     for a in it:
         if a == "--no-jump":
             pass
+        elif a == "--asked":
+            asked = True
         elif a == "--attach" or a.startswith("--attach="):
             f = a.split("=", 1)[1] if "=" in a else next(it, None)
             if not f:
@@ -3723,12 +3731,15 @@ def cmd_new(args):
             if not MISSION_BY.fullmatch(by):
                 return fail("--by takes the id of the agent whose mission it is (amarchy agents lists them)")
         elif a.startswith("--"):
-            return fail(f"amarchy new doesn't know {a} (it takes --prompt, --attach, --model, --effort, --agent, --emoji, --tone, --soul, --by and --on)")
+            return fail(f"amarchy new doesn't know {a} (it takes --prompt, --attach, --model, --effort, --agent, --emoji, --tone, --soul, --by, --asked and --on)")
         else:
             rest.append(a)
     if not rest or len(rest) > 2:
         print(usage("new"), file=sys.stderr)
         return 1
+    why = new_refused(by, asked)
+    if why:
+        return fail(why)
     if soul_from is not None:
         if soul_from == "-" and prompt == "-":
             return fail("--prompt and --soul can't both read stdin: give the soul in a file")
@@ -3770,6 +3781,37 @@ def cmd_new(args):
         return 1
     print(sid)
     return 0
+
+
+def new_refused(by, asked):
+    """Why a new chat isn't started from here, or None. An agent never
+    starts one by itself: each is one more thing on your plate, so it's yours
+    to ask for. That goes for what runs in an agent's chat, in one of its
+    missions, or for one (--by). --asked says you asked for it, and is taken
+    only in a turn of yours: a timer, a script or another chat that started
+    the turn (or something it ran, ending) isn't you."""
+    me = own_session_id()
+    s = session(me) if me else None
+    if not (is_agent(s) or mission_owner(s) if s else by):
+        return None
+    instead = ("Do the work here, in this chat, or put it to them as one card on your board (amarchy board card) "
+               "and start it once they say so")
+    if not asked:
+        return ("agents don't start chats by themselves: the user decides what gets one. "
+                f"{instead}. When they did ask for this chat, in their own words or with a tap: --asked")
+    turn = agent_live(me).get("turn") if s else None
+    if isinstance(turn, dict) and turn.get("elsewhere") and not turn.get("asked"):
+        return f"--asked is for what the user asked for, and they didn't start this turn (a timer, a script or another chat did). {instead}"
+    return None
+
+
+def starting_chats(s):
+    """What a chat is told about starting another (agent_context): its own
+    call, or for an agent and its missions only the user's (new_refused)."""
+    if is_agent(s) or mission_owner(s):
+        return ("but you never start one by yourself: a new chat is the user's to ask for, and when they do, "
+                "`amarchy new <project> --asked --prompt` starts it")
+    return "and start one with a task of its own (amarchy new <project> --prompt)"
 
 
 def new_on(name, repo, chat_name, prompt, model, images, effort, agent, identity=None, by=""):
@@ -6975,8 +7017,7 @@ def agent_context(s):
             f"in worktrees of their own. This session also has a terminal of its own, where the project runs (the "
             f"user can open it in the app). The `amarchy` CLI drives all of it and acts on this "
             f"session (AMARCHY_SESSION={s['id']} in your environment). The other chats are Claude Code sessions too: "
-            f"you can message them (ListAgents, SendMessage), and start one with a task of its own "
-            f"(amarchy new <project> --prompt). Use the amarchy skill before running it, or when the work "
+            f"you can message them (ListAgents, SendMessage), {starting_chats(s)}. Use the amarchy skill before running it, or when the work "
             f"involves other sessions, worktrees, that terminal or merging back into main. The user's browser "
             f"isn't on this machine, and nothing you open here (a browser, a GUI app) reaches their screen: "
             f"tell them what to open instead. Never ask them to paste an API key, password or token into the "
@@ -7181,11 +7222,36 @@ def mark_unseen(sid):
 
 def mark_seen(sid):
     (UNSEEN / sid).unlink(missing_ok=True)
+    (TOLD / sid).unlink(missing_ok=True)
     try:
         SEEN.mkdir(parents=True, exist_ok=True)
         (SEEN / sid).touch()
     except OSError:
         pass
+
+
+def tell_once(sid):
+    """Whether a session may notify you now: one notification each, until you
+    open it (mark_seen) or answer it. True takes its turn: the next one says
+    False, from the app's server, a card and amarchy notify alike."""
+    try:
+        TOLD.mkdir(parents=True, exist_ok=True)
+        os.close(os.open(TOLD / sid, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+    except FileExistsError:
+        return False
+    except OSError:
+        pass            # (not kept: better told twice than never)
+    return True
+
+
+def told(sid):
+    """Whether you've had its notification and haven't opened it since."""
+    return (TOLD / sid).exists()
+
+
+def untell(sid):
+    """Its notification taken back (none went, or you answered it from there)."""
+    (TOLD / sid).unlink(missing_ok=True)
 
 
 def seen_at(sid):
@@ -7560,6 +7626,7 @@ def session_view():
         # Moving to another machine (see "moving a chat"), or what stopped it.
         s["moving"], s["move_error"] = move_shown(s["id"])
     crew = team()
+    board_news = boards_news()
     for s in ss:
         # Yours (your assistant, an agent) or of one's project: under its
         # name and picture, and one of yours with its chime.
@@ -7585,6 +7652,10 @@ def session_view():
                 # while it's on a screen of yours).
                 s["said_at"] = words["said_at"]
                 s["unread"] = unread(s, words)
+                # A dot on its row: it wrote, or there's a card for you on its
+                # boards since you last opened it. Whether, never how many.
+                s["news"] = bool(s["unread"]) or board_news.get(s["id"], 0) > (seen_at(s["id"]) or 0)
+        s["told"] = told(s["id"])
     ranks = {a["id"]: i for i, a in enumerate(crew)}
     ss.sort(key=lambda s: session_order(s, ranks))
     return ss
@@ -8052,8 +8123,9 @@ def is_agent(s, crew=None):
 
 # ---- your agents' missions
 #
-# An agent that needs code written or something built starts a chat for it
-# (amarchy new, from its own chat): that chat is its mission. The session
+# An agent never starts a chat by itself (new_refused): what needs doing it
+# does in its own chat, or puts to you as a card. When you ask it for one
+# (amarchy new --asked, from its own chat), that chat is its mission. The session
 # keeps whose it is (by: the agent's id, <machine>:<id> for another
 # machine's), and so does a chat one of its missions starts. A chat in an
 # agent's own folder is its too (team_of "near"). The app shows an agent's
@@ -10059,6 +10131,15 @@ def push_all(payload, desktop=None):
             finally:
                 os.umask(old)
     return sent + desktops_listening()
+
+
+def push_told(sid, payload, desktop=None):
+    """A session's one notification (tell_once), sent: how many devices took
+    it. None did: it isn't told, so its next one may."""
+    n = push_all(payload, desktop)
+    if not n:
+        untell(sid)
+    return n
 
 
 # ---- the phone apps (track G; docs/plan-omarchy-and-machines.md, "The phone
@@ -13518,6 +13599,7 @@ def chat_answer(s, request):
         return 500, f"Claude's broker didn't answer: {e}"
     if not r.get("ok"):
         return (409 if r.get("gone") else 400), r.get("error") or "it wasn't taken"
+    untell(s["id"])     # answered, maybe from its notification: the next thing it asks may tell you
     return None
 
 
@@ -15025,7 +15107,11 @@ class AppState:
         self.waiting_since = {}     # session id -> since when it waits on you (app_missions: how fast you answered)
         self.nudged_at = 0          # when app_missions last looked at the reminder and the recap
         self.missions_seen = False  # app_missions has seen the list once
-        self.seen = {}          # session id -> when the phone last said it's on screen
+        # Which sessions the app has on a screen: each page's word for it (a
+        # phone's, a computer's window: session id -> page -> [its count, on
+        # screen at, heard at]), when any last said so (seen), and when the
+        # last one left it (left). See looks.
+        self.seen, self.left, self.pages, self.pages_lock = {}, {}, {}, threading.Lock()
         self.projects_stale = threading.Event()     # a project was added: the list of projects is read again now
         self.poke = threading.Event()   # something was done from a page: the list read again now, not in a second
         self.lock = threading.Lock()
@@ -15061,6 +15147,29 @@ class AppState:
             self.viewed[sid] = time.time()
             self.save_viewing()
 
+    def looks(self, sid, page="", n=0, on=True):
+        """A page of the app has a session on screen (on: said again every ten
+        seconds), or left it: from then on what it writes is new to you,
+        unless another page has it too. page: the page's own id, its tab's; n:
+        rises with each, so one that another overtook changes nothing. An
+        app from before pages said they left has neither: it counts for
+        APP_SEEN seconds, as ever."""
+        now = time.time()
+        with self.pages_lock:
+            pages = self.pages.setdefault(sid, {})
+            for p in [p for p, (_, _, heard) in pages.items() if now - heard > 60]:
+                del pages[p]
+            if page in pages and n < pages[page][0]:
+                return
+            pages[page] = [n, now if on else 0, now]
+            at = max(at for _, at, _ in pages.values())
+            if now - at < APP_SEEN:
+                self.seen[sid] = at
+                self.left.pop(sid, None)
+            else:
+                self.seen.pop(sid, None)
+                self.left[sid] = now
+
     def save_viewing(self):
         live = {s.get("id") for s in sessions()}
         self.viewed = {k: v for k, v in self.viewed.items() if k in live}
@@ -15095,12 +15204,11 @@ def app_watch(st):
             look = look_worn()
             # One finished while it was on your phone's screen: you've seen it.
             # So are the messages your assistant or an agent writes while it's
-            # there: none unread.
+            # there, or the cards it puts up: nothing new.
             for s in ss:
-                looked = time.time() - st.seen.get(s["id"], 0) < APP_SEEN
-                if looked and (s["unseen"] or s.get("unread")):
+                if (s["unseen"] or s.get("unread") or s.get("news") or s.get("told")) and looked_at(st, s):
                     mark_seen(s["id"])
-                    s["unseen"] = False
+                    s["unseen"] = s["told"] = s["news"] = False
                     s["unread"] = 0
             view = {"hostname": host_name(), "sessions": [app_row(s) for s in ss], "projects": ps, "machine": machine_name(), "label": machine_label(), "icon": machine_icon(), "machines_as": machines_as(),
                     "look": look_stamp(look), "nerd": look["font"]["nerd"],
@@ -16238,16 +16346,11 @@ def needs_you(ss):
 
 
 def app_badge(ss):
-    """The number on the app's icon: what needs you (needs_you), the cards
-    of yours on your agents' boards (a post to approve: they're on the home,
-    under each agent), and the messages from your assistant and your agents
-    you haven't read, as a messaging app counts them (manage.js markWaiting
-    says the same)."""
-    try:
-        cards = sum(b["yours"] for b in boards_view())
-    except Exception:       # (a board half written: the next second's count)
-        cards = 0
-    return needs_you(ss) + cards + sum(s.get("unread") or 0 for s in ss if s.get("assistant") in AGENT_ROLES)
+    """The mark on the app's icon: 1 while a chat told you something you
+    haven't opened (told), or your assistant or an agent wrote something you
+    haven't read; else 0. Never how many: a pile's number is what keeps you
+    from opening it (manage.js markWaiting says the same)."""
+    return int(any(s.get("told") or (s.get("unread") and s.get("assistant") in AGENT_ROLES) for s in ss))
 
 
 # ---- your loops
@@ -16600,6 +16703,17 @@ def boards_all():
     except OSError:
         return []
     return [b for b in (board_load(f) for f in files) if b]
+
+
+def boards_news():
+    """When the newest card of yours went up on each lead's boards: {its id: when}."""
+    now, newest = time.time(), {}
+    for b in boards_all():
+        yours = {c["name"] for c in b["columns"] if c.get("yours")}
+        for c in b["cards"]:
+            if c.get("column") in yours and card_open(b, c, now):
+                newest[b["lead"]] = max(newest.get(b["lead"], 0), c.get("at") or 0)
+    return newest
 
 
 def board_get(bid):
@@ -17003,6 +17117,16 @@ def board_whole(bid, crew=None):
     return {**board_summary(b, crew, show=0), "cards": [card_view(b, c, crew, thread=60) for c in cards]}
 
 
+def board_seen(lead):
+    """You're looking at a board of an agent's, open in the home's place (from
+    its notification, say): that notification is seen, and its row's dot too,
+    unless the agent also wrote what you haven't read (that's in its chat)."""
+    untell(lead)
+    s = session(lead)
+    if s and not unread(s, last_words(s, deep=True)):
+        mark_seen(lead)
+
+
 def tasks_view(crew=None):
     """Your agents' tasks as they were before boards (an older machine's
     board reads them): the open cards of each agent's own board."""
@@ -17275,14 +17399,18 @@ def cut_words(text, n):
 
 def board_notify(b, c, crew=None):
     """A card on your phones, under its agent's name and picture; a tap
-    opens its board. None, or why it didn't go."""
+    opens its board. It's its agent's one notification until you open it
+    (tell_once), as a message of its own is. None, or why it didn't go."""
     if not app_subscriptions():
         return "no phone or browser has turned on notifications yet (in the app: the gear, then Turn on notifications)"
     crew = team() if crew is None else crew
     who = next((a for a in crew if a["id"] == card_agent(b, c, crew)), None) or {"name": "Your agent", "role": "agent", "id": b["lead"]}
     title = c["title"] if c["title"].lower().startswith(who["name"].lower()) else f"{who['name']}: {c['title']}"
-    n = push_all({"title": title[:200], "body": (c.get("note") or card_text(c))[:2000], "tag": f"amarchy-card-{c['id']}",
-                  "url": f"/#/b/{urllib.parse.quote(b['id'])}", "icon": team_icon(who)})
+    if not tell_once(who["id"]):
+        return (f"{who['name']} notified them already and they haven't opened it since: one notification each, until they do. "
+                "They'll see the card beside the chat")
+    n = push_told(who["id"], {"title": title[:200], "body": (c.get("note") or card_text(c))[:2000], "tag": f"assistant-{who['id']}",
+                              "url": f"/#/b/{urllib.parse.quote(b['id'])}", "icon": team_icon(who), "waiting": 1})
     return None if n else "no phone took it"
 
 
@@ -18275,11 +18403,32 @@ def app_words(st, ss):
             if isinstance(first, dict) and first.get("request_id") and first.get("tool") not in ("AskUserQuestion", "ExitPlanMode") else None
 
 
+def page_of(data):
+    """What a page of the app says of itself with the chat it has on screen
+    (looks): its tab's own id, and a number that rises with each."""
+    page, n = (data.get("page"), data.get("n")) if isinstance(data, dict) else (None, None)
+    return (page[:40] if isinstance(page, str) else ""), (n if type(n) is int else 0)
+
+
+def looked_at(st, s):
+    """Whether what a session just did is nothing new to you: it's on your
+    screen, or you left it a moment ago having read all it said (its turn
+    ends a second after its last words)."""
+    if time.time() - st.seen.get(s["id"], 0) < APP_SEEN:
+        return True
+    left = st.left.get(s["id"], 0)
+    if time.time() - left >= APP_SEEN or s.get("status") == "waiting" or s.get("news"):
+        return False
+    return 0 < last_words(s, deep=s.get("assistant") in AGENT_ROLES)["said_at"] <= left
+
+
 def app_moments(st, ss):
     """Notify about each session that went on to need you or finished, as the
-    hook marks it (cmd_hook): unless it's the one on your phone's screen. A
-    chat-engine session that asks something new while it waits already (the
-    next of two permissions, a question after a plan) tells you that too.
+    hook marks it (cmd_hook): unless it's the one on your phone's screen, and
+    once, until you open it (tell_once): whatever else it writes meanwhile
+    waits there, no pile of notifications. A chat-engine session that asks
+    something new once you answered (the next of two permissions, a question
+    after a plan) tells you that too.
     In words for someone who has never seen a terminal: the session's name,
     then what it asks or that it's done and what it said, then its project;
     tapped, it opens on that session (at its card, when it asks)."""
@@ -18287,7 +18436,6 @@ def app_moments(st, ss):
     was, st.statuses = st.statuses, now
     if was is None:
         return
-    waiting = app_badge(ss)       # the app's badge: what needs you (Today), and your team's unread messages
     crew = None
     for s in ss:
         state, prev = s["status"], was.get(s["id"])
@@ -18303,8 +18451,11 @@ def app_moments(st, ss):
             alert_kind(s, "waiting", "working") if rid and told and rid != told else None
         if not kind:
             continue
-        if time.time() - st.seen.get(s["id"], 0) < APP_SEEN:
+        if looked_at(st, s):
             continue
+        if not tell_once(s["id"]):
+            continue
+        s["told"] = True
         if state == "waiting":
             body = ask_line(s)
         else:
@@ -18315,19 +18466,19 @@ def app_moments(st, ss):
             # said (a brief's first words) or asks.
             crew = team() if crew is None else crew
             payload = {"title": s.get("assistant_name") or "Your assistant", "body": body,
-                       "tag": f"assistant-{s['id']}", "url": f"/#/s/{s['id']}", "waiting": waiting,
+                       "tag": f"assistant-{s['id']}", "url": f"/#/s/{s['id']}", "waiting": 1,
                        "icon": team_icon(team_of(s, crew)[1])}
         else:
             # Its name, else the project it's in; under what it says, the project.
             title = s.get("task") or f"A new chat in {project_name(s['repo'])}"
             payload = {"title": title, "body": f"{body}\n{project_name(s['repo'])}" if s.get("task") else body,
-                       "tag": s["id"], "url": f"/#/s/{s['id']}", "waiting": waiting}
+                       "tag": s["id"], "url": f"/#/s/{s['id']}", "waiting": 1}
         if state == "waiting":
             payload["ask"] = s["id"]        # tapped, it opens on the card (sw.js, Chat)
         # The desktop app's: which chat, its chime, its buttons.
         desktop = {"session": s["id"], "sound": notice_chime(s, kind == "assistant"),
                    "actions": notice_actions(s, pending)}
-        threading.Thread(target=push_all, args=(payload, desktop), daemon=True).start()
+        threading.Thread(target=push_told, args=(s["id"], payload, desktop), daemon=True).start()
 
 
 # ------------------------------------------------------------------ machines
@@ -19624,8 +19775,8 @@ def peers_archive(st, timeout=4):
 
 def peer_moments(st, board):
     """Tell this machine's phones about another machine's chat that went on
-    to need you or finished (as app_moments does for its own), from what
-    that machine said of it: its row."""
+    to need you or finished (as app_moments does for its own: once, until
+    you open it), from what that machine said of it: its row."""
     me = board.get("machine")
     rows = {f"{s['machine']}:{s['id']}": s for s in board.get("sessions") or []
             if s.get("machine") and s.get("machine") != me and not s.get("machine_off")}
@@ -19641,6 +19792,8 @@ def peer_moments(st, board):
             continue        # new to this board (a machine that came back): what it was isn't known
         state, unseen_now = now[k]
         prev, _ = was[k]
+        if told(k) and peer_looked(st, k, s, prev):
+            untell(k)
         finished = state == "idle" and prev in ("working", "running") and unseen_now
         if not (state == "waiting" and prev != "waiting" or finished):
             continue
@@ -19649,25 +19802,40 @@ def peer_moments(st, board):
             continue
         if time.time() - st.seen.get(k, 0) < APP_SEEN:
             continue
+        if not tell_once(k):
+            continue
         body = (s.get("asks") or "Needs your answer") if state == "waiting" else \
             (f"Done: {s['said']}" if s.get("said") and not mine else s.get("said") or "Done")
         where = labels.get(s["machine"], s["machine"])
         url = f"/#/s/{s['machine']}:{s['id']}"
         if mine:
             payload = {"title": s.get("assistant_name") or "Your assistant", "body": body, "tag": f"assistant-{k}",
-                       "url": url, "waiting": board.get("needs") or 0}
+                       "url": url, "waiting": 1}
             if s.get("picture"):
                 payload["icon"] = f"/api/m/{s['machine']}/picture/{s['picture']}-192.png"
         else:
             title = s.get("task") or f"A new chat in {project_name(s.get('repo') or '')}"
             payload = {"title": title, "body": f"{body}\n{project_name(s.get('repo') or '')} · {where}", "tag": k,
-                       "url": url, "waiting": board.get("needs") or 0}
+                       "url": url, "waiting": 1}
         if state == "waiting":
             payload["ask"] = k
         # The desktop app's: which chat, its chime, its buttons (through the pass-through).
         desktop = {"session": k, "sound": notice_chime(s, mine),
                    "actions": notice_actions(s, None, f"/api/m/{urllib.parse.quote(s['machine'], safe='')}")}
-        threading.Thread(target=push_all, args=(payload, desktop), daemon=True).start()
+        threading.Thread(target=push_told, args=(k, payload, desktop), daemon=True).start()
+
+
+def peer_looked(st, k, s, prev):
+    """Whether you've opened or answered another machine's chat since this
+    one told you of it: here (st.seen), or by its row, over there (nothing in
+    it is new to you any more, or what it asked has its answer)."""
+    try:
+        at = (TOLD / k).stat().st_mtime
+    except OSError:
+        return False
+    if st.seen.get(k, 0) > at or (prev == "waiting" and s.get("status") != "waiting"):
+        return True
+    return s.get("status") == "idle" and not (s.get("unseen") or s.get("unread") or s.get("news"))
 
 
 # ------------------------------------------------------------------ moving a chat (track E)
@@ -20615,6 +20783,7 @@ def move_drop(s, m, answer, rec):
     (STATUS / sid).unlink(missing_ok=True)
     (UNSEEN / sid).unlink(missing_ok=True)
     (SEEN / sid).unlink(missing_ok=True)
+    (TOLD / sid).unlink(missing_ok=True)
     (MOVES / f"{sid}.gate").unlink(missing_ok=True)
     move_merges_drop(sid)
     stop_background(s, only_idle=False)
@@ -21040,7 +21209,7 @@ def move_take_undo(rec):
                 sid = action[1]
                 s = session(sid) or {"id": sid, "path": ""}
                 host_stop(s)
-                for f in (SESSIONS / f"{sid}.json", STATUS / sid, UNSEEN / sid, SEEN / sid, SENT_BY / f"{sid}.jsonl",
+                for f in (SESSIONS / f"{sid}.json", STATUS / sid, UNSEEN / sid, SEEN / sid, TOLD / sid, SENT_BY / f"{sid}.jsonl",
                           QUIET_TURNS / f"{sid}.jsonl"):
                     f.unlink(missing_ok=True)
                 shutil.rmtree(claude_dir(sid), ignore_errors=True)
@@ -24565,23 +24734,37 @@ def app_handler(st, users, address):
             label = str((known.get("hello") or {}).get("label") or peer["label"])
             if known.get("update"):
                 return self.send(409, {"error": known["update"], "update": True, "machine": name})
-            seen = re.fullmatch(r"/api/session/([^/?]+)/(seen|send|answer|keys|interrupt)", rest.partition("?")[0])
+            # Its notifications here: you're looking at it, you left it, or you answered it.
+            seen = re.fullmatch(r"/api/session/([^/?]+)/(seen|left|send|answer|keys|interrupt)", rest.partition("?")[0])
+            body = None
             if seen:
-                st.seen[f"{name}:{seen.group(1)}"] = time.time()     # its notifications here: you're looking
+                key = f"{name}:{seen.group(1)}"
+                untell(key)
+                if seen.group(2) in ("seen", "left") and self.command == "POST":
+                    body = self.read_body(4096)
+                    if body is None:
+                        return self.error(413, "too big")
+                    try:
+                        said = json.loads(body or b"{}")
+                    except ValueError:
+                        said = {}
+                    if not (isinstance(said, dict) and said.get("glance")):
+                        st.looks(key, *page_of(said), on=seen.group(2) == "seen")
             if self.headers.get("Upgrade", "").lower() == "websocket":
                 return self.tunnel(peer, rest, label)
-            return self.relay(peer, rest, label)
+            return self.relay(peer, rest, label, body)
 
         def off_answer(self, name, label, why):
             if st.peers:
                 st.peers.poke(name)
             return self.send(502, {"error": f"{label} is off: {why}", "machine_off": True, "machine": name})
 
-        def relay(self, peer, rest, label):
+        def relay(self, peer, rest, label, body=None):
             import http.client
             method = self.command
-            body = None
-            if "chunked" in self.headers.get("Transfer-Encoding", "").lower():
+            if body is not None:        # (read already, to look at)
+                size = len(body)
+            elif "chunked" in self.headers.get("Transfer-Encoding", "").lower():
                 body = self.read_body(UPLOAD_MAX)
                 if body is None:
                     return self.error(413, "too big")
@@ -24791,6 +24974,13 @@ def app_handler(st, users, address):
             is Tailscale's (an approval's by)."""
             by = self.headers.get("Tailscale-User-Login", "") or ""
             bid, cid = data.get("board"), data.get("card")
+            if what == "seen":          # {board}: it's open on a screen of yours
+                b = board_get(bid)
+                if not b:
+                    return self.error(404, "That board is gone")
+                board_seen(b["lead"])
+                st.poke.set()
+                return self.send(200, {"ok": True})
             if what == "add":           # a task you wrote: {board, text, column}
                 r, why = board_add_you(bid, data.get("text"), data.get("column"))
                 return self.error(409, why) if why else self.send(200, r)
@@ -26001,7 +26191,7 @@ def app_handler(st, users, address):
                 if held:
                     return self.error(409, held)
                 return self.chat(s, m.group(2), data) if s else None
-            m = re.fullmatch(r"/api/session/([^/]+)/(send|keys|priority|seen|close|rename|run|commands|assistant|agent|agent/picture|wake|sleep|preview|ghostty|move)", self.path)
+            m = re.fullmatch(r"/api/session/([^/]+)/(send|keys|priority|seen|close|rename|run|commands|assistant|agent|agent/picture|wake|sleep|preview|ghostty|move|left)", self.path)
             s = self.session(m.group(1)) if m else self.error(404, "not found")
             if not s:
                 return
@@ -26048,12 +26238,19 @@ def app_handler(st, users, address):
             if what in ("agent", "agent/picture"):
                 return self.agent(s, what, data)
             if what == "seen":
-                st.seen[s["id"]] = time.time()
-                st.looking(s["id"])
+                # On a page's screen, or only looked at from the list (glance).
+                if not data.get("glance"):
+                    st.looks(s["id"], *page_of(data))
+                    st.looking(s["id"])
                 # Seen already: no list to read again (but your assistant's or an
                 # agent's unread count may change with it).
                 self.changed_nothing = not (UNSEEN / s["id"]).exists() and not is_agent(s)
                 mark_seen(s["id"])
+                return self.send(200, {})
+            if what == "left":      # off that page's screen: all it had there, you've seen
+                self.changed_nothing = not (UNSEEN / s["id"]).exists() and not is_agent(s)
+                mark_seen(s["id"])
+                st.looks(s["id"], *page_of(data), on=False)
                 return self.send(200, {})
             if what == "wake":
                 if asleep_since(s["id"]) is not None:
@@ -26115,7 +26312,7 @@ def app_handler(st, users, address):
                 wake(s)
                 return self.error(409, "It was asleep: Claude is waking up, try again in a moment")
             why = app_keys(s, keys)
-            st.seen[s["id"]] = time.time()
+            mark_seen(s["id"])        # you wrote to it: what it said till now, you've seen
             return self.send(200, {}) if why is None else self.error(500, why)
 
         # ---- the chat engine (phase A2 of docs/plan-chat-app.md)
@@ -26151,7 +26348,7 @@ def app_handler(st, users, address):
                 except (OSError, ValueError):
                     told = {}
                 return self.send(200, {"agent": told, "live": chat_live(agent_live(sid), s)})
-            st.seen[sid] = time.time()
+            mark_seen(sid)        # you wrote to it: what it said till now, you've seen
             st.looking(sid)
             if what in ("model", "effort", "mode") and not agent_up(sid):
                 # Asleep: it wakes in it.
@@ -26249,7 +26446,7 @@ def app_handler(st, users, address):
                 else:
                     # The broker reads what's typed, not keys: the classic terminal has them.
                     return self.error(409, "Keys are for the classic terminal (the app's chat takes messages)")
-                st.seen[sid] = time.time()
+                mark_seen(sid)        # you wrote to it: what it said till now, you've seen
                 return self.error(*why) if why else self.send(200, {})
             text, when = data.get("text", ""), data.get("when") or "idle"
             if not isinstance(text, str) or len(text) > 60_000:
@@ -26299,7 +26496,7 @@ def app_handler(st, users, address):
                 return self.error(409, f"{agent_word(s)} isn't running yet: try again in a moment ({e})")
             if not r.get("ok"):
                 return self.error(409, r.get("error") or "Claude didn't take it")
-            st.seen[sid] = time.time()
+            mark_seen(sid)        # you wrote to it: what it said till now, you've seen
             return self.send(200, {"ok": True, "uuid": r.get("uuid"), "queued": r.get("queued")})
 
         def sleep(self, data):
@@ -26352,7 +26549,7 @@ def app_handler(st, users, address):
                     if kind is None:
                         return self.send(200, {})       # text: the clipboard only
                     why = chat_attach(s, [{"type": kind, "data": data.get("data")}])
-                    st.seen[s["id"]] = time.time()
+                    mark_seen(s["id"])        # you wrote to it: what it said till now, you've seen
                     return self.error(*why) if why else self.send(200, {})
                 screen = app_screen(s)
                 if not screen["live"] or screen["exited"]:
@@ -26367,7 +26564,7 @@ def app_handler(st, users, address):
                 r = tmux("send-keys", "-t", f"={tmux_name(s['id'])}:", "C-v")
                 if r.returncode != 0:
                     return self.error(500, r.stderr.strip() or "tmux failed")
-                st.seen[s["id"]] = time.time()
+                mark_seen(s["id"])        # you wrote to it: what it said till now, you've seen
             return self.send(200, {})
 
         def desk_action(self, s, what, data):
@@ -26560,7 +26757,7 @@ def app_handler(st, users, address):
             if by is not None:
                 if not isinstance(by, str) or not MISSION_BY.fullmatch(by) or agent is not None:
                     return self.error(400, "whose mission it is: an agent's id")
-                on += ["--by", by]
+                on += ["--by", by, "--asked"]       # (that machine saw to it that you did: new_refused)
             # Its identity, if given (else it offers you some first).
             for k, ok, why in (("emoji", emoji_one, "one emoji"), ("tone", tone_one, f"a tone of {TONE_MAX} characters at most")):
                 v = data.get(k)
@@ -27734,15 +27931,22 @@ def cmd_notify(args):
     if not notified_anywhere():
         return fail("no phone or browser has turned on notifications yet "
                     "(in the app: the gear, then Turn on notifications)")
-    # A tag of its own: it doesn't replace the one before it (the app's own
-    # replace each other per session).
-    payload = {"title": title, "body": body, "tag": f"amarchy-notify-{time.time_ns()}",
-               "url": f"/#/s/{sid}" if sid else "/"}
+    # A session's: its one notification until you open it (tell_once), in the
+    # place of the app's own for it; an urgent one always goes. No session's:
+    # a tag of its own, so it doesn't replace the one before it.
+    if sid and not tell_once(sid) and not urgent:
+        return fail(f"not sent: {sid} notified them already and they haven't opened it since (one notification each, until they do). "
+                    "Say it in the chat: they read it there. --urgent sends it anyway, for what can't wait")
+    of = session(sid) if sid else None
+    payload = {"title": title, "body": body, "url": f"/#/s/{sid}" if sid else "/",
+               "tag": f"amarchy-notify-{time.time_ns()}" if urgent or not of else f"assistant-{sid}" if is_agent(of) else sid}
+    if sid:
+        payload["waiting"] = 1
     if urgent:
         payload["urgent"] = True
     if mine:
         payload["icon"] = team_icon(mine)
-    n = push_all(payload)
+    n = push_told(sid, payload) if sid else push_all(payload)
     print(f"sent to {n} of {len(app_subscriptions()) + desktops_listening()}")
     return 0 if n else 1
 
@@ -30165,8 +30369,8 @@ CHAT_FORMAT = f"""amarchy shows the person your messages in a chat that looks an
 {blocks_guidance(skip=("brief",), rules={"choices": "A question with a few clear answers (a yes or no, one of three) goes in a choices block, so they answer with a tap; any other question, just ask it."})}
 - A link for them to open goes in a link block; a date to keep, in an event block; a picture you made, in a file block.
 - When your turn ends, amarchy checks your messages: one over {CHAT_MESSAGE_MAX} words, a heading, or a block it can't draw is sent back to you to fix.
-- Work that needs a chat of its own (code to write, something to build and ship): start one (`amarchy new <project> --prompt "<brief>"`), where they get the whole working view, and tell them in a line with its session block. It's your mission: it shows on their home's Projects with your face, it asks them on its own card (never through you: tell it so in its brief), and you hear when it's done and when they complete it.
-- What they need to do or decide later (a post to review, a form to sign) goes on a board of yours, not in a message they'd scroll past: a card (`amarchy board card`; a board of its own for a stream of work, `amarchy board set`), or a one-off task (`amarchy task add`). Each card of yours is a line on their home's Agents tab (Waiting on you), and every one of them is beside your chat with them, with their buttons, so they act on it without opening anything; don't also tell them about it in a message. What they comment on a card reaches you as their message, "About “<card>” (board <b>, card <k>): ...", and a task they write you there says its board and card: answer on the card, revising it (`amarchy board card <b> --key <k> ...`) or on its thread (`amarchy board comment <b> <k> "..."`), and help them get it done. Only they approve, edit as themselves or press its buttons: `amarchy board --help`."""
+- Never start a chat by yourself: each new one is one more thing on their plate, so it's theirs to ask for. Do the work here, in this chat. When it's big enough to need a chat of its own (code to write, something to build and ship), offer it, in a choices block or as one card on your board, and start it only once they say so (`amarchy new <project> --asked --prompt "<brief>"`; without --asked, or in a turn they didn't start, amarchy refuses), then tell them in a line with its session block. It's your mission: it shows on their home's Projects with your face, it asks them on its own card (never through you: tell it so in its brief), and you hear when it's done and when they complete it.
+- What they need to do or decide later (a post to review, a form to sign) goes on a board of yours, not in a message they'd scroll past: a card (`amarchy board card`; a board of its own for a stream of work, `amarchy board set`), or a one-off task (`amarchy task add`). Your board opens beside your chat each time they open it, its cards with their buttons, so they act on them there; the home only shows a dot on your row, never how many. So keep it short: only what truly needs them, one card for one thing, and take down what no longer does. Don't also tell them about it in a message. You get one notification until they open your chat or your board: whatever you write or put up after it waits there quietly, so make the first one count. What they comment on a card reaches you as their message, "About “<card>” (board <b>, card <k>): ...", and a task they write you there says its board and card: answer on the card, revising it (`amarchy board card <b> --key <k> ...`) or on its thread (`amarchy board comment <b> <k> "..."`), and help them get it done. Only they approve, edit as themselves or press its buttons: `amarchy board --help`."""
 CHAT_VERSION = hashlib.sha1(CHAT_FORMAT.encode()).hexdigest()[:10]
 
 
@@ -31965,11 +32169,9 @@ def gemini_context(s):
     text = text.replace("This Claude Code session runs inside amarchy: the user's parallel chats with Claude Code,",
                         "This chat runs inside amarchy, on Gemini (Google's Antigravity CLI): amarchy is the user's "
                         "parallel chats with coding agents (Claude Code, and you),")
-    text = text.replace("The other chats are Claude Code sessions too: you can message them (ListAgents, SendMessage), "
-                        "and start one with a task of its own (amarchy new <project> --prompt).",
-                        "The other chats are coding agents too (Claude Code, Gemini, or Codex): `amarchy list --compact` "
-                        "lists them, `amarchy send <id> \"<text>\"` messages one (it reaches it as the user's own "
-                        "message), and `amarchy new <project> --prompt \"<brief>\"` starts one with a task of its own.")
+    text = text.replace("The other chats are Claude Code sessions too: you can message them (ListAgents, SendMessage), ",
+                        "The other chats are coding agents too (Claude Code, Gemini, or Codex): you can list them (`amarchy list "
+                        "--compact`), message one (`amarchy send <id> \"<text>\"`: it reaches it as the user's own message), ")
     skill = HOME / ".gemini/skills/amarchy/SKILL.md"
     if not skill.exists():
         skill = Path(ENTRY).resolve().parent.parent / "skill/SKILL.md"
@@ -34165,11 +34367,9 @@ def codex_context(s):
     text = text.replace("This Claude Code session runs inside amarchy: the user's parallel chats with Claude Code,",
                         "This chat runs inside amarchy, on Codex (OpenAI's Codex CLI): amarchy is the user's "
                         "parallel chats with coding agents (Claude Code, Gemini, and you),")
-    text = text.replace("The other chats are Claude Code sessions too: you can message them (ListAgents, SendMessage), "
-                        "and start one with a task of its own (amarchy new <project> --prompt).",
-                        "The other chats are coding agents too (Claude Code, Gemini, or Codex like you): `amarchy list --compact` "
-                        "lists them, `amarchy send <id> \"<text>\"` messages one (it reaches it as the user's own "
-                        "message), and `amarchy new <project> --prompt \"<brief>\"` starts one with a task of its own.")
+    text = text.replace("The other chats are Claude Code sessions too: you can message them (ListAgents, SendMessage), ",
+                        "The other chats are coding agents too (Claude Code, Gemini, or Codex like you): you can list them (`amarchy list "
+                        "--compact`), message one (`amarchy send <id> \"<text>\"`: it reaches it as the user's own message), ")
     skill = codex_home() / "skills/amarchy/SKILL.md"
     if not skill.exists():
         skill = Path(ENTRY).resolve().parent.parent / "skill/SKILL.md"
@@ -36258,7 +36458,7 @@ def cmd_agent(args):
 # prompt), left alone. Commands with None are plumbing whose arguments come
 # from amarchy itself or from Claude Code: only a first --help is theirs (none for editor).
 OPTIONS = {
-    "new": ({"--prompt", "--no-jump", "--model", "--effort", "--attach", "--agent", "--emoji", "--tone", "--soul", "--on", "--by"},
+    "new": ({"--prompt", "--no-jump", "--asked", "--model", "--effort", "--attach", "--agent", "--emoji", "--tone", "--soul", "--on", "--by"},
             {"--prompt", "--model", "--effort", "--attach", "--agent", "--emoji", "--tone", "--soul", "--on", "--by"}, set()),
     "add": ({"--new", "--github"}, set(), set()),
     "projects": ({"--github", "--json"}, set(), set()),

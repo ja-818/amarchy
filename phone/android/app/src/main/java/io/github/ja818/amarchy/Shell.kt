@@ -110,12 +110,8 @@ internal object Words {
     }
 }
 
-/** What the widget says: how many need you. */
-internal fun needsYou(needs: Int): String = when {
-    needs <= 0 -> "Nothing needs you"
-    needs == 1 -> "1 needs you"
-    else -> "$needs need you"
-}
+/** What the widget says: whether something's new for you, never how many. */
+internal fun needsYou(needs: Int): String = if (needs > 0) "Something new" else "Nothing new"
 
 /** The page's `status` for the widget: `{"needs", "chats": [{"key", "name", "why"}]}`. */
 internal data class Board(val needs: Int, val chats: List<BoardChat>) {

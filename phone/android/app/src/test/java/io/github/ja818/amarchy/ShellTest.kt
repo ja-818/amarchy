@@ -92,10 +92,10 @@ class ShellTest {
 
     @Test
     fun theWidgetsWords() {
-        assertEquals("Nothing needs you", needsYou(0))
-        assertEquals("Nothing needs you", needsYou(-2))
-        assertEquals("1 needs you", needsYou(1))
-        assertEquals("2 need you", needsYou(2))
+        assertEquals("Nothing new", needsYou(0))
+        assertEquals("Nothing new", needsYou(-2))
+        assertEquals("Something new", needsYou(1))
+        assertEquals("Something new", needsYou(2))
     }
 
     @Test

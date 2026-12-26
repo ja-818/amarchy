@@ -81,7 +81,7 @@ in `app/ui.css`: see [components.md](components.md).
 | `--chat-bubble-radius` | `--radius-bubble` | Their corners: square as the app's, unless a theme rounds them (and the day's mark, the quiet lines) |
 | `--chat-stamp` / `--chat-read` | `--text-muted`, `--accent-text` | A message's time; your ticks once its Claude has it |
 | `--chat-day-bg` | `--surface` at 90% | The day between messages, the quiet lines in the middle (steps, what a script sent) |
-| `--unread-bg` / `--unread-text` | `--accent`, `--on-accent` | How many messages you haven't read (a round count), and a row's time while there are some |
+| `--news-dot` | `--accent` | The dot by what has something new for you, and its row's time while it does |
 | `--step-icon` | `--text-muted` | The icon of one of Claude's steps |
 | `--ask-bg` / `--ask-border` | `--surface`, `--accent` | A card in the chat's dock: Claude's question, a permission, a plan |
 | `--primary-bg` / `--primary-text` | `--accent`, `--on-accent` | The button that does what a card is for (Allow, Approve), and Send |

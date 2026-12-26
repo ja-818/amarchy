@@ -14,11 +14,6 @@
 .home-none { flex-wrap: wrap; justify-content: space-between; }
 /* Agents: every agent's row, one under the other, on top. */
 .home-agents { display: flex; flex-direction: column; gap: var(--card-gap); }
-/* An agent's Board on its row (today.js todayAgentBoard): lit when its
-   cards wait on you, their count by it. */
-.tbtn.agent-board { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
-.tbtn.agent-board .glyph svg { width: 16px; height: 16px; }
-.tbtn.agent-board.yours { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 55%, var(--button-border)); }
 .today-clear { margin: 2px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
 .today-clear .glyph { color: var(--success); }
 .today-note { margin: 6px 2px 0; font-size: var(--caption); color: var(--text-muted); }

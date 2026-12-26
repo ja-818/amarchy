@@ -285,8 +285,8 @@ function modeButtons() {
     board.filterEl.hidden = !pick;
     if (!pick && uiDropdownOpen("home-project")) uiDropdownClose();
   }
-  uiTabs([{ key: "agents", label: "Agents", count: todayCount(app.view, "agents"), title: "Agents (Tab)" },
-          { key: "projects", label: "Projects", count: todayCount(app.view, "projects"), title: "Projects (Tab)" }],
+  uiTabs([{ key: "agents", label: "Agents", title: "Agents (Tab)" },
+          { key: "projects", label: "Projects", title: "Projects (Tab)" }],
     boardNewShown() ? null : board.tab, boardTab, board.switchEl);
   if (board.newBtn) {
     board.newBtn.classList.toggle("on", boardNewShown());
@@ -449,18 +449,15 @@ function boardSent(id) {
 
 // The next thing that's your move on the home, in its order (not but: the
 // one just answered): a chat that asks you, is blocked or finished unseen
-// (its ticket says so: boardTicket), on Agents what waits on you.
+// (its ticket says so: boardTicket).
 function boardNextYours(but = null) {
   if (!board.box) return null;
-  return [...board.box.querySelectorAll(".ticket.yours, .today-waiting .tcard")].find((t) => !but || t.dataset.id !== but) || null;
+  return [...board.box.querySelectorAll(".ticket.yours")].find((t) => !but || t.dataset.id !== but) || null;
 }
 
-// Sent: how much more waits on you on this tab (its count, the one
-// answered already off it: todayAnswered); nothing here, what's on the other.
+// Sent: that, and never how much more waits on you.
 function boardSentToast() {
-  const other = board.tab === "agents" ? "projects" : "agents";
-  const left = todayCount(app.view, board.tab), there = todayCount(app.view, other);
-  toast(left ? `Sent. ${left} more for you` : there ? `Sent. ${there} more on ${other === "agents" ? "Agents" : "Projects"}` : "Sent. Nothing else waits on you");
+  toast(todayCount(app.view) ? "Sent" : "Sent. Nothing else waits on you");
 }
 
 // New chat: a screen of its own, #/new, in the home's place under the bar

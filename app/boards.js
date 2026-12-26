@@ -1,12 +1,11 @@
 // ---- your agents' boards
 //
 // A board is an agent's (bin/amarchy "boards"): its columns the agent's,
-// its cards what depends on you. The home's Agents tab has each agent's
-// Board (how many wait on you) and Waiting on you, the latest of them a
-// line each (today.js homeWaiting); your commitments (your loops file, kept
-// by your assistant) are a board of their own, your assistant's. You work
-// on them beside the agent's chat (BoardPane, below). A board opens in the home's place
-// (#/b/<board>, from there or from its agent's chat): its columns side by
+// its cards what depends on you. They're beside the agent's chat (BoardPane,
+// below), open with it, and nowhere on the home: a new one is a dot on its
+// agent's row. Your commitments (your loops file, kept by your assistant)
+// are a board of their own, your assistant's. A board opens in the home's place
+// (#/b/<board>, from its agent's chat or a notification): its columns side by
 // side where there's room, one at a time on a phone (their tabs, a swipe),
 // every card in them. Back is where you came from.
 //
@@ -28,6 +27,7 @@ const boardsUI = {
   got: new Map(),       // key -> {rev, board}: a board whole, as its server last said (/api/boards/<id>)
   loading: new Map(),   // key -> its fetch under way
   failed: new Map(),    // key -> {why, rev, at}: it couldn't be read (asked again when it changes, or in a while)
+  seeing: false,        // telling its server you're looking at it (boardsSeen)
   col: new Map(),       // key -> the column a narrow screen shows
   edit: null,           // {key, card, title, body}: the card you edit (not a post: its box, boardsEditor), as you've written it so far
   posts: new Map(),     // "<board key>|<card id>" -> a post's text edited in place (boardsPostText): {state, field, was, base, ...}
@@ -36,6 +36,7 @@ const boardsUI = {
   ask: null,            // {card, n}: a button that asks you first, its box open
   threads: new Set(),   // cards whose whole thread you opened
   pending: new Map(),   // card id -> {from, at}: pressed or moved out of its column, or taken down, until its board says so
+                        // (ticking: the words of the tick still on it, there till that's over, whatever comes meanwhile)
   said: new Map(),      // card id -> [{text, at}]: comments on their way
   boxes: new Map(),     // card id -> a box you write in, kept as it is across redraws (its words, its mic)
   route: "",            // the address last gone to (boardsRouted: back from a board, or from a chat opened on it)
@@ -79,7 +80,7 @@ function boardsYours(b) {
   return Math.max(0, (b.yours || 0) - gone);
 }
 
-// Every board's cards of yours (Needs you counts them, today.js todayCount).
+// Every board's cards of yours (today.js todayCount: whether anything's left).
 function boardsCount(v = app.view) {
   return boardsList(v).reduce((n, b) => n + boardsYours(b), 0);
 }
@@ -93,7 +94,7 @@ function boardsTimed(v = app.view) {
 function boardsKey() {
   const open = boardsUI.open ? boardsUI.got.get(boardsUI.open) : null;
   return JSON.stringify([boardsUI.version, boardsUI.open, open ? open.rev : null, (boardsUI.failed.get(boardsUI.open) || {}).why || "",
-    boardsUI.col.get(boardsUI.open) || "", [...boardsUI.pending.keys()], [...boardsUI.said.entries()].map(([k, v]) => [k, v.length])]);
+    boardsUI.col.get(boardsUI.open) || "", [...boardsUI.pending].filter(([, p]) => !p.ticking).map(([id]) => id), [...boardsUI.said.entries()].map(([k, v]) => [k, v.length])]);
 }
 
 // The board open, whole, read again whenever the view says it changed.
@@ -123,6 +124,21 @@ function boardsFetch(b) {
   return had ? had.board : null;
 }
 
+// The board open in the home's place, on your screen now: its agent's
+// notification and its row's dot are seen (what it wrote isn't: that's in its
+// chat). Said once, and again only if it didn't get there.
+function boardsSeen() {
+  if (!boardsUI.open || boardsUI.seeing || document.visibilityState !== "visible") return;
+  const b = boardsFind(boardsUI.open);
+  if (!b || b.loops || b.legacy || ![...document.querySelectorAll(".board-today .ui-kanban")].some((n) => n.offsetParent)) return;
+  const lead = boardsLeadRow(b);
+  if (!lead.told && (!lead.news || lead.unread)) return;
+  boardsUI.seeing = true;
+  api(machinePath(b.key, "/api/boards/seen"), { board: b.id }).catch(() => {})
+    .finally(() => setTimeout(() => { boardsUI.seeing = false; }, 3000));
+}
+document.addEventListener("visibilitychange", () => boardsSeen());
+
 // What you just did is drawn (and the board read again, as it is now).
 function boardsRedraw() {
   boardsUI.version++;
@@ -131,9 +147,9 @@ function boardsRedraw() {
 
 // A card in sight: not one you just acted on, not past its time.
 function boardsShown(c) {
-  const p = boardsUI.pending.get(c.id);
-  if (p && Date.now() - p.at > 20000) boardsUI.pending.delete(c.id);     // (done by now: the board says where it is)
-  return !boardsUI.pending.has(c.id) && (!c.until || c.until > Date.now() / 1000);
+  let p = boardsUI.pending.get(c.id);
+  if (p && Date.now() - p.at > 20000) { boardsUI.pending.delete(c.id); p = null; }     // (done by now: the board says where it is)
+  return (!p || p.ticking) && (!c.until || c.until > Date.now() / 1000);
 }
 
 // Your comments on a card still on their way: not yet on its thread as the
@@ -408,6 +424,8 @@ function boardsCard(b, c, { list = false } = {}) {
     boardsUI.rename.has(c.id), boardsUI.threads.has(c.id), boardsUI.talk.has(c.id),
     boardsUI.ask && boardsUI.ask.card === c.id ? boardsUI.ask.n : null, boardsSaying(c).length,
     boardsPillWords(b, c), who.picture, who.repo]);
+  const p = boardsUI.pending.get(c.id);
+  if (p && p.ticking) boardsTick(card, p.ticking);      // (just pressed, drawn again meanwhile)
   return card;
 }
 
@@ -639,6 +657,15 @@ function boardsAddBox(b, col) {
 
 // ---- doing: a button, a move, an edit, taking it down
 
+// The tick on a card you just pressed, with the button's words. (Lit last, as
+// a redraw lights it: the card drawn again is the same one, and stays.)
+function boardsTick(card, words) {
+  const lit = card.classList.contains("ui-sel");
+  card.classList.remove("ui-sel");
+  card.classList.add("completing", ...(lit ? ["ui-sel"] : []));
+  card.append(h("div", { class: "tcard-complete", "aria-hidden": "true" }, h("span", { class: "tick" }, glyph("check")), h("b", {}, words)));
+}
+
 // A card's button: what it asks of you first (its box), then the card says
 // so a moment and goes where it goes, with Undo; after that its message goes
 // to the agent (waking it). Refused: back where it was, and why.
@@ -659,14 +686,15 @@ async function boardsPress(b, c, i, words = "") {
   const name = c.agent_name || "your agent";
   const card = [...document.querySelectorAll(`.tcard[data-card="${CSS.escape(c.id)}"]`)].find((el) => el.offsetParent);
   if (leaves) {
-    boardsUI.pending.set(c.id, { from: c.column, at: Date.now() });
+    const gone = { from: c.column, at: Date.now(), ticking: card ? x.label : "" };
+    boardsUI.pending.set(c.id, gone);
     if (card) {
-      card.classList.add("completing");
-      card.append(h("div", { class: "tcard-complete", "aria-hidden": "true" }, h("span", { class: "tick" }, glyph("check")), h("b", {}, x.label)));
+      boardsTick(card, x.label);
       await new Promise((r) => setTimeout(r, matchMedia("(prefers-reduced-motion: reduce)").matches ? 150 : 450));
+      gone.ticking = "";
     }
   }
-  const keyed = !!card && card.contains(document.activeElement);
+  const keyed = !!card && !!document.activeElement.closest(`.tcard[data-card="${CSS.escape(c.id)}"]`);      // (by its id: it may have been drawn again meanwhile)
   if (keyed) document.activeElement.blur();
   if (askId) boardsBoxGone(askId);
   boardsRedraw();
@@ -1054,13 +1082,21 @@ function boardsOf(s) {
 // What's yours on a board now (your commitments: what's due, whom to chase).
 function boardsYoursOf(b) { return b.loops ? b.yours : boardsYours(b); }
 
+// Whether what's new in an agent's chat is a card for you, with nothing it
+// wrote unread: the phone, with no room for both, opens the chat on its
+// board then (app.js SessionView), and on the conversation otherwise. (A
+// computer has them side by side: desk.js.)
+function boardsNewCard(s) {
+  return !!s && isAgent(s) && !!s.news && !s.unread && s.status !== "waiting" && boardsLedBy(s).some((b) => boardsYoursOf(b));
+}
+
 // An agent's boards, from its bar: the one it has, open; of several, which
-// (a dropdown under the button), each with how many wait on you.
+// (a dropdown under the button), saying which has something for you.
 function boardsPick(s, anchor) {
   const bs = boardsOf(s);
   if (!bs.length) return;
   if (bs.length === 1) return boardsGo(bs[0].key, s.id);
-  uiDropdown(anchor, bs.map((b) => ({ label: b.title, detail: boardsYoursOf(b) ? `${boardsYoursOf(b)} for you` : "", icon: "board",
+  uiDropdown(anchor, bs.map((b) => ({ label: b.title, detail: boardsYoursOf(b) ? "something for you" : "", icon: "board",
     act: () => boardsGo(b.key, s.id) })), { label: "Boards", key: `boards:${s.id}` });
 }
 

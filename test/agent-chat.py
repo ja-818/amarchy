@@ -147,10 +147,11 @@ check(am.unread(S["scout-scout"], w) == 0 and not am.unseen("scout-scout"), "loo
 w2 = am.last_words(S["scout-scout"])
 check(w2["said"] == "Found two. --- Both on your Tasks.", f"a working chat's list words: the whole reply in a line ({w2['said']!r})")
 
-# ---- the badge: what needs you, and your team's unread messages
+# ---- the badge: whether something's new (a chat's one notification, your team's messages)
 ss = [{"id": "jaken-jaken", "assistant": "main", "unread": 2, "status": "idle"}, {"id": "scout-scout", "assistant": "agent", "unread": 3, "status": "idle"},
       {"id": "scout-ideas", "assistant": "near", "unread": 9, "status": "idle"}, {"id": "proj-a", "assistant": "", "status": "waiting"}]
-check(am.needs_you(ss) == 1 and am.app_badge(ss) == 6, f"the badge: 1 needing you and 5 unread ({am.app_badge(ss)})")
+check(am.needs_you(ss) == 1 and am.app_badge(ss) == 1, f"the badge: a mark, never how many (1 needing you, 5 unread: {am.app_badge(ss)})")
+check(am.app_badge(ss[1:2]) == 1 and am.app_badge(ss[2:3]) == 0 and am.app_badge([]) == 0, "one agent's unread lights it; a mission's messages don't; nothing: no badge")
 
 # ---- made an agent, or not one: its Claude asked to start again with its format (none running here: nothing)
 started = []

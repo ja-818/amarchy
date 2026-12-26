@@ -126,6 +126,9 @@ try:
         check(board["machine"] == "alpha" and [(m["name"], m["on"]) for m in board["machines"]] == [("alpha", True), ("beta", True)],
               f"the machines, this one first ({[(m['name'], m['on']) for m in board['machines']]})")
         check(all(s["machine"] == "alpha" for s in board["sessions"] if s["id"] != sid), "alpha's own chats say alpha")
+    for what in ("seen", "left"):
+        code, _, _ = alpha.ask("POST", f"/api/m/beta/api/session/{sid}/{what}", {"page": "p", "n": 1 if what == "seen" else 2})
+        check(code == 200, f"beta's chat {'on screen' if what == 'seen' else 'left'} in alpha's app: beta's told ({code})")
     bb = until(lambda: (v := beta.state()) and len(v["machines"]) == 2 and v, limit=15)
     check(bool(bb) and all(s["machine"] == "beta" for s in bb["sessions"]), "beta's board: alpha paired, no chats of alpha's (it has none)")
     r = alpha.amarchy("new", "proj", "two")

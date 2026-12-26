@@ -121,9 +121,8 @@
   --chat-stamp: var(--text-muted);
   --chat-read: var(--accent-text);
   --chat-day-bg: var(--box-bg);
-  /* how many messages you haven't read (ui.js uiUnread) */
-  --unread-bg: var(--accent);
-  --unread-text: var(--on-accent);
+  /* something new there (ui.js uiNews) */
+  --news-dot: var(--accent);
   --step-icon: var(--text-muted);
   --ask-bg: var(--box-bg);
   --ask-border: var(--accent);

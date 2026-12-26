@@ -252,13 +252,19 @@ am.app_subscriptions = lambda: []
 rc, out, err = run("task", "add", "--title", "Reply: quiet", "--notify", me="fireship-fireship")
 check(rc == 0 and re.fullmatch(r"[0-9a-f]{6}", out.strip()) and "not on your phones" in err, f"no phone to tell: up all the same, said so ({err.strip()})")
 am.app_subscriptions = lambda: [{"endpoint": "x"}]
-am.push_all = lambda p: pushed.append(p) or 1
+am.push_all = lambda p, desktop=None: pushed.append(p) or 1
 rc, out, err = run("task", "add", "--title", "Reply: loud", "--note", "worth it", "--notify", me="fireship-fireship")
 p = pushed[0] if pushed else {}
 check(rc == 0 and not err and p.get("title") == "Fireship: Reply: loud" and p.get("body") == "worth it" and p.get("url") == "/#/b/fireship-fireship"
-      and p.get("tag") == f"amarchy-card-{out.strip()}" and p.get("icon"), f"--notify: under its name, a tap opens its board ({p})")
+      and p.get("tag") == "assistant-fireship-fireship" and p.get("icon"), f"--notify: under its name, a tap opens its board ({p})")
 run("task", "add", "--title", "Reply: no", me="fireship-fireship")
 check(len(pushed) == 1, "without --notify: no notification")
+rc, out, err = run("task", "add", "--title", "Reply: again", "--notify", me="fireship-fireship")
+check(rc == 0 and len(pushed) == 1 and "haven't opened it since" in err, f"--notify again before you opened it: the card is up, no second notification, said so ({err.strip()})")
+am.mark_seen("fireship-fireship")
+rc, out, err = run("task", "add", "--title", "Reply: later", "--notify", me="fireship-fireship")
+check(rc == 0 and len(pushed) == 2 and not err, f"you opened its chat: its next one goes ({err.strip()})")
+am.mark_seen("fireship-fireship")
 
 # Written in one go: the file is always whole JSON.
 check(all(isinstance(json.loads(f.read_text()), dict) for f in am.BOARDS.glob("*.json")), "the files: whole")
