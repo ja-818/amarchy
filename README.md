@@ -24,11 +24,11 @@ One board says which one needs you and what for. You answer with a tap.
 
 ## What you get
 
-- **A board that says who needs you.** Two tabs, **Agents** and **Projects**, each counting
-  what waits on you there. Projects has **At work** (folded, on top), then **Now** and **For
+- **A board that says who needs you**, and never how much there is. Two tabs, **Agents**
+  and **Projects**, no counts. Projects has **At work** (folded, on top), then **Now** and **For
   later** in the order you decide, what waits on you lit on its card; **All projects ▾**
   by the search shows one project's chats only. Agents has all
-  your agents on top, a tap to text one, and what they need from you under them. A chat's question shows on its card: answer it
+  your agents, a tap to text one, a dot by who has something new for you. A chat's question shows on its card: answer it
   there, without opening the chat.
 - **New chat, a screen of its own.** The app opens on it, as ChatGPT does: say what you want,
   pick the project, the machine, the model and the effort under the box, and `Enter`.
@@ -70,8 +70,9 @@ One board says which one needs you and what for. You answer with a tap.
 - **Agents with a job.** A chat that never ends: your inbox, your X account, Monday's report.
   It texts you like a coworker, and what it needs from you (a post to approve) is on a
   board beside its chat while you text it, with the buttons: approve with a tap, comment on
-  a card and it revises it. Approving is yours alone. Real work, it starts as missions of its own:
-  chats that ask you on their own cards, and that it hears back from when they're done.
+  a card and it revises it. Approving is yours alone. It notifies you once, then waits until
+  you open it. Real work gets a mission when you say so: a chat that asks you on its own
+  card, and that the agent hears back from when it's done.
   Each has a character it picks with you (Calcifer: a proud, grumpy fire demon under
   contract, 🔥) and plays it for real: it thinks as Calcifer would, the castle stands for its
   timers and scripts, it improvises, and the facts stay exact. Its soul, who it is in full, is
@@ -146,11 +147,10 @@ More in the guide: [On Omarchy](docs/guide.md#on-omarchy).
 ## The app
 
 - **The home**: two tabs, your streak on the bar. **Agents**: your assistant and your
-  agents on top, and under them what they need from you, a line each. **Projects**: your
+  agents, a dot by one with something new for you (its board opens beside its chat). **Projects**: your
   chats in **At work** (folded, on top), **Now** (pinned on top) and **For later**, each
   with its name, its project and what it's doing ("Needs your answer", "Working",
-  "Done", "Ready"); **All projects ▾** on the bar shows one project at a time. Each tab
-  counts what waits on you there.
+  "Done", "Ready"); **All projects ▾** on the bar shows one project at a time. No counts: a dot says something's new.
 - **New chat**: a screen of its own, what the app opens on: "What do you want to do?", the
   box, and under it the project, where it runs, the model and the effort.
 - **The chat**: what you said, what Claude says, the steps it took (folded into one line you

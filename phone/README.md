@@ -9,7 +9,7 @@ shell adds is only what a web page can't do on a phone:
   the push relay (`relay/`) and Apple's and Google's push never read them.
 - **The share sheet**: a screenshot, a link or some text, straight into
   amarchy's "Send it to a chat".
-- **A widget**: "2 need you" on the home screen and the lock screen.
+- **A widget**: "Something new", never how many, on the home screen and the lock screen.
 
 The contract (what the page, the shell, the machine and the relay say to each
 other) is in [the plan](../docs/plan-omarchy-and-machines.md), "The phone apps
@@ -60,7 +60,7 @@ shells do exactly this.
   | `push.subscribe` | `{"key"}`: the machine's VAPID key (base64url, 65 bytes) | `{"endpoint", "keys": {"p256dh", "auth"}, "app": {"platform", "version", "device"}}` |
   | `push.unsubscribe` | | `{"endpoint"}` it dropped, or `null` |
   | `notes.clear` | `{"tags": ["<tag>", ...]}` | `null`: those notifications are off the screen |
-  | `status` | `{"needs", "chats": [{"key", "name", "why"}]}` | `null`: kept for the widget (and the badge, `needs`) |
+  | `status` | `{"needs", "chats": [{"key", "name", "why"}]}` | `null`: kept for the widget (and the badge, `needs`: 1 when something's new, else 0, never how many) |
 
   The shell tells the page with an event:
   `window.dispatchEvent(new CustomEvent("amarchy-open", {detail: {go, ask, share}}))`:
@@ -171,7 +171,7 @@ time the app opens.
 
 ## The widget
 
-"2 need you" and the first chats' names (`status` from the page; `waiting`
+"Something new" (or "Nothing new") and the first chats' names (`status` from the page; `waiting`
 from each notification), tapped opens the app (on that chat, for a chat's
 line). iOS: WidgetKit, `systemSmall`, `systemMedium`, and the lock screen's
 `accessoryCircular`, `accessoryRectangular`, `accessoryInline`, reading the

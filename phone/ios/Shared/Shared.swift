@@ -61,7 +61,7 @@ enum SharedStore {
     }
 }
 
-/// What the widget shows: how many chats need you, and the first of them.
+/// What the widget shows: whether something's new for you, and the first chats that need you.
 /// Written by the page (the bridge's `status`) and by each notification
 /// (its `waiting`), read by the widget.
 struct WidgetStatus: Codable, Equatable {
@@ -79,14 +79,8 @@ struct WidgetStatus: Codable, Equatable {
 
     static let empty = WidgetStatus(needs: 0, chats: [], machine: nil, at: .distantPast)
 
-    /// "2 need you", "1 needs you", "Nothing needs you".
-    var words: String {
-        switch needs {
-        case ..<1: return "Nothing needs you"
-        case 1: return "1 needs you"
-        default: return "\(needs) need you"
-        }
-    }
+    /// "Something new" or "Nothing new": never how many.
+    var words: String { needs > 0 ? "Something new" : "Nothing new" }
 
     /// The chat's link (amarchy://chat/<machine>/<id>), for a widget's line.
     func link(for chat: Chat) -> URL? {

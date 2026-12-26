@@ -20,7 +20,7 @@ opened, what it opens").
 | `src/glass.rs` | On an Omarchy desktop, Omarchy's window mode, so the page paints as a terminal there: see-through by itself at 80% in Transparent (as a terminal with a see-through background), solid in Opaque, and in Glassy as see-through as the terminals' backgrounds (what Glassy wrote into the theme's terminal files, else its fade of every window), the window unfaded; told to the page (`<html data-omarchy-windows>`, `--omarchy-glass`) before its first paint, and again at once when Omarchy switches mode (Hyprland's event socket, `configreloaded`) |
 | `src/sound.rs` | What its page can play: GStreamer asked at start; without its plugins, no media in the page (one would end it), its sounds played by the app (`pw-play`), said once, and a start again once they're installed |
 | `src/notify.rs` | Its notifications: it follows `GET /api/notices` of what it opens (the contract's "Its notifications"), shows each natively with its buttons, does what a button says as the page would, opens the chat on a click, rings the chat's chime |
-| `src/tray.rs` | The tray: Open, Reload, Its log, Quit, and how many need you |
+| `src/tray.rs` | The tray: Open, Reload, Its log, Quit, and whether something's new |
 | `src/journal.rs` | Its log (below) |
 | `src/tailnet.rs` | amarchy's own Tailscale node, when it's this computer's: its sign-in (the own page's **Sign in to Tailscale**) and its proxy, for the window (WebKit's proxy settings, never for 127.0.0.1) and the notices |
 | `dist/` | Its own page, while the window isn't showing amarchy: looking for it, which one, why not |

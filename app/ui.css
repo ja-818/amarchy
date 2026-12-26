@@ -121,7 +121,9 @@
   --tab-on-text: var(--text);
   --tab-on-border: var(--composer-focus);
   --tab-on-border-width: var(--composer-border-width);
-  --tab-count-bg: var(--danger);
+  /* A tab's count (a board's columns): how much is there, not an alarm. */
+  --tab-count-bg: color-mix(in srgb, var(--text) 12%, transparent);
+  --tab-count-text: var(--text-muted);
   /* The search box (uiSearch). */
   --search-bg: var(--box-bg);
   --search-border: var(--control-border);
@@ -274,13 +276,10 @@ html { touch-action: manipulation; }
 .tcard-side { flex: 0 1 auto; min-width: 0; max-width: 50%; align-self: stretch; display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: 6px; padding: 2px 0; }
 .tcard-side:has(> :only-child) { justify-content: center; }
 .tcard-time { font-size: 11px; color: var(--text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.tcard-time.on { color: var(--unread-bg); font-weight: 700; }
-/* Unread: a count, filled, shaped as the tabs' counts (ui.js uiUnread). */
-.ui-unread {
-  display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box;
-  font-size: var(--caption); font-weight: 800; line-height: 1; border-radius: 10px;
-  color: var(--unread-text); background: var(--unread-bg); font-variant-numeric: tabular-nums;
-}
+.tcard-time.on { color: var(--news-dot); font-weight: 700; }
+/* Something new there: a dot, never how many (ui.js uiNews). */
+.ui-news { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--news-dot); }
+.tcard-side > .ui-news { margin: 0 2px 5px 0; }
 .tcard.k-assistant .tcard-sub:has(+ *) { -webkit-line-clamp: 1; }
 /* Under the pointer, and under the keys: the card, the whole of it, by its
    rule alone (its ground as it was: Lit, above). */
@@ -442,7 +441,8 @@ html { touch-action: manipulation; }
 .tcard.k-due > .tcard-head, .tcard.k-chase > .tcard-head { padding-bottom: 4px; align-items: flex-start; }
 .tcard.k-due, .tcard.k-chase, .tcard.k-someday { cursor: pointer; }
 .tcard.k-due .tcard-actions, .tcard.k-chase .tcard-actions { flex-wrap: wrap; align-items: center; row-gap: 6px; }
-@media (max-width: 559px) { .tcard.k-due .tcard-meta, .tcard.k-chase .tcard-meta { flex-basis: 100%; } }
+.tcard.k-due, .tcard.k-chase { container-type: inline-size; }
+@container (max-width: 559px) { .tcard.k-due .tcard-meta, .tcard.k-chase .tcard-meta { flex-basis: 100%; } }      /* (the card's width: beside a chat it's narrow on a computer too) */
 .tcard.k-due .tbtn, .tcard.k-chase .tbtn { padding: 5px 14px; }
 /* An agent's task (today.js todayTask): its whole title (three lines at most),
    its agent's picture and name and its time beside the first; its links and
@@ -496,13 +496,9 @@ html { touch-action: manipulation; }
   .tcard.k-task > .tcard-head { padding-bottom: 6px; }
   .tcard.k-task > .tcard-head > :is(.avatar, .tcard-chip, .tpill, .tcard-side-one) { margin-top: 0; }
   .tcard.k-bcard > .tcard-head > :is(.tcard-chip, .tpill, .tcard-side-one) { margin-top: 0; }
-  .tcard.k-waiting .tcard-title .task {
-    white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
-    overflow: hidden; text-overflow: ellipsis;
-  }
   .tcard-actions { justify-content: flex-start; gap: 8px; }
   .tcard:not(.k-bcard) .tcard-actions > .tbtn { padding: 6px 11px; }
-  .tcard:not(.k-bcard) .tcard-actions > .tbtn:not(.quiet):not(.agent-board) { flex: 1 1 auto; }
+  .tcard:not(.k-bcard) .tcard-actions > .tbtn:not(.quiet) { flex: 1 1 auto; }
   .tcard:not(.k-bcard) .tcard-actions > .tbtn.quiet:only-child { margin-left: auto; }
 }
 @media (hover: hover) { .tbtn:hover { border-color: var(--button-hover-border); } }
@@ -598,7 +594,7 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
 /* One of many (a new chat's projects): one row, scrolling sideways. */
 .ui-tabs.scroll { flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
 .ui-tabs.scroll::-webkit-scrollbar { display: none; }
-.tab-count { min-width: 20px; padding: 1px 6px; border-radius: 10px; background: var(--tab-count-bg); color: var(--on-hue);
+.tab-count { min-width: 20px; padding: 1px 6px; border-radius: 10px; background: var(--tab-count-bg); color: var(--tab-count-text);
              font-size: var(--caption); line-height: 18px; text-align: center; }
 
 /* ---- the search box (uiSearch) */

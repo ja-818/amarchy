@@ -38,9 +38,9 @@ pub fn make(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// How many things need you, on the tray's tooltip (the app's count).
+/// Whether something's new for you, on the tray's tooltip (the app's mark, never how many).
 pub fn waiting(app: &AppHandle, n: u64) {
     if let Some(tray) = app.tray_by_id("amarchy") {
-        let _ = tray.set_tooltip(Some(if n == 0 { "Amarchy".to_string() } else { format!("Amarchy · {n} need you") }));
+        let _ = tray.set_tooltip(Some(if n == 0 { "Amarchy" } else { "Amarchy · something new" }));
     }
 }

@@ -1,13 +1,7 @@
 {
-  "tooltip.needs": {
-    "one": "%1 chat needs you",
-    "other": "%1 chats need you"
-  },
+  "tooltip.needs": "Needs you",
   "tooltip.chat": "%1 · %2",
-  "tooltip.more": {
-    "one": "and %1 more",
-    "other": "and %1 more"
-  },
+  "tooltip.more": "and more",
   "tooltip.openFirst": "Click: open it · Right click: all your chats",
   "tooltip.none": "Amarchy · no chat needs you",
   "tooltip.openBoard": "Click: your chats",

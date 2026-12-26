@@ -102,7 +102,7 @@ check(rc == 1, "--emoji without an agent: the usage")
 # ---- started again: asked, whenever (once idle); one waiting at a time
 am.write_file(am.claude_dir("calcifer-calcifer") / "format-reload", "x\n")      # one a minute ago
 waits = []
-am.time.sleep = lambda n: waits.append(n) or (_ for _ in ()).throw(StopIteration)
+real_sleep, am.time.sleep = time.sleep, lambda n: waits.append(n) or (_ for _ in ()).throw(StopIteration)
 try:
     am.claude_reload("calcifer-calcifer")
 except StopIteration:
@@ -119,7 +119,7 @@ _f.flock(held, _f.LOCK_EX | _f.LOCK_NB)
 waits.clear()
 check(am.claude_reload("calcifer-calcifer", asked=True) == 0 and waits == [], "one waits already: it leaves it to that one")
 held.close()
-am.time.sleep = time.sleep
+am.time.sleep = real_sleep
 
 # ---- what its Claude is handed
 fmt = am.reply_format(am.session("calcifer-calcifer"))
@@ -233,8 +233,10 @@ run("notify", "Your build is done", "All green")
 os.environ.pop("AMARCHY_SESSION")
 check(sent and sent[-1]["title"] == "Calcifer: Your build is done", f"amarchy notify from it: under its name and picture, no emoji ({sent[-1:]})")
 am.app_subscriptions = lambda: [{}]
+am.mark_seen("calcifer-calcifer")     # (one notification until you open it: test/tell-once.py)
 am.board_notify({"id": "calcifer-calcifer", "lead": "calcifer-calcifer"}, {"id": "c1", "title": "Approve the post", "note": "n", "agent": "calcifer-calcifer"})
 check(sent[-1]["title"] == "Calcifer: Approve the post", f"a card on your phones: the same ({sent[-1]['title']})")
+am.mark_seen("calcifer-calcifer")     # (you opened it: its next notification may go)
 
 # The real pushes: one of your team here that finished its turn, and one on
 # another machine (from its row there), each under its name and picture,
@@ -246,7 +248,7 @@ am.finished_now = lambda sid: True
 am.app_asking = lambda s: []
 am.notice_chime = lambda s, mine: ""
 am.notice_actions = lambda *a, **k: []
-st = types.SimpleNamespace(statuses={"calcifer-calcifer": "working"}, asked={}, seen={})
+st = types.SimpleNamespace(statuses={"calcifer-calcifer": "working"}, asked={}, seen={}, left={})
 rows = [dict(r, status="idle", said="The build's done, no thanks to you") for r in am.session_view() if r["id"] == "calcifer-calcifer"]
 am.app_moments(st, rows)
 for _ in range(50):
@@ -256,7 +258,7 @@ for _ in range(50):
 check(pushed and pushed[-1]["title"] == "Calcifer" and pushed[-1]["body"] == "The build's done, no thanks to you",
       f"done, here: its push under its name, no emoji ({pushed[-1:]})")
 pushed.clear()
-st = types.SimpleNamespace(peer_statuses={"ja:calcifer-calcifer": ("working", False)}, seen={})
+st = types.SimpleNamespace(peer_statuses={"ja:calcifer-calcifer": ("working", False)}, seen={}, left={})
 row = {"id": "calcifer-calcifer", "machine": "ja", "status": "idle", "unseen": True, "assistant": "agent", "assistant_name": "Calcifer",
        "emoji": "🔥", "said": "Logs burned. You're welcome", "picture": "62310b2f6206"}
 am.peer_moments(st, {"machine": am.machine_name(), "sessions": [row], "machines": [{"name": "ja", "label": "Castle"}]})
@@ -267,7 +269,16 @@ for _ in range(50):
 check(pushed and pushed[-1]["title"] == "Calcifer" and pushed[-1]["icon"].endswith("/picture/62310b2f6206-192.png"),
       f"done, on another machine: the same, its picture by it ({pushed[-1:]})")
 pushed.clear()
-am.peer_moments(st, {"machine": am.machine_name(), "sessions": [dict(row, status="working", unseen=False)], "machines": []})
+def peer(**k):
+    am.peer_moments(st, {"machine": am.machine_name(), "sessions": [dict(row, **k)], "machines": []})
+    time.sleep(0.2)
+
+
+peer(status="working", unseen=False)
+peer()
+check(not pushed, f"it finishes again before you opened it: no second notification ({pushed[-1:]})")
+peer(unseen=False)      # opened over there
+peer(status="working", unseen=False)
 am.peer_moments(st, {"machine": am.machine_name(), "sessions": [{k: v for k, v in row.items() if k != "emoji"}], "machines": []})
 for _ in range(50):
     if pushed:

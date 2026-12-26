@@ -255,11 +255,11 @@ function uiPatchPart(old, next) {
 // it since (a fat bar down its left edge, nothing else), whatever it asks:
 // by default its chat's own (today.js todayUnseen).
 // sub: a line under its name (a conversation's: its last message, or what
-// it's doing), its pill and count (uiUnread) stacked at its end, as a
+// it's doing), its pill and its dot (news: uiNews) stacked at its end, as a
 // messaging app's list has them.
 // on: the chat whose machine a card shows when it isn't the card's own (an
 // agent's task: its agent's).
-function uiCard({ kind, hue, lead = null, chip = "", title, sub = null, pill = null, count = 0, body = [], actions = [], open, id, label, unseen = null, on = null }) {
+function uiCard({ kind, hue, lead = null, chip = "", title, sub = null, pill = null, news = false, body = [], actions = [], open, id, label, unseen = null, on = null }) {
   // A chat's priority, when it isn't normal: its mark by its project (the chat's menu sets it).
   // Not your assistant's or an agent's: on top whatever its priority.
   const s = id && typeof rowOf === "function" ? rowOf(id) : null;
@@ -283,14 +283,14 @@ function uiCard({ kind, hue, lead = null, chip = "", title, sub = null, pill = n
   const prio = s && !isAgent(s) && s.priority && s.priority !== "normal" ? glyph(s.priority, `prio ${s.priority}`) : null;
   if (prio) prio.title = `${PRIORITY[s.priority]} priority`;
   const name = h("span", { class: "tcard-title" }, typeof title === "string" ? taskText(title) : title);
-  const two = sub !== null || count;
+  const two = sub !== null || news;
   // Its machine (with two or more): on the right, by where it stands (its
   // state, an agent's time), as small as its pill.
   const where = s || on ? uiMachine(s || on) : null;
   const head = h("button", { class: `tcard-head today-go${two ? " two" : ""}`, type: "button", onclick: open, "aria-label": label || null },
     lead, prio, chip ? h("span", { class: "tcard-chip" }, chip) : null,
     two ? h("span", { class: "tcard-main" }, name, sub !== null ? h("span", { class: "tcard-sub" }, sub) : null) : name,
-    two ? h("span", { class: "tcard-side" }, where || pill ? h("span", { class: "tcard-side-top" }, where, pill) : null, uiUnread(count))
+    two ? h("span", { class: "tcard-side" }, where || pill ? h("span", { class: "tcard-side-top" }, where, pill) : null, news ? uiNews("Something new") : null)
         : where ? h("span", { class: "tcard-side-one" }, where, pill) : pill);
   // The whole card opens it (its buttons, links and boxes do their own thing).
   const card = h("article", { class: `tcard k-${kind} ph-${hue}${unseen && !off ? " unseen" : ""}${off ? " machine-off" : ""}`, "data-id": id || null,
@@ -356,12 +356,10 @@ function uiMoveNote(s, { dock = false } = {}) {
     h("button", { class: "text-btn", type: "button", onclick: tell({ dismiss: true }) }, "OK"));
 }
 
-// How many of a chat's messages you haven't read, as a messaging app counts
-// them: a round count, filled (99+ past 99); nothing for none.
-function uiUnread(n) {
-  n = Math.max(0, Math.floor(Number(n) || 0));
-  if (!n) return null;
-  return h("span", { class: "ui-unread", "aria-label": `${n} unread message${n === 1 ? "" : "s"}` }, n > 99 ? "99+" : String(n));
+// Something new for you there: a dot, whether, never how many. label: what
+// it says to a screen reader.
+function uiNews(label) {
+  return h("span", { class: "ui-news", role: "img", "aria-label": label });
 }
 
 // When a message came (seconds), as a messaging app's list says it: its
@@ -429,7 +427,7 @@ function uiSection(kind, title, { count = null, fold = null, extra = null, onTog
   if (fold === null) return h("section", { class: `tsec today-${kind}` }, head, h("div", { class: "tsec-cards" }, ...kids));
   const isOpen = uiState.open.has(kind) ? uiState.open.get(kind) : fold;
   const d = h("details", { class: `tsec today-${kind}`, ...(isOpen ? { open: true } : {}) },
-    h("summary", { "aria-label": `${title}, ${count}` }, head), h("div", { class: "tsec-cards" }, ...kids));
+    h("summary", { "aria-label": count !== null ? `${title}, ${count}` : title }, head), h("div", { class: "tsec-cards" }, ...kids));
   // Setting open:true queues an async toggle event even on detached nodes discarded
   // by todayPatch: ignore detached nodes and initial-state echoes so collapsing works.
   let wasOpen = Boolean(isOpen);
@@ -970,20 +968,20 @@ function uiChatHead(s, { back, rename, complete, more, backTitle = "Back", board
   ];
 }
 
-// An agent's boards, on its chat's bar, with how many cards wait on you
-// there: beside the chat (board: {on, toggle()}: the side panel's Board, the
+// An agent's boards, on its chat's bar, a dot while something there is
+// yours to do: beside the chat (board: {on, toggle()}: the side panel's Board, the
 // phone's Chat | Board; lit while it shows), else open in the home's place
 // (boards.js boardsPick: Boards, a dropdown, for several; Back: the chat).
 function uiBoardButton(s, board = null) {
   const bs = typeof boardsOf === "function" ? boardsOf(s) : [];
   if (!bs.length) return null;
-  const yours = bs.reduce((n, b) => n + boardsYoursOf(b), 0);
+  const yours = bs.some((b) => boardsYoursOf(b));
   const on = !!(board && board.on);
   return h("button", { class: `control ui-action head-board${on ? " on" : ""}`, type: "button", "aria-pressed": board ? String(on) : null,
                        "aria-haspopup": !board && bs.length > 1 ? "menu" : null,
                        title: on ? "Back to the chat" : bs.length > 1 ? `${s.assistant_name || "Its"} boards` : `${bs[0].title}: ${s.assistant_name || "its"} board`,
                        onclick: (e) => (board ? board.toggle() : boardsPick(s, e.currentTarget)) },
-    glyph("board"), h("span", { class: "label" }, bs.length > 1 ? "Boards" : "Board"), yours ? h("span", { class: "tab-count" }, String(yours)) : null);
+    glyph("board"), h("span", { class: "label" }, bs.length > 1 ? "Boards" : "Board"), yours && !on ? uiNews("Something for you") : null);
 }
 
 // A chat's live previews (amarchy preview): the same on its head and its

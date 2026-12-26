@@ -6,7 +6,7 @@ Amarchy is a management tool for coding agents (Claude Code, today), made so one
 • Replies that open with a briefing: what was done, what's open, what's yours.
 • Answers and shipping with a tap: Allow, Deny, a question's answer or Ship it, right on the notification, without opening the app.
 • Share a screenshot, a link or some text straight into a chat.
-• A home screen widget: "2 need you".
+• A home screen widget: whether something's new for you.
 
 Amarchy runs on your own machine, a server or a computer that stays on, and this app is how you reach it from your phone. It needs:
 • your own amarchy machine (it's open source: github.com/ja-818/amarchy), and

@@ -49,13 +49,13 @@ const THEME = "tokyo-night";
 
 const C = (o) => ({ engine: "chat", path: `/tmp/${o.name}`, status: "idle", ...o, today: T(o.today || {}) });
 // Your assistant and your agents: Pip keeps your day, Ember your X account
-// (a post to approve, and a mission of its own), Scout your inbox (nothing
-// for you now: its face).
+// (a post to approve, and a mission of its own), both with something new for
+// you (a dot); Scout your inbox (nothing new).
 const AGENT = (o) => C({ assistant: "agent", picture: "", emoji: "", tone: "", chime: "", unread: 0, ...o });
 const CHATS = [
-  AGENT({ id: "pip-pip", repo: "pip", name: "pip", task: "Pip", assistant: "main", assistant_name: "Pip", unread: 2,
+  AGENT({ id: "pip-pip", repo: "pip", name: "pip", task: "Pip", assistant: "main", assistant_name: "Pip", unread: 2, news: true,
           said: "Your 3pm with Ana moved to 4pm. I told her you'll bring the deck.", said_at: NOW - 300 }),
-  AGENT({ id: "ember-ember", repo: "ember", name: "ember", task: "Ember", assistant_name: "Ember",
+  AGENT({ id: "ember-ember", repo: "ember", name: "ember", task: "Ember", assistant_name: "Ember", news: true,
           said: "Launch day post is ready for you, with the new card image.", said_at: NOW - 900 }),
   AGENT({ id: "scout-scout", repo: "scout", name: "scout", task: "Scout", assistant_name: "Scout", said: "Inbox is clear.", said_at: NOW - 7200 }),
   C({ id: "site-cards", repo: "site", name: "cards", task: "Posts: card images", status: "working", owner: "ember-ember",
@@ -329,9 +329,9 @@ async function compose(browser, port, { file, width, height, scale, shots, kind,
     const look = await fetch(`http://127.0.0.1:${port}/api/look`, { method: "POST", headers: { "Content-Type": "application/json", "Tailscale-User-Login": "tester@test", Origin: `http://127.0.0.1:${port}` },
                                                                 body: JSON.stringify({ theme: THEME, wallpaper: "theme" }) });
     if (!look.ok) throw new Error(`the look: ${look.status} ${await look.text()}`);
-    // Wide on Agents (a post to approve under Ember), the phone on Projects.
-    const board = await boardShot(browser, "phone", port, "projects");
-    const wide = await boardShot(browser, "wide", port, "agents");
+    // Wide on Projects (what each chat needs from you), the phone on Agents.
+    const board = await boardShot(browser, "phone", port, "agents");
+    const wide = await boardShot(browser, "wide", port, "projects");
     const chat = await chatShot(browser, port);
     const shots = { board: png(board), wide: png(wide), chat: png(chat) };
     if (process.argv[2] === "store") {

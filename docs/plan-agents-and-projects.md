@@ -31,16 +31,16 @@ my agents on top, so I can easily write to them … the work I'll do it in the
 boards inside the agent."
 
 - **Every agent on top**, your assistant first, then the others in the order
-  you made them: picture, name, last message, unread, typing…; asking you
-  something, the question and its buttons right there. **Board N** on its row
-  when its cards wait on you: a tap opens its chat with its board beside it.
-- **Waiting on you**, under them: a line for each card of yours on their
-  boards (whose, what, which board), agent by agent in board order, then your
-  commitments due now (your assistant's); the first few, then "N more". A tap
-  opens the agent's board beside its chat.
+  you made them: picture, name, last message, typing…; asking you something, the
+  question and its buttons right there; a dot when it has something new for you
+  (a message, a card), never how many.
+- **No pile on the home** (Julian, 2026-12-26: "I see this number and I just feel
+  that I have too much in my plate"): no count on a tab, on a row, over a list of
+  chats or on the icon, no list of what waits on you. It's all beside its agent's chat.
 - **The work is beside the agent's chat**: on a computer the side panel's
-  Board, open by itself on an agent's chat; on the phone Board on its bar,
-  Chat | Board. Every card of yours on each of its boards, with its buttons;
+  Board, open by itself each time you open an agent's chat; on the phone Board on its bar,
+  Chat | Board, and the chat opens on it when what's new is a card (a message
+  unread: on the conversation). Every card of yours on each of its boards, with its buttons;
   Open for the whole board.
 - "Write a task" is gone: you text the agent.
 
@@ -50,14 +50,17 @@ Julian: "they should work as before", then "We had 'Working' or something and
 that was on top, but collapsed … do exactly that."
 
 - Exactly the old Chats list, without the agents (they're on Agents): At work
-  on top, folded, with how many are working and running; Now (pinned on top,
+  on top, folded, its head saying what's working and running; Now (pinned on top,
   then the one you last wrote to; Complete all on its head); For later,
   folded. Needs you, over them, shows only what waits on you.
 - Every card names its project; an agent's mission wears its agent's face.
 
 ## Agents' missions
 
-- A chat an agent starts (`amarchy new` from its chat, or from a mission of
+- **Agents don't start chats by themselves** (Julian, 2026-12-26): only when you
+  asked for one (`--asked`, refused in a turn you didn't start). Until then the work
+  stays in the agent's chat, or is a card on its board.
+- A chat an agent starts (`amarchy new --asked` from its chat, or from a mission of
   its) is that agent's: the session keeps `by: <agent id>`. A chat in an
   agent's own folder is its too. The app shows them on Projects with the
   agent's face.
@@ -83,3 +86,8 @@ that was on top, but collapsed … do exactly that."
    the Needs you filter, the agent groups and the faces are gone.
 4. 2026-12-02: Projects exactly as the old Chats list (At work folded on top,
    Now, For later, Needs you); the score on the bar.
+5. 2026-12-26, after Julian stopped opening the app ("I see this number and I
+   just feel that I have too much in my plate"): no counts on the home, its tabs
+   or the icon (a dot, a mark); Waiting on you is gone from the home, each
+   agent's board opens beside its chat; one notification per chat until it's
+   opened; an agent starts a chat only when Julian asked (`--asked`).

@@ -441,14 +441,51 @@ function sendTo(id, body, after = null) {
     (r) => r.status !== "idle" || you(r) > was, done, { quiet: true });
 }
 
+// The chat this page has on screen, as its machine knows it: while it's there,
+// what it writes is seen already (no dot, no notification); told every ten
+// seconds, and when it leaves the screen (leftNow). page: this tab's own id
+// (another device can have the same chat open), the same after a reload: what
+// it says then stands for the page before too, whose goodbye can be lost; n:
+// when it said it, so one that another overtook on the way changes nothing.
+const onScreen = { id: null, page: tabId(), n: 0 };
+
+function tabId() {
+  const id = Math.random().toString(36).slice(2, 12);
+  try {
+    const had = sessionStorage.getItem("amarchy-tab");
+    if (had) return had;
+    sessionStorage.setItem("amarchy-tab", id);
+  } catch (e) { /* no storage: this page's alone */ }
+  return id;
+}
+
+function sayOfScreen() {
+  onScreen.n = Math.max(Date.now(), onScreen.n + 1);
+  return { page: onScreen.page, n: onScreen.n };
+}
+
 // Seen: off what's new at once, and your assistant's or an agent's unread
-// messages with it (its row's count, the icon's badge).
-function seenNow(id) {
+// messages with it (its row's dot, the icon's badge). screen: it's the chat on
+// screen; else you looked at it from the list, and what it writes next is new.
+function seenNow(id, screen = false) {
   const s = app.view && app.view.sessions.find((x) => x.id === id);
-  const done = api(chatPath(id, "/seen"));
-  if (s && (s.unseen || s.unread)) aheadOf(id, { unseen: false, unread: 0 }, (r) => !r.unseen && !r.unread, done, { quiet: true }).catch(() => {});
+  if (screen && onScreen.id !== id) leftNow();
+  if (screen) onScreen.id = id;
+  const done = api(chatPath(id, "/seen"), screen ? sayOfScreen() : { glance: true });
+  if (s && (s.unseen || s.unread || s.news || s.told)) aheadOf(id, { unseen: false, unread: 0, news: false, told: false }, (r) => !r.unseen && !r.unread && !r.news && !r.told, done, { quiet: true }).catch(() => {});
   else done.catch(() => {});
 }
+
+// Off the screen (closed, another in its place, the app put away): what it
+// writes from now on is new to you. A machine that doesn't know this yet
+// takes it for seen some seconds more.
+function leftNow() {
+  const id = onScreen.id;
+  if (!id) return;
+  onScreen.id = null;
+  api(chatPath(id, "/left"), sayOfScreen(), { keepalive: true }).catch(() => {});
+}
+window.addEventListener("pagehide", leftNow);      // (the tab closed)
 
 // ---- sounds: the chimes, Mission complete's, a chime's preview
 //
@@ -863,6 +900,7 @@ function loadWhenSafe() {
   const using = document.visibilityState === "visible" && Date.now() - lastUse.at < IN_USE && Date.now() - app.updateSince < 120000;
   if (reloadWait() || using) return setTimeout(loadWhenSafe, RELOAD_WAIT);
   keepForReload();
+  leftNow();      // (before it goes: as the page is put away, the service worker loses it)
   // From the server, not as the service worker kept it (sw.js): the new build.
   location.replace(`${location.pathname}?fresh=${encodeURIComponent((app.view && app.view.build) || "1")}${location.hash}`);
 }
@@ -1193,7 +1231,7 @@ function sessionActions(s) {
     h("button", { class: "control wide", onclick: () => agentSheet(s) }, agentMenuLabel(s)),
     // Its boards: each a tap away (Back: its chat again, when it's open).
     ...boardsOf(s).map((b) => h("button", { class: "control wide", onclick: () => boardsGo(b.key, app.session && app.session.id === s.id ? s.id : null) },
-      `${b.title}${boardsYoursOf(b) ? ` · ${boardsYoursOf(b)} for you` : ""}`)),
+      `${b.title}${boardsYoursOf(b) ? " · something for you" : ""}`)),
     sleepButton(s),
     ...moveButtons(s),      // Move to <machine>… (manage.js)
   ].filter(Boolean);
@@ -1264,7 +1302,7 @@ class SessionView {
     if (typeof boardsUI !== "undefined" && boardsUI.fromBoard === id) {
       boardsUI.fromBoard = null;
       this.setMode("board");
-    }
+    } else if (boardsNewCard(this.row)) this.setMode("board");
     this.seen = setInterval(() => this.markSeen(), 10000);
     this.markSeen();
   }
@@ -1341,6 +1379,7 @@ class SessionView {
     if (this._terminal) this._terminal.close();
     if (this._board) { this._board.close(); boardPanes.delete(this._board); }
     clearInterval(this.seen);
+    if (onScreen.id === this.id) leftNow();
   }
 
   // Back from the background: everything from scratch.
@@ -1354,7 +1393,7 @@ class SessionView {
   }
 
   markSeen() {
-    if (document.visibilityState === "visible") seenNow(this.id);
+    if (document.visibilityState === "visible") seenNow(this.id, true);
   }
 
   // Over the chat: its head (ui.js uiChatHead), as a computer's. Back: from a
@@ -3179,6 +3218,7 @@ function routeLetGo() {
   app.session = null;
   app.archive = null;
   if (typeof desk !== "undefined") { desk.chat = null; desk.current = null; desk.archived = null; desk.archivedItem = null; }
+  leftNow();
   for (const c of open) try { c.close(); } catch (e) { /* let go of all the same */ }
 }
 
@@ -3189,6 +3229,7 @@ function routeReload() {
     sessionStorage.setItem(key, String(Date.now()));
   } catch (e) { /* no storage: loaded again all the same */ }
   keepForReload();
+  leftNow();
   location.reload();
 }
 

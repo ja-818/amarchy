@@ -8,9 +8,12 @@
 // and its project named, not under it on Agents. Never a mission: no
 // Complete on its card, its head, its menu or its keys, no Stalled, no Done
 // to complete, not new, no priority; Complete all, in the head of Projects'
-// Now, counts the chats and not it. Working, it says typing… on its row, never a card on
+// Now, takes the chats and not it, and says no number (nor do the lists' heads). Working, it says typing… on its row, never a card on
 // Projects. Asking you something, it's your move like any chat's, on the
-// Agents tab still (its row has the question, the tab counts it). Its chat:
+// Agents tab still (its row has the question). Something new from it: a dot
+// on its row, whether and never how many (not on the tab either, whatever
+// waits on you: no count, no Waiting on you, no Board on a row), gone once
+// its chat opens. Its chat:
 // its name and picture on the bar, "Message Fireship" in the box, no Done
 // strip. Who it is: its emoji and tone, set in
 // its sheet and never shown anywhere else (the emoji is for chatting), and
@@ -49,7 +52,7 @@ const FIRESHIP = { id: "fireship-fireship", repo: "fireship", name: "fireship", 
                    merged: { at: NOW - 3600, n: 1, since: 0 }, today: T({ goal: "Post every day", state: "done", at: NOW - 5 * 86400 }) };
 const SCOUT = { id: "scout-scout", repo: "scout", name: "scout", task: "Scout", status: "idle", engine: "chat", path: "/tmp/sc", priority: "high",
                 assistant: "agent", assistant_name: "Scout", picture: "0123456789ab", chime: "fairy", today: T({}),
-                emoji: "🦉", tone: "wise, dry, a little smug", unread: 2, said: "Three new papers on agents", said_at: NOW - 300 };
+                emoji: "🦉", tone: "wise, dry, a little smug", unread: 2, news: true, said: "Three new papers on agents", said_at: NOW - 300 };
 const NEAR = { id: "fireship-ideas", repo: "fireship", name: "ideas", task: "Ideas: next week", status: "idle", engine: "chat", path: "/tmp/fi",
                assistant: "near", assistant_name: "Fireship", owner: "fireship-fireship", today: T({ goal: "List next week's posts" }) };
 const AGENTS = [SCOUT, ...CHATS.slice(1, 4), FIRESHIP, NEAR, ...CHATS.slice(4), CHATS[0]];
@@ -65,6 +68,15 @@ const tab = async (p, which) => {
 // Projects tab; and whether Agents is the first tab and the one it opens
 // on. (Back on Agents after.)
 const ROWS = () => [...document.querySelectorAll(".board-today .today-home-agents .home-agents > .ticket > .tcard, .board-today .today-home-agents .home-agents > .tcard")].map((c) => c.dataset.id);
+// Whether something's new, never how many: each agent's row (its dots, what
+// they say), the tabs' own words, and what the home no longer has.
+const CALM = () => ({
+  rows: [...document.querySelectorAll(".board-today .home-agents .tcard[data-id]")].map((c) => { const dots = [...c.querySelectorAll(".ui-news")].filter((d) => d.getClientRects().length); return {
+    id: c.dataset.id, dots: dots.length, dotText: dots.map((d) => d.textContent).join(""), dotLabel: dots.length ? dots[0].getAttribute("aria-label") : "",
+    lit: !!c.querySelector(".tcard-time.on"), counts: c.querySelectorAll(".tab-count, .tcard-count, .ui-unread").length, label: (c.querySelector(".tcard-head") || c).getAttribute("aria-label") || c.getAttribute("aria-label") || "" }; }),
+  tabs: [...document.querySelectorAll(".board-switch .control")].map((t) => t.textContent.trim()),
+  waiting: !!document.querySelector(".today-waiting, .k-waiting"), boards: document.querySelectorAll(".home-agents .agent-board").length,
+});
 const home = async (p) => {
   const first = await p.evaluate(() => ({ tabs: [...document.querySelectorAll(".board-switch .control")].map((t) => t.dataset.tab),
                                           on: board.tab, shown: !!document.querySelector(".board-today .today-home-agents") }));
@@ -123,13 +135,16 @@ async function run(browser, port, layout) {
   check(where, JSON.stringify(order.rows) === JSON.stringify(["me-jaken", "scout-scout", "fireship-fireship"]) && order.first,
         `Agents, the first tab, open: on top your assistant's row, then your agents' in the host's order (${order.rows.join(", ")})`);
   check(where, !order.groups && !order.faces && !order.others.length, `each a row, no groups, no faces, no chat's card among them (${JSON.stringify(order)})`);
-  // Your assistant's row: Board and how many of your commitments wait on you (due now, whom to chase), each a line under Waiting on you, its picture on it.
-  const mine = await p.evaluate((r) => ({ board: ((document.querySelector(`${r} .agent-board`) || {}).textContent || "").replace(/\s+/g, " ").trim(),
-    others: ["scout-scout", "fireship-fireship"].some((id) => !!document.querySelector(`.today-home-agents .home-agents .tcard[data-id="${id}"] .agent-board`)),
-    head: ((document.querySelector(".today-home-agents .today-waiting .tsec-head") || {}).textContent || "").replace(/\s+/g, " ").trim(),
-    lines: [...document.querySelectorAll(".today-home-agents .today-waiting .tcard.k-waiting")].map((c) => [(c.querySelector(".tcard-title") || {}).textContent, !!c.querySelector(".tcard-head img.avatar")]) }), ROW("me-jaken"));
-  check(where, /^Board ?3$/.test(mine.board) && !mine.others && /^Waiting on you ?3$/.test(mine.head) && mine.lines.length === 3 && mine.lines.every((l) => l[1]),
-        `your assistant's row: Board 3, your commitments due now, a line each under Waiting on you with its picture (${JSON.stringify(mine)})`);
+  // What waits on you isn't listed there, nor counted: Scout wrote twice, a
+  // dot on its row and its time lit; your assistant's commitments due now, in
+  // its chat's board; the tabs, their names.
+  const calm = await p.evaluate(CALM);
+  check(where, JSON.stringify(calm.rows.map((r) => [r.id, r.dots, r.lit])) === JSON.stringify([["me-jaken", 0, false], ["scout-scout", 1, true], ["fireship-fireship", 0, false]]),
+        `Scout wrote: a dot on its row, its time lit; the others none (${JSON.stringify(calm.rows)})`);
+  check(where, calm.rows.every((r) => r.dotText === "" && !r.counts) && calm.rows[1].dotLabel && /something new/.test(calm.rows[1].label) && !/something new/.test(calm.rows[2].label),
+        "said to a screen reader, never how many");
+  check(where, !calm.waiting && !calm.boards && await p.evaluate(() => todayCount(app.view) >= 3), "3 commitments due: no Waiting on you, no Board on a row");
+  check(where, JSON.stringify(calm.tabs) === JSON.stringify(["Agents", "Projects"]), `the tabs: their names, no count (${JSON.stringify(calm.tabs)})`);
   check(where, order.projects.length && !order.projects.some((id) => /^(me-jaken|scout-scout|fireship-fireship)$/.test(id)),
         `the Projects tab: the chats, not your agents (${order.projects.join(", ")})`);
   const card = await p.evaluate(() => {
@@ -162,7 +177,11 @@ async function run(browser, port, layout) {
   // A chat in its folder: its mission, on Projects among your chats, its agent's picture on its card and its project named; not under it on Agents.
   check(where, order.projects.includes("fireship-ideas") && !order.others.includes("fireship-ideas"), `a chat in its folder: on Projects, not on Agents (${order.projects.join(", ")})`);
   await tab(p, "projects");
-  check(where, /Complete all 2/.test(await p.evaluate(() => (document.querySelector(".today-now .tsec-head .today-all") || {}).innerText || "")), "Projects: Complete all, in Now's head, counts the chats, not the agent");
+  const all = await p.evaluate(() => ({ label: (document.querySelector(".today-now .tsec-head .today-all") || {}).innerText || "", done: String((document.querySelector(".today-now .today-all") || {}).todayData || "").split(",").filter(Boolean),
+    heads: [...document.querySelectorAll(".today-home-projects .tsec-head")].map((x) => x.innerText.replace(/\s+/g, " ").trim()), counts: document.querySelectorAll(".today-home-projects .tsec-count").length }));
+  check(where, all.label.trim() === "Complete all" && all.done.length === 2 && !all.done.some((id) => /^(scout-scout|fireship-fireship)$/.test(id)),
+        `Projects: Complete all, in Now's head, no number; the chats' (2), not the agent's (${JSON.stringify(all)})`);
+  check(where, all.heads.length && !all.counts && !all.heads.some((t) => /^(Now|For later)\b.*\d/.test(t)), `no count on Now or For later (${all.heads.join(" | ")})`);
   const mission = await p.evaluate(() => {
     const c = document.querySelector(".today-home-projects .tcard[data-id=fireship-ideas]"), own = document.querySelector(".today-home-projects .tcard[data-id=proj-later]");
     const lead = c && c.querySelector(".tcard-head .avatar");
@@ -182,23 +201,20 @@ async function run(browser, port, layout) {
   await tab(p, "projects");
   check(where, await p.evaluate(() => !!document.querySelector(".today-home-projects .tcard[data-id]") && !document.querySelector(".today-home-projects .tcard[data-id=fireship-fireship]")), "not a Working card on Projects");
   await tab(p, "agents");
-  const counts = () => p.evaluate(() => [...document.querySelectorAll(".board-switch .control")].map((t) => (t.querySelector(".tab-count") || {}).textContent || "0"));
-  const was = await counts();
   await set(p, "fireship-fireship", { status: "waiting", asks: "Claude asks to post on X" });
   check(where, await until(p, () => { const c = document.querySelector(".board-today .tcard.k-assistant[data-id=fireship-fireship]"); return !!c && !!c.closest(".today-home-agents") && !!c.querySelector(".tcard-head .avatar") && /post on X/.test(c.innerText) && /asks you/.test(c.querySelector(".tcard-sub").innerText); }),
         "asking you: its row on Agents still, its question, its picture");
   check(where, await p.evaluate(() => todayCount(app.view) >= 1 && todayParts(app.view).asks.some((s) => s.id === "fireship-fireship")), "and counted as your move");
-  const now = await until(p, (was) => { const c = [...document.querySelectorAll(".board-switch .control")].map((t) => (t.querySelector(".tab-count") || {}).textContent || "0");
-    return +c[0] === +was[0] + 1 && c[1] === was[1] && c; }, was);
-  check(where, !!now, `on the Agents tab's count, not Projects' (${was.join("/")} → ${(await counts()).join("/")})`);
+  const asked = await p.evaluate(CALM);
+  check(where, JSON.stringify(asked.tabs) === JSON.stringify(["Agents", "Projects"]) && !asked.waiting && !asked.rows.some((r) => r.counts), `the tabs still without a count (${JSON.stringify(asked.tabs)})`);
   await back(p);
   await until(p, () => !/asks you/.test((document.querySelector(".board-today .tcard[data-id=fireship-fireship] .tcard-sub") || {}).innerText || ""));
 
   // Nothing for you (nothing unread, no question, not working): its row still, in its place, as a messaging app keeps a chat.
-  await set(p, "scout-scout", { unread: 0 });
+  await set(p, "scout-scout", { unread: 0, news: false });
   check(where, await until(p, (r) => { const c = document.querySelector(r);
-    return !!c && !c.querySelector(".ui-unread, .tcard-count") && !!c.querySelector(".tcard-head img.avatar") && !document.querySelector(".today-home-agents .ui-faces, .today-home-agents .tcard.k-face"); }, ROW("scout-scout")),
-        "Scout, nothing for you: its row, its picture, nothing unread on it; no face");
+    return !!c && !c.querySelector(".ui-news, .ui-unread, .tcard-count") && !!c.querySelector(".tcard-head img.avatar") && !document.querySelector(".today-home-agents .ui-faces, .today-home-agents .tcard.k-face"); }, ROW("scout-scout")),
+        "Scout, nothing for you: its row, its picture, no dot on it; no face");
   check(where, JSON.stringify(await p.evaluate(ROWS)) === JSON.stringify(["me-jaken", "scout-scout", "fireship-fireship"]), `and in its place (${await p.evaluate(ROWS)})`);
   await back(p);
   await until(p, (r) => !!document.querySelector(r), ROW("scout-scout"));

@@ -8,7 +8,7 @@
   (as `omarchy agent look plugin` does), fed by a fake amarchy: red (the
   theme's) with no count when chats need you, the bar's plain color when none
   do, dimmed when the board is down, started again when amarchy isn't there;
-  how many, and which, in its tooltip; a click opens the first
+  which ones, never how many, in its tooltip; a click opens the first
   chat (`amarchy open <link>`), a right click your chats; a link that isn't a
   chat's never reaches `amarchy open`. Pictures of each in OUT.
 - qmllint finds nothing in it.
@@ -351,8 +351,8 @@ def widget_test():
               ["amarchy://chat/box/amarchy-bar", "amarchy://chat/desk/x-theme"], s["chats"])
         check("widget: names on one line each", s["chats"][1]["name"] == "Theme: live now", s["chats"])
         check("widget: tooltip says who and what", s["tooltip"].splitlines() == [
-            "7 chats need you", "Bar: the Ⓐ <img src=x> · Allow Bash?", "Theme: live now · Needs your answer",
-            "and 5 more", "Click: open it · Right click: all your chats"], s["tooltip"])
+            "Needs you", "Bar: the Ⓐ <img src=x> · Allow Bash?", "Theme: live now · Needs your answer",
+            "and more", "Click: open it · Right click: all your chats"], s["tooltip"])
     check("widget: click opens the first chat, right click your chats",
           calls == ["bar --follow", "open amarchy://chat/box/amarchy-bar", "open"], calls)
     check("widget: picture saved", shot.is_file(), shot)

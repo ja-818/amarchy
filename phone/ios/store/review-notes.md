@@ -52,7 +52,7 @@ version → App Review Information → Notes, with the blanks filled.
 > 5. Share sheet: share a screenshot or a link to Amarchy; the app opens on
 >    "Send it to a chat".
 > 6. Widget: add the Amarchy widget to the home screen or the lock screen:
->    "1 needs you".
+>    "Something new".
 >
 > The app has no account of its own, collects nothing and shows no ads;
 > it uses the microphone only for dictating a message, and the camera

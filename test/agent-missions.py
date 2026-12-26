@@ -89,19 +89,35 @@ def made(sid):
         return json.loads((am.SESSIONS / f"{sid}.json").read_text())
     except OSError:
         return {}
-rc, out, err = run("new", "proj", "m1", me="gilfoyle-gilfoyle")
+rc, out, err = run("new", "proj", "m1", "--asked", me="gilfoyle-gilfoyle")
 check(rc == 0 and out.strip() == "proj-m1" and made("proj-m1").get("by") == "gilfoyle-gilfoyle", f"new from Gilfoyle's chat: his mission ({out.strip()} {err.strip()} {made('proj-m1')})")
-rc, out, err = run("new", "proj", "m2", me="proj-b")
+rc, out, err = run("new", "proj", "m2", "--asked", me="proj-b")
 check(rc == 0 and made("proj-m2").get("by") == "gilfoyle-gilfoyle", f"new from a mission of his: his too ({err.strip()})")
 rc, out, err = run("new", "proj", "m3", me="proj-a")
 check(rc == 0 and "by" not in made("proj-m3"), f"new from a chat of yours: nobody's ({err.strip()})")
-rc, out, err = run("new", "proj", "m4", "--by", "gilfoyle-gilfoyle")
+rc, out, err = run("new", "proj", "m4", "--by", "gilfoyle-gilfoyle", "--asked")
 check(rc == 0 and made("proj-m4").get("by") == "gilfoyle-gilfoyle", f"--by names his ({err.strip()})")
 rc, out, err = run("new", "proj", "m5", "--by", "not an id!")
 check(rc == 1 and not made("proj-m5") and "--by" in err, f"--by with no id: refused ({err.strip()})")
-rc, out, err = run("new", "proj", "m6", "--agent", "Scout", me="gilfoyle-gilfoyle")
+rc, out, err = run("new", "proj", "m6", "--agent", "Scout", "--asked", me="gilfoyle-gilfoyle")
 check(rc == 0 and "by" not in made("proj-m6"), f"--agent: an agent is nobody's mission ({err.strip()})")
-check("--by <agent>" in am.usage("new"), "amarchy new's usage says --by")
+check("--by <agent>" in am.usage("new") and "--asked" in am.usage("new"), "amarchy new's usage says --by and --asked")
+# An agent never starts one by itself: not from its chat, nor from a mission
+# of its, nor in its name; --asked, only in a turn you started.
+for name, args, me in (("n1", (), "gilfoyle-gilfoyle"), ("n2", (), "proj-b"), ("n3", ("--by", "gilfoyle-gilfoyle"), None),
+                       ("n4", ("--agent", "Scout2"), "gilfoyle-gilfoyle")):
+    rc, out, err = run("new", "proj", name, *args, me=me)
+    check(rc == 1 and not made(f"proj-{name}") and "--asked" in err and "amarchy board card" in err, f"not asked for ({me or 'by'} {args}): refused, and what to do instead ({err.strip()[:90]})")
+real_live = am.agent_live
+for turn, ok, what in (({"elsewhere": "timer"}, False, "a timer's turn"), ({"elsewhere": "timer", "asked": True}, True, "a timer's turn you answered in"),
+                       ({}, True, "your own turn"), (None, True, "between turns")):
+    am.agent_live = lambda sid, turn=turn: {"turn": turn}
+    name = f"t{len(what)}"
+    rc, out, err = run("new", "proj", name, "--asked", me="gilfoyle-gilfoyle")
+    check((rc == 0) == ok and bool(made(f"proj-{name}")) == ok and (ok or "didn't start this turn" in err), f"--asked in {what}: {'started' if ok else 'refused'} ({err.strip()[:80]})")
+am.agent_live = real_live
+g, a = am.starting_chats(am.session("gilfoyle-gilfoyle")), am.starting_chats({"id": "other-x", "repo": "other", "name": "x"})
+check("never start one by yourself" in g and "--asked" in g and "never" not in a, f"told so at every start; a chat of yours isn't ({g!r} {a!r})")
 
 # ---- another machine's /api/new: --by passed on
 st = am.AppState(); st.transcriber = None

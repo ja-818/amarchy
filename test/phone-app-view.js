@@ -76,14 +76,21 @@ async function inApp(browser, port, home, layout) {
   check(layout, await until(p, () => /Notifications are off/.test((document.querySelector(".tcard.k-notice") || {}).innerText || "")),
         "notifications off: the home says so, as on the home screen");
 
-  // The widget: what needs you, by name.
+  // The widget: whether something's new, never how many, then the first of
+  // your chats that need you, by name. Nothing new: 0, none named.
+  const last = async () => ((await calls(p, "status")).pop() || {}).args || {};
   const said = await until(p, () => window.__calls.some((c) => c.command === "status"));
-  const status = (await calls(p, "status")).pop() || {};
-  const names = ((status.args || {}).chats || []).map((c) => c.name);
-  const count = await p.evaluate(() => todayCount(app.view, "chats") + app.view.sessions.reduce((n, s) => n + (isAgent(s) ? s.unread || 0 : 0), 0));
-  check(layout, said && status.args.needs === count && count > 0, `the widget is told how many need you (${status.args && status.args.needs}, the board's ${count})`);
-  check(layout, names.includes("Meta: verification") && names.length <= 4, `and the first of them by name (${names.join(", ")})`);
-  const perm = ((status.args || {}).chats || []).find((c) => c.name === "Meta: verification") || {};
+  const quiet = await last();
+  check(layout, said && quiet.needs === 0 && !(quiet.chats || []).length && await p.evaluate(() => todayCount(app.view) > 1),
+        `nothing new since you looked: the widget's told 0, and names none, whatever waits (${JSON.stringify(quiet)})`);
+  const news = (o) => p.evaluate((o) => { window.__rows = { ...(window.__rows || {}), "me-jaken": o }; app.view = { ...app.view, sessions: app.view.sessions.map((x) => (x.id === "me-jaken" ? { ...x, ...o } : x)) }; refresh(); markWaiting(); }, o);
+  await news({ news: true, unread: 12 });
+  await until(p, () => ((window.__calls.filter((c) => c.command === "status").pop() || {}).args || {}).needs);
+  const status = await last();
+  const names = (status.chats || []).map((c) => c.name);
+  check(layout, status.needs === 1 && await p.evaluate(() => document.title === "• Amarchy"), `12 messages from Jaken: told 1, not 12, and a dot on the title (${status.needs})`);
+  check(layout, names.includes("Meta: verification") && names.length <= 4, `and the first that need you by name (${names.join(", ")})`);
+  const perm = (status.chats || []).find((c) => c.name === "Meta: verification") || {};
   check(layout, perm.key === "proj-perm" && perm.why === "Asks you", `each with its key and why (${JSON.stringify(perm)})`);
   const told = (await calls(p, "status")).length;
   await sleep(2500);

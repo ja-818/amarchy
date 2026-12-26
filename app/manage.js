@@ -620,39 +620,37 @@ function clipText(text, chat) {
 
 // ---- what needs you: on the tab and the app's icon, as the Ⓐ in your bar
 //
-// The number that need you, in the tab's title and on the icon (the
-// home-screen app's badge, a Mac's Dock): the home's own (Needs you's count:
-// today.js todayCount, your agents' cards among it), as you act there too
-// (todayRedraw), and the messages from your assistant and your agents you
-// haven't read, as a messaging app counts them (the server's app_badge, for
-// the phones' notifications); a dot when only finished ones you haven't
-// opened are waiting for you.
+// A mark, never a number: a dot in the tab's title and on the icon (the
+// home-screen app's badge, 1, a Mac's Dock) while a chat has told you
+// something you haven't opened, or your assistant or an agent wrote (as
+// the server's app_badge, for the phones' notifications). A pile of them
+// is one mark all the same.
 
 let titleWas = "", badgeWas = null;
 function markWaiting() {
   const v = app.view;
   if (!v) return;
-  const unread = v.sessions.reduce((n, s) => n + (isAgent(s) ? s.unread || 0 : 0), 0);
-  const waiting = unread + (typeof todayCount === "function" ? todayCount(v)
-    : typeof v.needs === "number" ? v.needs : v.sessions.filter((s) => s.status === "waiting").length);
-  const done = v.sessions.filter((s) => s.status === "idle" && s.unseen).length;
-  phoneStatus(v, waiting);
-  const t = waiting ? `(${waiting}) Amarchy` : done ? "• Amarchy" : "Amarchy";
-  if (t !== titleWas) { document.title = titleWas = t; markIcon(waiting ? "waiting" : done ? "done" : ""); }
-  if (waiting === badgeWas) return;
-  badgeWas = waiting;
-  if (navigator.setAppBadge) (waiting ? navigator.setAppBadge(waiting) : navigator.clearAppBadge()).catch(() => {});
+  const news = v.sessions.some((s) => !uiMachineOff(s) && (s.told || (isAgent(s) && s.unread)));
+  const done = v.sessions.some((s) => s.status === "idle" && s.unseen);
+  phoneStatus(v, news);
+  const t = news || done ? "• Amarchy" : "Amarchy", icon = news ? "waiting" : done ? "done" : "";
+  if (`${t} ${icon}` !== titleWas) { document.title = t; titleWas = `${t} ${icon}`; markIcon(icon); }
+  if (news === badgeWas) return;
+  badgeWas = news;
+  if (navigator.setAppBadge) (news ? navigator.setAppBadge(1) : navigator.clearAppBadge()).catch(() => {});
 }
 
-// The phone app's widget and badge ("2 need you", phone/): what needs you, the
-// first chats by name, told each time it changes.
+// The phone app's widget and badge (phone/): whether something's new (needs:
+// 1 or 0, never how many) and then the first chats that need you, by name,
+// told each time it changes.
 let phoneWas = null;
-function phoneStatus(v, needs) {
+function phoneStatus(v, news) {
   if (!window.amarchyPhone || typeof todayParts !== "function") return;
   const p = todayParts(v);
   const why = (s) => p.asks.includes(s) ? "Asks you" : p.blocked.includes(s) ? "Blocked" : s.interrupted === true ? "Interrupted" : "Done";
-  const chats = [...p.asks, ...p.blocked, ...p.fresh].filter((s) => !uiMachineOff(s)).slice(0, 4)
+  const chats = !news ? [] : [...p.asks, ...p.blocked, ...p.fresh].filter((s) => !uiMachineOff(s)).slice(0, 4)
     .map((s) => ({ key: chatKeyOf(s.machine, s.id), name: title(s), why: why(s) }));
+  const needs = news ? 1 : 0;
   const said = JSON.stringify({ needs, chats });
   if (said === phoneWas) return;
   phoneWas = said;

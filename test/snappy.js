@@ -410,15 +410,15 @@ async function onTheBoard(p, where) {
     return { drawn, took: performance.now() - t, on: (document.querySelector(".board-switch .control.on") || {}).dataset.tab };
   });
   check(where, tapped.drawn && tapped.on === "agents" && tapped.took < 100, `the Agents tab, tapped: drawn, lit, in ${Math.round(tapped.took)} ms (${JSON.stringify(tapped)})`);
-  // The home (your commitment in Waiting on you), a board in its place (your commitments), the home again: its cards as they were.
+  // The home (your agents' rows, none of your commitments), a board in its place (your commitments), the home again: its rows as they were.
   const was = await p.evaluate(() => { window.__first = document.querySelector(".board-today > .home .tcard");
-    return !!window.__first && /Send the invoice/.test((document.querySelector(".today-home-agents .today-waiting") || {}).innerText || ""); });
+    return !!window.__first && window.__first.dataset.id === "me-jaken" && !/Send the invoice/.test(document.querySelector(".board-today").innerText); });
   await p.evaluate(() => boardsOpen("commitments"));
   const shown = await until(p, () => !!document.querySelector(".board-today .ui-kanban") && /Send the invoice/.test(document.querySelector(".board-today").innerText));
   await p.evaluate(() => boardsClose());
   const home = await until(p, () => !!document.querySelector(".board-today > .home") && !document.querySelector(".board-today .ui-kanban"));
   const same = await p.evaluate(() => document.querySelector(".board-today > .home .tcard") === window.__first);
-  check(where, was && shown && home && same, `the home (your commitment waiting on you), a board, the home: the board drawn, then the home's cards as they were, not drawn again (${JSON.stringify({ was, shown, home, same })})`);
+  check(where, was && shown && home && same, `the home, your commitments' board, the home: the board drawn, then the home's rows as they were, not drawn again (${JSON.stringify({ was, shown, home, same })})`);
 
   // Pressed: lit the moment it's pressed (no fade in).
   const pressed = await p.evaluate(() => {

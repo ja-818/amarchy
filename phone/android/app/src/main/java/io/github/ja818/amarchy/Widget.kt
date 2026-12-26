@@ -10,7 +10,7 @@ import android.net.Uri
 import android.view.View
 import android.widget.RemoteViews
 
-/** The home screen's widget: "2 need you" and the first chats' names, each opening its chat. */
+/** The home screen's widget: "Something new" and the first chats' names, each opening its chat. */
 class NeedsWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         Widget.draw(context, manager, ids)
@@ -26,7 +26,7 @@ internal object Widget {
         refresh(context)
     }
 
-    /** A notification's `waiting`: the count, newer than the names. */
+    /** A notification's `waiting`: whether something's new, newer than the names. */
     fun waiting(context: Context, waiting: Int) {
         val kept = Kept(context)
         val board = kept.board

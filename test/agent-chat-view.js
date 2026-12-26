@@ -1,8 +1,8 @@
 // Your assistant's and your agents' chats as a messaging app's, on the phone
 // and on a computer alike. On the board, each is a conversation's row: its
 // picture, its name over its last message (typing… while it works, what it
-// asks you when it does), when it wrote, and how many of its messages you
-// haven't read, a round count; on the home's Agents tab (the one it opens
+// asks you when it does), when it wrote, and a dot when there's something new
+// (never how many); on the home's Agents tab (the one it opens
 // on), every one on top, whatever it does: asking you, its row has the
 // answers; one read, with nothing for you, its row too, quiet. Its chat: its messages
 // in bubbles on the left, yours on the right, each with its time (yours with
@@ -34,12 +34,12 @@ const today = (h, m) => { const d = new Date(NOW * 1000); d.setHours(h, m, 0, 0)
 // Scout: three messages you haven't read, the last two minutes ago.
 const SCOUT = { id: "scout-scout", repo: "scout", name: "scout", task: "Scout", status: "idle", engine: "chat", path: "/tmp/sc",
                 assistant: "agent", assistant_name: "Scout", picture: "", chime: "fairy", today: T({}), unseen: true,
-                said: "Two posts worth a reply tonight. Both are on my board.", said_at: Math.floor(NOW - 120), unread: 3 };
+                said: "Two posts worth a reply tonight. Both are on my board.", said_at: Math.floor(NOW - 120), unread: 3, news: true };
 // Fireship: read, quiet since yesterday.
 const FIRESHIP = { id: "fireship-fireship", repo: "fireship", name: "fireship", task: "", status: "idle", engine: "chat", path: "/tmp/fs",
                    assistant: "agent", assistant_name: "Fireship", picture: "", chime: "elementary", today: T({}),
                    said: "Posted. 12 likes in the first hour.", said_at: Math.floor(new Date(yesterday(12, 0)).getTime() / 1000), unread: 0 };      // (yesterday whenever it runs, past midnight too)
-const JAKEN = { ...CHATS[0], said: "Your 3 pm with Felipe moved to 4.", said_at: Math.floor(NOW - 600), unread: 1 };
+const JAKEN = { ...CHATS[0], said: "Your 3 pm with Felipe moved to 4.", said_at: Math.floor(NOW - 600), unread: 1, news: true };
 const AGENTS = [JAKEN, SCOUT, FIRESHIP, ...CHATS.slice(1)];
 
 // Scout's conversation: yesterday's, then today's; its steps between two of
@@ -81,7 +81,8 @@ async function run(browser, port, layout) {
     id: c.dataset.id, two: !!c.querySelector(".tcard-head.two"), avatar: Math.round((c.querySelector(".tcard-head .avatar") || { getBoundingClientRect: () => ({ width: 0 }) }).getBoundingClientRect().width),
     name: (c.querySelector(".tcard-title") || {}).innerText || "", sub: (c.querySelector(".tcard-sub") || {}).innerText || "",
     time: (c.querySelector(".tcard-time") || {}).innerText || "", lit: !!c.querySelector(".tcard-time.on"),
-    count: (c.querySelector(".ui-unread") || {}).innerText || "", complete: [...c.querySelectorAll(".tbtn")].some((b) => /Complete|Seen/.test(b.innerText)),
+    dot: (c.querySelector(".ui-news") || { getAttribute: () => "" }).getAttribute("aria-label") || "", said: (c.querySelector(".ui-news") || {}).textContent || "",
+    label: c.getAttribute("aria-label") || (c.querySelector("[aria-label]:not(.ui-news)") || { getAttribute: () => "" }).getAttribute("aria-label") || "", complete: [...c.querySelectorAll(".tbtn")].some((b) => /Complete|Seen/.test(b.innerText)),
     pill: !!c.querySelector(".tpill") })));
   const scout = rows.find((r) => r.id === "scout-scout") || {}, jaken = rows.find((r) => r.id === "me-jaken") || {};
   check(where, rows.map((r) => r.id).join() === "me-jaken,scout-scout,fireship-fireship" && await p.evaluate(() => board.tab === "agents"
@@ -89,15 +90,15 @@ async function run(browser, port, layout) {
     `your assistant and every agent of yours, on top of the Agents tab, in order (${rows.map((r) => r.id).join()})`);
   check(where, scout.two && scout.avatar >= 40 && scout.name === "Scout", `a row: its picture, big, and its name (${JSON.stringify(scout)})`);
   check(where, /Two posts worth a reply/.test(scout.sub), "its last message under its name");
-  check(where, scout.count === "3" && scout.lit && /\d/.test(scout.time), `how many you haven't read, its time lit (${scout.count}, ${scout.time})`);
-  check(where, jaken.count === "1", "your assistant's too");
+  check(where, !!scout.dot && !scout.said && scout.lit && /\d/.test(scout.time), `three you haven't read: a dot, never how many, its time lit (${JSON.stringify([scout.dot, scout.said, scout.time])})`);
+  check(where, !!jaken.dot && !jaken.said, "your assistant's too");
   const fire = rows.find((r) => r.id === "fireship-fireship") || {};
-  check(where, fire.two && fire.name === "Fireship" && /12 likes/.test(fire.sub) && !fire.count && !fire.lit && await p.evaluate(() => !document.querySelector(".today-home-agents .ui-faces, .today-home-agents .k-face")),
-    `one you've read, with nothing for you: its row too, quiet (no count, its time not lit), no faces (${JSON.stringify(fire)})`);
+  check(where, fire.two && fire.name === "Fireship" && /12 likes/.test(fire.sub) && !fire.dot && !fire.lit && await p.evaluate(() => !document.querySelector(".today-home-agents .ui-faces, .today-home-agents .k-face")),
+    `one you've read, with nothing for you: its row too, quiet (no dot, its time not lit), no faces (${JSON.stringify(fire)})`);
   check(where, !rows.some((r) => r.complete || r.pill), "no Complete, no Seen, no state pill on them");
   const row = await p.evaluate(() => { const c = document.querySelector(".board-today .tcard[data-id=scout-scout]"), r = (q) => c.querySelector(q).getBoundingClientRect();
-    return { side: r(".ui-unread").left > r(".tcard-sub").right - 2, under: r(".ui-unread").top >= r(".tcard-time").bottom - 1, sub: r(".tcard-sub").top >= r(".tcard-title").bottom - 1 }; });
-  check(where, row.side && row.under && row.sub, `its count at its end under its time, its message under its name (${JSON.stringify(row)})`);
+    return { side: r(".ui-news").left > r(".tcard-sub").right - 2, under: r(".ui-news").top >= r(".tcard-time").bottom - 1, sub: r(".tcard-sub").top >= r(".tcard-title").bottom - 1 }; });
+  check(where, row.side && row.under && row.sub, `its dot at its end under its time, its message under its name (${JSON.stringify(row)})`);
   await p.screenshot({ path: path.join(SHOTS, `${where}-rows.png`) });
 
   // Working: typing…; asking you: still on top, saying so, with its answers.

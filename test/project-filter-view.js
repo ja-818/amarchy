@@ -3,10 +3,10 @@
 // projects or more, All projects ▾ (All on a phone). A tap opens them under
 // it: All projects, then each project with a chat there in your order
 // (amarchy projects; one you haven't ordered after), each with its color's
-// dot, how many chats and how many wait on you; the one shown checked. A
+// dot and how many chats (never how many wait on you); the one shown checked. A
 // project picked: its name on the button, lit, its dot by it, and Projects
 // shows only its chats (At work, Now and For later as ever); the Projects
-// tab still counts every project's. Kept on this device (a reload shows the
+// tab says its name alone, as ever. Kept on this device (a reload shows the
 // same); New chat from there starts in it; All projects shows them all
 // again; a project with no chat left shows them all, and with one project
 // only there's no button. Never on Agents nor on New chat. The same button
@@ -45,7 +45,7 @@ const state = (p) => p.evaluate(() => {
     placed: !!me && me.l >= search.r && me.r <= score.l && Math.abs((me.t + me.b) / 2 - (search.t + search.b) / 2) < 4 && score.r <= innerWidth,
     cards: [...document.querySelectorAll(".board-today .today-home-projects .tcard[data-id]")].map((c) => c.dataset.id),
     rowInPage: !!document.querySelector(".board-today .home-filter, .board-today .ui-filter-pick"),
-    tab: (document.querySelector('.board-switch [data-tab="projects"] .tab-count') || {}).textContent || "",
+    tab: document.querySelector('.board-switch [data-tab="projects"]').textContent.trim(),
     kept: localStorage.getItem("home-project") || "",
     over: document.documentElement.scrollWidth <= innerWidth,
   };
@@ -84,23 +84,23 @@ async function run(browser, layout, port) {
   check(where, s.placed && s.over, "right of the search, in its row, the score after it, all in the width");
   check(where, !s.rowInPage, "nothing over the chats: it's on the bar");
   const everyone = s.cards;
-  check(where, everyone.includes("proj-done2") && everyone.includes("proj-ask") && s.tab === "3", `every project's chats (${everyone.join(", ")})`);
+  check(where, everyone.includes("proj-done2") && everyone.includes("proj-ask") && s.tab === "Projects", `every project's chats, no count on the tab (${everyone.join(", ")})`);
 
-  // Its list: All projects, Proj (yours first), Other (not ordered: after); how many chats, how many wait on you.
+  // Its list: All projects, Proj (yours first), Other (not ordered: after); how many chats, never how many wait on you.
   let rows = await open(p);
-  check(where, same(rows, [["All projects", "9 chats · 3 need you", false, true], ["Proj", "8 chats · 3 need you", true, false], ["Other", "1 chat", true, false]]),
-        `a tap: All projects (checked), then each project, its dot, its chats and what waits on you (${JSON.stringify(rows)})`);
+  check(where, same(rows, [["All projects", "9 chats", false, true], ["Proj", "8 chats", true, false], ["Other", "1 chat", true, false]]),
+        `a tap: All projects (checked), then each project, its dot and its chats, not what waits on you (${JSON.stringify(rows)})`);
   check(where, (await state(p)).button.expanded === "true", "the button says it's open");
   await sleep(400);      // (it fades in)
   await p.screenshot({ path: path.join(SHOTS, `project-filter-${layout}-open.png`) });
 
-  // Other: only its chat; the button names it, lit, its dot; Projects still counts every project's.
+  // Other: only its chat; the button names it, lit, its dot; Projects' tab as ever.
   check(where, await pick(p, "Other"), "Other picked");
   await until(p, () => !document.querySelector('.board-today .today-home-projects .tcard[data-id="proj-ask"]'));
   s = await state(p);
   check(where, same(s.cards, ["proj-done2"]), `Other: only its chat (${s.cards.join(", ")})`);
-  check(where, s.button.words === "Other" && s.button.on && s.button.dot && s.tab === "3" && !(await p.evaluate(() => !!document.querySelector(".ui-dropdown"))),
-        `the list closed; the button says Other, lit, its dot; Projects still counts 3 (${JSON.stringify(s.button)}, ${s.tab})`);
+  check(where, s.button.words === "Other" && s.button.on && s.button.dot && s.tab === "Projects" && !(await p.evaluate(() => !!document.querySelector(".ui-dropdown"))),
+        `the list closed; the button says Other, lit, its dot; Projects' tab its name alone (${JSON.stringify(s.button)}, ${s.tab})`);
   check(where, s.kept === "other", "kept on this device");
   check(where, s.placed && s.over, "still right of the search, in the width");
   await p.screenshot({ path: path.join(SHOTS, `project-filter-${layout}-other.png`) });
