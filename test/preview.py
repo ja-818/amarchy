@@ -170,6 +170,9 @@ if not shutil.which("systemd-run") or subprocess.run(["systemctl", "--user", "is
 else:
     sid = f"t{os.getpid()}-prev"
     work = homes.temp_dir("preview-work-")
+    # (A repository, clean, whatever its commands write in it: Complete asks first about files git can't vouch for.)
+    subprocess.run(["git", "init", "-q", work], check=True)
+    Path(work, ".git/info/exclude").write_text("*\n")
     am.save_session({"id": sid, "repo": "p", "name": "prev", "branch": "prev", "base": "main", "path": work})
     first = lambda: am.previews(am.session(sid))[0]
     port, hmr = free_port(), free_port()

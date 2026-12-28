@@ -272,13 +272,13 @@ function uiCard({ kind, hue, lead = null, chip = "", title, sub = null, pill = n
     pill = uiPill(/^Update/.test(off) ? "Update needed" : "Off", "quiet", { title: `${off}: what it shows is from when it last answered; what you send goes once it's back` });
   }
   // Moving to another machine: that, and nothing to do to it until it's there;
-  // waiting to be free, or one that didn't move: a line saying so (uiMoveNote).
+  // waiting to be free, or one that didn't move or close: a line saying so (uiChatNote).
   if (s && !off && uiMoving(s)) {
     pill = uiMovePill(s);
     actions = [];
   }
-  const move = s && !off && !uiMoving(s) ? uiMoveNote(s) : null;
-  if (move) body = [move, ...body];
+  const note = s && !off && !uiMoving(s) ? uiChatNote(s) : null;
+  if (note) body = [note, ...body];
   if (unseen === null) unseen = !!s && typeof todayUnseen === "function" && todayUnseen(s);
   const prio = s && !isAgent(s) && s.priority && s.priority !== "normal" ? glyph(s.priority, `prio ${s.priority}`) : null;
   if (prio) prio.title = `${PRIORITY[s.priority]} priority`;
@@ -355,6 +355,24 @@ function uiMoveNote(s, { dock = false } = {}) {
     h("span", { class: "ui-move-text" }, `Didn't move to ${err.label}: `, h("span", { class: "ui-move-why" }, String(err.error || "").replace(/[^.…!?]$/, "$&."))),
     h("button", { class: "text-btn", type: "button", onclick: tell({ dismiss: true }) }, "OK"));
 }
+
+// A chat you completed that couldn't close (close_error): why, with OK, where
+// a move that didn't go through says it.
+function uiCloseNote(s, { dock = false } = {}) {
+  const err = s && s.close_error;
+  if (!err) return null;
+  return h("div", { class: `ui-move failed${dock ? " dock" : ""}`, role: "status" }, glyph("interrupted", "move-mark"),
+    h("span", { class: "ui-move-text" }, "Didn't close: ", h("span", { class: "ui-move-why" }, String(err.error || "").replace(/[^.…!?]$/, "$&."))),
+    h("button", { class: "text-btn", type: "button", onclick: (e) => {
+      e.stopPropagation();
+      const b = e.currentTarget;
+      b.disabled = true;
+      api(chatPath(s, "/close"), { dismiss: true }).catch((x) => { b.disabled = false; toast(x.message); });
+    } }, "OK"));
+}
+
+// What a chat's card (and its box) says over the rest: its move, or why it didn't close.
+function uiChatNote(s, how) { return uiMoveNote(s, how) || uiCloseNote(s, how); }
 
 // Something new for you there: a dot, whether, never how many. label: what
 // it says to a screen reader.
