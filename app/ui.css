@@ -121,7 +121,7 @@
   --tab-on-text: var(--text);
   --tab-on-border: var(--composer-focus);
   --tab-on-border-width: var(--composer-border-width);
-  /* A tab's count (a board's columns): how much is there, not an alarm. */
+  /* A tab's count (the home's, a board's columns): how much is left, not an alarm. */
   --tab-count-bg: color-mix(in srgb, var(--text) 12%, transparent);
   --tab-count-text: var(--text-muted);
   /* The search box (uiSearch). */
@@ -279,7 +279,10 @@ html { touch-action: manipulation; }
 .tcard-time.on { color: var(--news-dot); font-weight: 700; }
 /* Something new there: a dot, never how many (ui.js uiNews). */
 .ui-news { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--news-dot); }
-.tcard-side > .ui-news { margin: 0 2px 5px 0; }
+.tcard-side-end { display: inline-flex; align-items: center; gap: 8px; min-height: 18px; white-space: nowrap; }
+.tcard-side-end > .ui-news { margin-right: 2px; }
+/* What's yours to do there, in words (an agent's row): its part of the tab's count. */
+.tcard-yours { font-size: var(--caption); color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .tcard.k-assistant .tcard-sub:has(+ *) { -webkit-line-clamp: 1; }
 /* Under the pointer, and under the keys: the card, the whole of it, by its
    rule alone (its ground as it was: Lit, above). */

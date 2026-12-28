@@ -8,11 +8,11 @@
 // and its project named, not under it on Agents. Never a mission: no
 // Complete on its card, its head, its menu or its keys, no Stalled, no Done
 // to complete, not new, no priority; Complete all, in the head of Projects'
-// Now, takes the chats and not it, and says no number (nor do the lists' heads). Working, it says typing… on its row, never a card on
+// Now, takes the chats and not it, and says how many (as the lists' heads do). Working, it says typing… on its row, never a card on
 // Projects. Asking you something, it's your move like any chat's, on the
 // Agents tab still (its row has the question). Something new from it: a dot
-// on its row, whether and never how many (not on the tab either, whatever
-// waits on you: no count, no Waiting on you, no Board on a row), gone once
+// on its row, whether and never how many it wrote (the tab counts what's your
+// move, and each row says its own part; no Waiting on you, no Board on a row), gone once
 // its chat opens. Its chat:
 // its name and picture on the bar, "Message Fireship" in the box, no Done
 // strip. Who it is: its emoji and tone, set in
@@ -68,12 +68,13 @@ const tab = async (p, which) => {
 // Projects tab; and whether Agents is the first tab and the one it opens
 // on. (Back on Agents after.)
 const ROWS = () => [...document.querySelectorAll(".board-today .today-home-agents .home-agents > .ticket > .tcard, .board-today .today-home-agents .home-agents > .tcard")].map((c) => c.dataset.id);
-// Whether something's new, never how many: each agent's row (its dots, what
-// they say), the tabs' own words, and what the home no longer has.
+// Whether something's new, never how many it wrote: each agent's row (its dots,
+// what they say, its part of what's your move), the tabs' own words, and what
+// the home no longer has.
 const CALM = () => ({
   rows: [...document.querySelectorAll(".board-today .home-agents .tcard[data-id]")].map((c) => { const dots = [...c.querySelectorAll(".ui-news")].filter((d) => d.getClientRects().length); return {
     id: c.dataset.id, dots: dots.length, dotText: dots.map((d) => d.textContent).join(""), dotLabel: dots.length ? dots[0].getAttribute("aria-label") : "",
-    lit: !!c.querySelector(".tcard-time.on"), counts: c.querySelectorAll(".tab-count, .tcard-count, .ui-unread").length, label: (c.querySelector(".tcard-head") || c).getAttribute("aria-label") || c.getAttribute("aria-label") || "" }; }),
+    lit: !!c.querySelector(".tcard-time.on"), yours: (c.querySelector(".tcard-yours") || {}).textContent || "", counts: c.querySelectorAll(".tab-count, .tcard-count, .ui-unread").length, label: (c.querySelector(".tcard-head") || c).getAttribute("aria-label") || c.getAttribute("aria-label") || "" }; }),
   tabs: [...document.querySelectorAll(".board-switch .control")].map((t) => t.textContent.trim()),
   waiting: !!document.querySelector(".today-waiting, .k-waiting"), boards: document.querySelectorAll(".home-agents .agent-board").length,
 });
@@ -135,16 +136,16 @@ async function run(browser, port, layout) {
   check(where, JSON.stringify(order.rows) === JSON.stringify(["me-jaken", "scout-scout", "fireship-fireship"]) && order.first,
         `Agents, the first tab, open: on top your assistant's row, then your agents' in the host's order (${order.rows.join(", ")})`);
   check(where, !order.groups && !order.faces && !order.others.length, `each a row, no groups, no faces, no chat's card among them (${JSON.stringify(order)})`);
-  // What waits on you isn't listed there, nor counted: Scout wrote twice, a
-  // dot on its row and its time lit; your assistant's commitments due now, in
-  // its chat's board; the tabs, their names.
+  // What waits on you isn't listed there: Scout wrote twice, a dot on its row
+  // and its time lit; your assistant's commitments due now, in its chat's
+  // board, its row saying how many; the tabs, each its count.
   const calm = await p.evaluate(CALM);
   check(where, JSON.stringify(calm.rows.map((r) => [r.id, r.dots, r.lit])) === JSON.stringify([["me-jaken", 0, false], ["scout-scout", 1, true], ["fireship-fireship", 0, false]]),
         `Scout wrote: a dot on its row, its time lit; the others none (${JSON.stringify(calm.rows)})`);
   check(where, calm.rows.every((r) => r.dotText === "" && !r.counts) && calm.rows[1].dotLabel && /something new/.test(calm.rows[1].label) && !/something new/.test(calm.rows[2].label),
         "said to a screen reader, never how many");
   check(where, !calm.waiting && !calm.boards && await p.evaluate(() => todayCount(app.view) >= 3), "3 commitments due: no Waiting on you, no Board on a row");
-  check(where, JSON.stringify(calm.tabs) === JSON.stringify(["Agents", "Projects"]), `the tabs: their names, no count (${JSON.stringify(calm.tabs)})`);
+  check(where, JSON.stringify(calm.tabs) === JSON.stringify(["Agents3", "Projects3"]) && calm.rows.map((r) => r.yours).join() === "3 for you,,", `the tabs, each its count; Agents' 3 are your assistant's, and its row says so (${JSON.stringify(calm.tabs)}, ${JSON.stringify(calm.rows.map((r) => r.yours))})`);
   check(where, order.projects.length && !order.projects.some((id) => /^(me-jaken|scout-scout|fireship-fireship)$/.test(id)),
         `the Projects tab: the chats, not your agents (${order.projects.join(", ")})`);
   const card = await p.evaluate(() => {
@@ -179,9 +180,9 @@ async function run(browser, port, layout) {
   await tab(p, "projects");
   const all = await p.evaluate(() => ({ label: (document.querySelector(".today-now .tsec-head .today-all") || {}).innerText || "", done: String((document.querySelector(".today-now .today-all") || {}).todayData || "").split(",").filter(Boolean),
     heads: [...document.querySelectorAll(".today-home-projects .tsec-head")].map((x) => x.innerText.replace(/\s+/g, " ").trim()), counts: document.querySelectorAll(".today-home-projects .tsec-count").length }));
-  check(where, all.label.trim() === "Complete all" && all.done.length === 2 && !all.done.some((id) => /^(scout-scout|fireship-fireship)$/.test(id)),
-        `Projects: Complete all, in Now's head, no number; the chats' (2), not the agent's (${JSON.stringify(all)})`);
-  check(where, all.heads.length && !all.counts && !all.heads.some((t) => /^(Now|For later)\b.*\d/.test(t)), `no count on Now or For later (${all.heads.join(" | ")})`);
+  check(where, all.label.trim() === "Complete all 2" && all.done.length === 2 && !all.done.some((id) => /^(scout-scout|fireship-fireship)$/.test(id)),
+        `Projects: Complete all, in Now's head; the chats' (2), not the agent's (${JSON.stringify(all)})`);
+  check(where, all.heads.length === 3 && all.counts === 3 && all.heads.every((t) => /^(At work|Now|For later) \d/i.test(t)), `each list counts its own (${all.heads.join(" | ")})`);
   const mission = await p.evaluate(() => {
     const c = document.querySelector(".today-home-projects .tcard[data-id=fireship-ideas]"), own = document.querySelector(".today-home-projects .tcard[data-id=proj-later]");
     const lead = c && c.querySelector(".tcard-head .avatar");
@@ -206,7 +207,7 @@ async function run(browser, port, layout) {
         "asking you: its row on Agents still, its question, its picture");
   check(where, await p.evaluate(() => todayCount(app.view) >= 1 && todayParts(app.view).asks.some((s) => s.id === "fireship-fireship")), "and counted as your move");
   const asked = await p.evaluate(CALM);
-  check(where, JSON.stringify(asked.tabs) === JSON.stringify(["Agents", "Projects"]) && !asked.waiting && !asked.rows.some((r) => r.counts), `the tabs still without a count (${JSON.stringify(asked.tabs)})`);
+  check(where, JSON.stringify(asked.tabs) === JSON.stringify(["Agents4", "Projects3"]) && !asked.waiting && asked.rows.map((r) => r.yours).join() === "3 for you,,1 for you", `on Agents' count, and on its row: 1 for you (${JSON.stringify(asked.tabs)}, ${JSON.stringify(asked.rows.map((r) => r.yours))})`);
   await back(p);
   await until(p, () => !/asks you/.test((document.querySelector(".board-today .tcard[data-id=fireship-fireship] .tcard-sub") || {}).innerText || ""));
 

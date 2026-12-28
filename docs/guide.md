@@ -91,13 +91,13 @@ priority:
 - **Asleep**: its Claude isn't running, to free its memory (see [Sleep](#sleep)).
 
 Start everything at once, then say what you're on. The home has two tabs, the same on
-the phone and on a computer. Neither shows a number: how much there is never greets you,
-only a dot by what's new.
+the phone and on a computer, each with a number: how many things there are your move.
 
 - **Agents**: every agent of yours on top, your assistant first, as a messaging
   app lists its chats (its picture, its last message; what it asks you, with the
-  answers right there), so you write to any of them in a tap. A **dot** by one says
-  it has something new for you: a message, or a card on its board. What that is waits
+  answers right there), so you write to any of them in a tap. **3 for you** on one says
+  how many things of it are yours to do (the rows add up to the tab's number), and a
+  **dot** that it has something new: a message, or a card on its board. What that is waits
   in its chat, which opens with its board beside it: that's where you work on its
   cards (and on your commitments, your assistant's). See [Your agents](#your-agents) and
   [Your agents' boards](#your-agents-boards).
@@ -116,14 +116,14 @@ only a dot by what's new.
   read. What waits on you is lit on its card.
   - **One project at a time**: with chats in two projects or more, **All
     projects ▾** sits on the bar, right of the search (**All** on a phone). Tap
-    it for your projects, in your order, each with its color's dot and its chats;
-    pick one and Projects shows only its chats, its
-    name lit on the bar. **New chat** from there starts in that project; **All
+    it for your projects, in your order, each with its color's dot, its
+    chats and how many need you; pick one and Projects shows only its chats, its
+    name lit on the bar. The tab still counts every project's. **New chat** from there starts in that project; **All
     projects** shows every one again. This device keeps your pick.
 
 Your score (the streak, today's merges) is on the bar, by the search. The app's icon
-has a mark when something notified you that you haven't opened, or an agent wrote; never
-how many, there or over a list. `Tab` goes from one tab to the other,
+has a mark when something notified you that you haven't opened, or an agent wrote, never
+how many: the numbers are the tabs', and only what's your move counts. `Tab` goes from one tab to the other,
 and `Ctrl+Alt+↑` / `↓` are Agents and Projects; the board is on the one you were on
 (the first time, Agents; Projects when you have no agent yet). Hold a
 card (a right click on a computer) to pin it or put it for later. Every chat
@@ -1580,14 +1580,14 @@ amarchy secret forget NAME [--project <name>|--all]       # also: secret rm
 its bar (the **Ⓐ**, **Agents** | **Projects**, the search, **New chat**: a **+** on
 the phone; your score by the search), then the tab you're on. It's what to do, without reading
 any chat, each thing on the card of whoever needs it (never on a tab of its own), and
-no count of it all anywhere:
+each tab counting its own:
 
 - **What's your move** is on its card, with its buttons: what a chat asks you (tap
   one and the answer goes to the chat; **Other…** opens it to say more), a
   permission's **Allow** and **Deny**, a secret to give (**Answer** opens the chat
   at its card), a chat that's blocked: on Projects, lit as yours. What an agent
   needs from you is on its board, beside its chat ([Your agents'
-  boards](#your-agents-boards)): the home only has a dot on its row. The people to
+  boards](#your-agents-boards)): the home says how many on its row, with a dot when one is new. The people to
   chase today and your commitments due by tomorrow (late ones in red) are your
   assistant's, on its board, with their buttons (**Follow up**: it drafts the
   message).
@@ -1605,7 +1605,7 @@ no count of it all anywhere:
 
 Closing a chat is completing its mission (**Complete mission**, wherever Close used
 to be): your theme's colors burst over your wallpaper, a tick lands, **MISSION
-COMPLETE**, how many you've merged today (never how many are left), a short
+COMPLETE**, how many you've merged today and how many still need you, a short
 fanfare (not when your chimes are off), and **Next mission**. Undo stays under it.
 
 What you answer, allow or close goes after a few

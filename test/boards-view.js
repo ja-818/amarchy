@@ -1,9 +1,9 @@
 // Your agents' boards, in a browser, against a real app server and the real
 // CLI (amarchy board set | card | comment, amarchy task add): no Tasks tab.
-// The home's Agents tab (Agents | Projects on its bar, their names alone:
+// The home's Agents tab (Agents | Projects on its bar, each its count:
 // Projects your project's chat, none of the cards): every agent's row,
-// Jaken's and Fireship's, his with a dot (what he put up), whether and
-// never how many: no Waiting on you, no Board on a row, no count, no post
+// Jaken's and Fireship's, his with a dot (what he put up), and
+// how many are yours: no Waiting on you, no Board on a row, no post
 // drawn there. His row opens his chat with his boards beside it: on a
 // computer the side panel's Board, open by itself; on the phone Chat |
 // Board, on the board (what's new is a card); and the dot goes. Boards on
@@ -267,7 +267,8 @@ const SHAPE = () => {
   return { tabs: [...document.querySelectorAll(".board-switch .control")].map((t) => [t.dataset.tab, t.classList.contains("on"), text(t)]),
            rows: a ? [...a.querySelectorAll(".home-agents > .ticket > .tcard, .home-agents > .tcard")].map((c) => ({ id: c.dataset.id, name: text(c.querySelector(".tcard-title")),
              dots: c.querySelectorAll(".ui-news").length })) : null,
-           counts: document.querySelectorAll(".tab-count, .board-today .tcard-count, .board-today .ui-unread, .board-today .agent-board").length,
+           yours: [...document.querySelectorAll(".board-today .tcard-yours")].map(text),
+           counts: document.querySelectorAll(".board-today .tcard-count, .board-today .ui-unread, .board-today .agent-board").length,
            waiting: box.querySelectorAll(".today-waiting, .k-waiting").length,
            cards: box.querySelectorAll(".tcard.k-bcard").length, groups: box.querySelectorAll(".ui-group, .ui-faces").length, filter: !!box.querySelector(".today-summary .ui-filter") };
 };
@@ -288,12 +289,13 @@ const PANE_SHAPE = (sel) => {
 
 // What's yours, beside an agent's chat (pane: its sel): the post board's own
 // count in its head there, how many the app knows are yours in all, and no
-// count anywhere else (the chat's bar, the home's tabs). want: some of them,
+// count on the chat's bar; the home's tab, when it's there, says the same. want: some of them,
 // whether they're that.
 const COUNTS = ({ pane, want = null }) => {
   const n = (sel) => (document.querySelector(sel) || {}).textContent || "";
-  const got = { pane: n(`${pane} .tsec[data-board="posts"] .tsec-count`), yours: todayCount(app.view), elsewhere: document.querySelectorAll(".head-board .tab-count, .board-switch .tab-count").length };
-  return want ? !got.elsewhere && Object.entries(want).every(([k, v]) => got[k] === v) : got;
+  const got = { pane: n(`${pane} .tsec[data-board="posts"] .tsec-count`), yours: todayCount(app.view), elsewhere: document.querySelectorAll(".head-board .tab-count").length,
+    tab: n('.board-switch [data-tab="agents"] .tab-count') };
+  return want ? !got.elsewhere && (!got.tab || got.tab === String(todayCount(app.view, "agents"))) && Object.entries(want).every(([k, v]) => got[k] === v) : got;
 };
 
 const shapes = {};
@@ -313,7 +315,7 @@ async function run(browser, base, layout) {
   const sent0 = sentNow().length;
 
   // The home, Agents: every agent's row, a dot on Fireship's (his posts and
-  // task); no list of what waits on you, no count.
+  // task) and how many are yours; no list of what waits on you.
   const ROW = (id) => `.today-home-agents .home-agents .tcard[data-id="${id}"]`;
   const DOT = `${ROW("fireship-fireship")} .ui-news`;
   const news = () => p.evaluate(() => !!app.view.sessions.find((x) => x.id === "fireship-fireship").news);
@@ -322,12 +324,12 @@ async function run(browser, base, layout) {
   check(where, await until(p, (dot) => typeof app !== "undefined" && app.view && app.view.sessions && app.view.sessions.length && boardOn()
     && todayCount(app.view) === 5 && !!document.querySelector(dot), DOT, 15000), "the home is up: your agents, a dot on Fireship's row (four posts and a task of his are yours)");
   let shape = await p.evaluate(SHAPE);
-  check(where, JSON.stringify(shape.tabs) === JSON.stringify([["agents", true, "Agents"], ["projects", false, "Projects"]]),
-    `its bar: Agents (on) | Projects, their names alone (${JSON.stringify(shape.tabs)})`);
+  check(where, JSON.stringify(shape.tabs) === JSON.stringify([["agents", true, "Agents5"], ["projects", false, "Projects"]]) && shape.yours.join() === "5 for you",
+    `its bar: Agents (on, 5) | Projects; Fireship's row says the five are his (${JSON.stringify(shape.tabs)}, ${shape.yours})`);
   check(where, shape.rows && shape.rows.map((r) => `${r.id}:${r.dots}`).join() === "jaken-jaken:0,fireship-fireship:1",
     `every agent's row, your assistant first; one dot on Fireship's for all five, none on Jaken's (${JSON.stringify(shape.rows)})`);
-  check(where, shape.waiting === 0 && shape.counts === 0 && !(await p.evaluate(() => /Waiting on you|for you/.test(document.querySelector(".board-today").innerText))),
-    `no Waiting on you, no Board on a row, no count (${shape.waiting}, ${shape.counts})`);
+  check(where, shape.waiting === 0 && shape.counts === 0 && !(await p.evaluate(() => /Waiting on you/.test(document.querySelector(".board-today").innerText))),
+    `no Waiting on you, no Board on a row, no count of messages (${shape.waiting}, ${shape.counts})`);
   check(where, await p.evaluate((dot) => /something new/i.test(document.querySelector(dot).closest(".tcard").querySelector(".tcard-head").getAttribute("aria-label") || ""), DOT), "a screen reader is told: something new");
   check(where, !shape.cards && !shape.groups && !shape.filter && await p.evaluate(() => !document.querySelector(".board-today .xpost, .board-today .bcard-btn")),
     "no post drawn on the home, no buttons; no groups, no faces, no Needs you filter");
@@ -338,8 +340,8 @@ async function run(browser, base, layout) {
   // Projects: your project's chat, none of his cards; Agents again.
   await p.click('.board-switch [data-tab="projects"]');
   check(where, await until(p, () => board.tab === "projects" && !!document.querySelector('.today-home-projects .tcard[data-id="proj-a"]')
-    && !document.querySelector(".today-home-agents") && !document.querySelector(".board-today .tcard.k-bcard, .board-today .tab-count, .board-today .tsec-count")),
-    `Projects: proj-a's chat, none of Fireship's cards, no counts (${await p.evaluate(() => [...document.querySelectorAll(".today-home-projects .tcard-title")].map((t) => t.textContent).join())})`);
+    && !document.querySelector(".today-home-agents") && !document.querySelector(".board-today .tcard.k-bcard") && !document.querySelector('.board-switch [data-tab="projects"] .tab-count')),
+    `Projects: proj-a's chat, none of Fireship's cards, nothing on its tab (nothing there is yours) (${await p.evaluate(() => [...document.querySelectorAll(".today-home-projects .tcard-title")].map((t) => t.textContent).join())})`);
   await p.click('.board-switch [data-tab="agents"]');
   check(where, await until(p, (dot) => board.tab === "agents" && !!document.querySelector(dot) && !document.querySelector(".today-home-projects"), DOT), "Agents again: his dot still there (you only looked at the list)");
 
@@ -419,7 +421,7 @@ async function run(browser, base, layout) {
   check(where, await until(p, () => /Approve/.test((document.querySelector(".toast") || {}).textContent || "")), "with an Undo");
   // (What's yours, counted: in the post board's head beside the chat, on Boards on its bar, on the Agents tab.)
   check(where, await until(p, COUNTS, { pane: PANE, want: { pane: "3", yours: 4 } }),
-    `one less: the post board 3 for you there, 4 of his in all, no count anywhere else (${JSON.stringify(await counts())})`);
+    `one less: the post board 3 for you there, 4 of his in all, none on his bar (${JSON.stringify(await counts())})`);
   for (let i = 0; i < 60 && cli(["board", "approved", "posts", "fs-012"]).rc !== 0; i++) await sleep(200);
   const ok = cli(["board", "approved", "posts", "fs-012", "--json"]);
   const a = JSON.parse(ok.out || "{}");
@@ -587,7 +589,7 @@ async function run(browser, base, layout) {
   check(where, await until(p, (pane) => [...document.querySelectorAll(`${pane} .tsec[data-board="posts"] .tcard.k-bcard .tcard-title`)].map((t) => t.textContent).sort().join("|")
     === ["Agents: stop babysitting", "Omarchy: amarchy blends in", "Boards: comment on a post", "Thread: our launch week"].sort().join("|"), PANE),
     `beside the chat: the edited post back, the one you added; not the discarded one (${await p.evaluate((pane) => [...document.querySelectorAll(`${pane} .tsec[data-board="posts"] .tcard.k-bcard .tcard-title`)].map((t) => t.textContent).sort().join("|"), PANE)})`);
-  check(where, await until(p, COUNTS, { pane: PANE, want: { pane: "4", yours: 5 } }), `4 for you there, 5 in all, no count anywhere else (${JSON.stringify(await counts())})`);
+  check(where, await until(p, COUNTS, { pane: PANE, want: { pane: "4", yours: 5 } }), `4 for you there, 5 in all, none on his bar (${JSON.stringify(await counts())})`);
 
   // Its text in place, beside the chat: the pencil, the caret at its end;
   // Esc puts it back; the board's check refusing what you wrote, in its
@@ -656,7 +658,7 @@ async function run(browser, base, layout) {
   // (the board's check let it through).
   await p.click(`${inPane("fs-014")} .tcard-actions .tbtn >> text=Approve`);
   check(where, await until(p, (sel) => !document.querySelector(sel), inPane("fs-014")), "Approve beside the chat: the card goes");
-  check(where, await until(p, COUNTS, { pane: PANE, want: { pane: "3", yours: 4 } }), `3 for you there, 4 in all, no count anywhere else (${JSON.stringify(await counts())})`);
+  check(where, await until(p, COUNTS, { pane: PANE, want: { pane: "3", yours: 4 } }), `3 for you there, 4 in all, none on his bar (${JSON.stringify(await counts())})`);
   for (let i = 0; i < 60 && cli(["board", "approved", "posts", "fs-014"]).rc !== 0; i++) await sleep(200);
   const ok2 = cli(["board", "approved", "posts", "fs-014", "--json"]);
   const a2 = JSON.parse(ok2.out || "{}");
@@ -680,7 +682,7 @@ async function run(browser, base, layout) {
   check(where, show("fs-012").column === "Discarded", "in Discarded");
   check(where, await until(p, (pane) => [...document.querySelectorAll(`${pane} .tsec[data-board="posts"] .tcard.k-bcard .tcard-title`)].map((t) => t.textContent).join("|")
     === ["Omarchy: amarchy blends in", "Thread: our launch week"].join("|"), PANE), "left beside the chat: the other two");
-  check(where, await until(p, COUNTS, { pane: PANE, want: { pane: "2", yours: 3 } }), `2 for you there, 3 in all, no count anywhere else (${JSON.stringify(await counts())})`);
+  check(where, await until(p, COUNTS, { pane: PANE, want: { pane: "2", yours: 3 } }), `2 for you there, 3 in all, none on his bar (${JSON.stringify(await counts())})`);
   await p.screenshot({ path: path.join(SHOTS, `${where}-pane-after.png`), fullPage: false });
 
   // The home again: no dot (you've been in his chat), whatever's still yours.
@@ -688,7 +690,7 @@ async function run(browser, base, layout) {
   await toHome();
   check(where, await until(p, (dot) => !document.querySelector(dot) && todayCount(app.view) === 3, DOT), "the home again: no dot on his row, you've seen it (three still yours)");
   shape = await p.evaluate(SHAPE);
-  check(where, shape.waiting === 0 && shape.counts === 0 && shape.rows.every((r) => !r.dots), `no count, no list of what's left (${JSON.stringify(shape.rows)})`);
+  check(where, shape.waiting === 0 && shape.counts === 0 && shape.rows.every((r) => !r.dots) && shape.tabs[0][2] === "Agents3" && shape.yours.join() === "3 for you", `the tab and his row count what's left, 3; no list of it (${JSON.stringify(shape.tabs)}, ${shape.yours})`);
   await p.screenshot({ path: path.join(SHOTS, `${where}-home-after.png`), fullPage: false });
   // His row again: his chat; wide, his boards beside it by themselves again
   // (the phone: the conversation, nothing new; a dot on Boards).
@@ -703,8 +705,8 @@ async function run(browser, base, layout) {
   const quiet = cli(["board", "card", "posts", "--key", "fs-020", "--title", "Dots, not counts", "--xpost", "-", "--handle", "ja818_", "--name", "Julian Arango"],
     { input: "One dot says there's something new.\nNever how many." });
   check(where, quiet.rc === 0 && await until(p, (dot) => !!document.querySelector(dot), DOT, 15000), `a new post, put up quietly: a dot on his row (${quiet.err})`);
-  check(where, await p.evaluate(() => !app.view.sessions.some((x) => x.told) && document.title === "Amarchy" && !document.querySelector(".board-switch .tab-count")),
-    `and nothing else: no notification, no mark on the app, no count (${await p.title()})`);
+  check(where, await p.evaluate(() => !app.view.sessions.some((x) => x.told) && document.title === "Amarchy" && document.querySelector('.board-switch [data-tab="agents"] .tab-count').textContent === "4"),
+    `and one more on the tab: no notification, no mark on the app (${await p.title()})`);
   // #/b/posts (a card's notification): the board, open. The page hidden
   // (another tab, the phone locked), it isn't seen; you looking, it is, once.
   const seen = [];

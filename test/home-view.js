@@ -1,8 +1,9 @@
 // The home, two tabs: Agents | Projects (docs/plan-agents-and-projects.md),
 // in a browser, against a real app server and the real CLI. Agents: every
 // agent of yours on top, in order (Jaken, Hades, Gilfoyle, Calcifer), each
-// its row; Hades', with four new posts for you, a dot, whether and never how
-// many: no Waiting on you, no Board on a row, no count on either tab. His
+// its row; Hades', with four new posts for you, a dot and "4 for you"; each
+// tab counts what's your move there, and Agents' rows add up to its. No
+// Waiting on you, no Board on a row. His
 // row opens his chat with his board beside it (on a computer the side
 // panel's Board, open by itself every time you open the chat; on the phone
 // Chat | Board, on the board when what's new is a card, else on the chat, a
@@ -194,7 +195,7 @@ const SHAPE = () => {
   return {
     tabs: [...document.querySelectorAll(".board-switch .control")].map((t) => [t.dataset.tab, t.classList.contains("on"), t.textContent.trim()]),
     agents: a && { rows: [...a.querySelectorAll(".home-agents > .ticket > .tcard, .home-agents > .tcard")].map((c) => ({ id: c.dataset.id, name: (c.querySelector(".tcard-title") || {}).textContent,
-                     dots: c.querySelectorAll(".ui-news").length, counts: c.querySelectorAll(".tab-count, .tcard-count, .ui-unread, .agent-board").length })),
+                     dots: c.querySelectorAll(".ui-news").length, yours: (c.querySelector(".tcard-yours") || {}).textContent || "", others: c.querySelectorAll(".tab-count, .tcard-count, .ui-unread, .agent-board").length })),
                    waiting: a.querySelectorAll(".today-waiting, .k-waiting").length },
     projects: p && [...p.querySelectorAll(":scope > .tsec")].map((sec) => ({ head: (sec.querySelector(".tsec-title") || {}).textContent, cards: titles(sec),
       chips: [...sec.querySelectorAll(".tcard-chip")].map((c) => c.textContent), leads: sec.querySelectorAll(".tcard-head .avatar").length })),
@@ -223,8 +224,8 @@ async function run(browser, base, layout) {
   // (The list may have come while the posts were still being put up: until it has all four.)
   check(where, await until(p, () => todayCount(app.view) === 5 && !!document.querySelector('.home-agents .tcard[data-id="fireship-fireship"] .ui-news')), `Hades put up four posts for you: a dot on his row (${await p.evaluate(() => todayCount(app.view))})`);
   const shape = await p.evaluate(SHAPE);
-  check(where, JSON.stringify(shape.tabs) === JSON.stringify([["agents", true, "Agents"], ["projects", false, "Projects"]]),
-    `two tabs, Agents (on) | Projects, no count on them: four posts and a finished chat are yours (${JSON.stringify(shape.tabs)})`);
+  check(where, JSON.stringify(shape.tabs) === JSON.stringify([["agents", true, "Agents4"], ["projects", false, "Projects1"]]),
+    `two tabs, Agents (on) | Projects, each its count: four posts and a finished chat are yours (${JSON.stringify(shape.tabs)})`);
   check(where, !shape.projects, "Agents: no chats of your projects on it");
   check(where, await p.evaluate(() => !!document.querySelector(".board-head .board-score .ui-score") && !document.querySelector(".board-today .ui-score")
     && !document.querySelector(".board-today .today-summary")), "your score on the bar; no row of its own");
@@ -237,9 +238,9 @@ async function run(browser, base, layout) {
   const rows = (shape.agents || {}).rows || [];
   check(where, rows.map((r) => r.id).join() === "jaken-jaken,fireship-fireship,gilfoyle-gilfoyle,calcifer-calcifer",
     `every agent on top, your assistant first (${rows.map((r) => r.id)})`);
-  check(where, rows.every((r) => r.dots === (r.id === "fireship-fireship" ? 1 : 0) && !r.counts), `one dot on Hades' row, for four posts; none on the others, no count or Board on any (${JSON.stringify(rows)})`);
+  check(where, rows.every((r) => r.dots === (r.id === "fireship-fireship" ? 1 : 0) && r.yours === (r.id === "fireship-fireship" ? "4 for you" : "") && !r.others), `one dot on Hades' row, and 4 for you; nothing on the others, no Board on any (${JSON.stringify(rows)})`);
   check(where, await p.evaluate(() => { const c = document.querySelector('.home-agents .tcard[data-id="fireship-fireship"]'); const d = c.querySelector(".ui-news");
-    return d.textContent === "" && !!d.getAttribute("aria-label") && /something new/.test(c.querySelector(".tcard-head").getAttribute("aria-label")); }), "said to a screen reader: something new");
+    return d.textContent === "" && !!d.getAttribute("aria-label") && /4 for you, something new/.test(c.querySelector(".tcard-head").getAttribute("aria-label")); }), "said to a screen reader: 4 for you, something new");
   check(where, (shape.agents || {}).waiting === 0, "no Waiting on you under them");
   check(where, await p.evaluate(() => !document.querySelector(".today-home-agents .xpost, .today-home-agents .bcard-btn")), "none of his posts there: you work on them on his board");
   await p.screenshot({ path: path.join(SHOTS, `${where}-agents.png`), fullPage: false });

@@ -143,9 +143,11 @@ here holds for both.
 
 ## What the user sees
 
-- **The home**: two tabs, and no count anywhere on it (a pile greeting them is why
-  they'd stop opening it). **Agents**: their assistant and agents, each a row to
-  text it, with a dot when it has something new for them. An agent's chat opens
+- **The home**: two tabs, each counting what's their move there (so every card you
+  leave on your board is one more on it: take down what no longer needs them).
+  **Agents**: their assistant and agents, each a row to text it, saying how many
+  cards of it are for them ("3 for you"), with a dot when it has something new
+  (never how many messages). An agent's chat opens
   with its board beside it (the side panel's Board on a computer, Chat | Board on
   the phone): that's the only place they see and work on its cards.
   **Projects**: every other chat (an agent's mission too, its face on its

@@ -2,9 +2,10 @@
 //
 // A board is an agent's (bin/amarchy "boards"): its columns the agent's,
 // its cards what depends on you. They're beside the agent's chat (BoardPane,
-// below), open with it, and nowhere on the home: a new one is a dot on its
-// agent's row. Your commitments (your loops file, kept by your assistant)
-// are a board of their own, your assistant's. A board opens in the home's place
+// below), open with it, and not on the home: a new one is a dot on its
+// agent's row, which says how many are for you. Your commitments (your
+// loops file, kept by your assistant) are a board of their own, your
+// assistant's. A board opens in the home's place
 // (#/b/<board>, from its agent's chat or a notification): its columns side by
 // side where there's room, one at a time on a phone (their tabs, a swipe),
 // every card in them. Back is where you came from.
@@ -80,7 +81,7 @@ function boardsYours(b) {
   return Math.max(0, (b.yours || 0) - gone);
 }
 
-// Every board's cards of yours (today.js todayCount: whether anything's left).
+// Every board's cards of yours (the Agents tab counts them: today.js todayCount).
 function boardsCount(v = app.view) {
   return boardsList(v).reduce((n, b) => n + boardsYours(b), 0);
 }

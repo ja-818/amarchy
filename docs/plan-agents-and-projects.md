@@ -33,10 +33,12 @@ boards inside the agent."
 - **Every agent on top**, your assistant first, then the others in the order
   you made them: picture, name, last message, typing…; asking you something, the
   question and its buttons right there; a dot when it has something new for you
-  (a message, a card), never how many.
-- **No pile on the home** (Julian, 2026-12-26: "I see this number and I just feel
-  that I have too much in my plate"): no count on a tab, on a row, over a list of
-  chats or on the icon, no list of what waits on you. It's all beside its agent's chat.
+  (a message, a card), never how many it wrote; and how many things of it are
+  yours to do ("3 for you").
+- **The numbers say how much is left to clear** (Julian, 2026-12-28: "I do want to
+  have numbers in agents and in projects!"): each tab counts what's your move
+  there, and what's on it adds up to that (Agents: its rows; Projects: the chats
+  lit as yours). No list of it on the home: it's beside its agent's chat.
 - **The work is beside the agent's chat**: on a computer the side panel's
   Board, open by itself each time you open an agent's chat; on the phone Board on its bar,
   Chat | Board, and the chat opens on it when what's new is a card (a message
@@ -91,3 +93,7 @@ that was on top, but collapsed … do exactly that."
    or the icon (a dot, a mark); Waiting on you is gone from the home, each
    agent's board opens beside its chat; one notification per chat until it's
    opened; an agent starts a chat only when Julian asked (`--asked`).
+6. 2026-12-28: the counts are back on the tabs, the lists and the project filter
+   ("I do want to have numbers in agents and in projects! The thing is that I need
+   help having all of this cleaned up!"), and each agent's row says its part. The
+   icon stays a mark, unread messages a dot, and the rest of 5 as it was.

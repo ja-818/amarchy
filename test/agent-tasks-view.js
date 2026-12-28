@@ -3,7 +3,7 @@
 // agent's own board, and nowhere on the home. The home's Agents tab: every
 // agent's row (your assistant first, its picture; an agent's initial, its
 // name), and on one with a new task a dot, whether and never how many (no
-// Waiting on you, no Board on a row, no count on a tab; put up without
+// Waiting on you, no Board on a row, each tab and each row its count; put up without
 // --notify, nothing else: no notification, no mark on the app). The row
 // opens its agent's chat with its board beside it (on a computer the side
 // panel's Board, open by itself every time you open the chat; on the phone
@@ -191,7 +191,8 @@ const SHAPE = (pane) => {
     rows: [...document.querySelectorAll(".today-home-agents .home-agents > .ticket > .tcard, .today-home-agents .home-agents > .tcard")].map((c) => ({
       id: c.dataset.id, name: text(c.querySelector(".tcard-title")), pic: pic(c), dots: c.querySelectorAll(".ui-news").length })),
     waiting: document.querySelectorAll(".today-waiting, .k-waiting, .agent-board").length,
-    counts: document.querySelectorAll(".board-today .board-switch .tab-count, .today-home-agents .tcard-count, .today-home-agents .ui-unread").length,
+    yours: [...document.querySelectorAll(".today-home-agents .home-agents .tcard")].map((c) => text(c.querySelector(".tcard-yours"))),
+    counts: document.querySelectorAll(".today-home-agents .tcard-count, .today-home-agents .ui-unread").length,
     cards: p ? [...p.querySelectorAll(".tcard.k-bcard")].map((c) => ({ board: c.dataset.board, title: text(c.querySelector(".tcard-title")),
       tone: tone(c.querySelector(".tpill")), note: text(c.querySelector(".tcard-text")),
       links: [...c.querySelectorAll("a.tbtn")].map((a) => [a.textContent.trim(), a.getAttribute("href")]),
@@ -284,15 +285,15 @@ async function run(browser, base, layout) {
     delete ids.errs;
     check(where, (await look(page, base, theme)) === 200, `the app wears ${theme}`);
     // The home: each agent's row, a dot on it (its new tasks); no list of
-    // what waits on you, no count anywhere.
+    // what waits on you; how many are yours, on the tab and on each row.
     check(where, await dot("jaken-jaken") && await dot("fireship-fireship"), `new tasks: a dot on each agent's row (${JSON.stringify((await page.evaluate(SHAPE, null)).rows)})`);
     const shape = await page.evaluate(SHAPE, null);
     check(where, shape.rows.map((r) => [r.id, r.name, r.pic].join(":")).join() === "jaken-jaken:Jaken:img,fireship-fireship:Fireship:svg",
       `every agent's row: your assistant first, its picture; an agent's initial, its name (${JSON.stringify(shape.rows)})`);
     check(where, shape.rows.every((r) => r.dots === 1), "one dot each, for one task or two");
-    check(where, shape.waiting === 0 && shape.counts === 0, `no Waiting on you, no Board on a row, no count (${shape.waiting}, ${shape.counts})`);
-    check(where, JSON.stringify(await tabs()) === JSON.stringify([["agents", true, "Agents"], ["projects", false, "Projects"]]),
-      `Agents (on) | Projects, their names alone (${JSON.stringify(await tabs())})`);
+    check(where, shape.waiting === 0 && shape.counts === 0, `no Waiting on you, no Board on a row, no count of messages (${shape.waiting}, ${shape.counts})`);
+    check(where, JSON.stringify(await tabs()) === JSON.stringify([["agents", true, "Agents3"], ["projects", false, "Projects"]]) && shape.yours.join() === "1 for you,2 for you",
+      `Agents (on, 3) | Projects; its rows add up to it (${JSON.stringify(await tabs())}, ${JSON.stringify(shape.yours)})`);
     check(where, await page.evaluate(() => !app.view.sessions.some((s) => s.told) && document.title === "Amarchy"), `put up silently: no notification, no mark on the app (${await page.title()})`);
     check(where, await page.evaluate(() => !document.querySelector(".board-today .tcard.k-bcard, .board-today .ui-group, .board-today .ui-faces")),
       "none of the tasks there: you do them beside its agent's chat");
@@ -467,7 +468,7 @@ async function run(browser, base, layout) {
     // Projects: your project's chat, none of the tasks.
     await page.click('.board-switch [data-tab="projects"]');
     check(where, await until(page, () => board.tab === "projects" && !!document.querySelector('.today-home-projects .tcard[data-id="proj-a"]')
-      && !document.querySelector(".today-home-agents") && !document.querySelector(".board-today .tcard.k-bcard, .board-today .ui-news, .board-switch .tab-count")),
+      && !document.querySelector(".today-home-agents") && !document.querySelector(".board-today .tcard.k-bcard, .board-today .ui-news, .board-switch [data-tab=projects] .tab-count")),
       `Projects: proj-a's chat, none of the tasks (${await page.evaluate(() => [...document.querySelectorAll(".today-home-projects .tcard-title")].map((t) => t.textContent).join())})`);
 
     // #/tasks (an old notification, tapped): the home on Agents, the keys on your agents, from wherever.
