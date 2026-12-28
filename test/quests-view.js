@@ -246,6 +246,17 @@ async function run(browser, base, layout) {
   check(where, await shows((s, t) => s.main && s.main.title === t.now && s.sides.some((x) => x[0] === t.was), { now: title("fs-2"), was: TASK }), "a side quest tapped is the main one, the other a side quest");
   s = await shape();
   check(where, JSON.stringify(s.main.buttons) === JSON.stringify(["Approve", "Discard"]) && await p.evaluate((pane) => !!document.querySelector(`${pane} .quest-main .xpost`), PANE), "a post drawn as X shows it, Approve and Discard under it");
+  // A post longer than the screen: its buttons in sight all the same, where a finger gets them.
+  const low = await p.evaluate((pane) => {
+    const e = document.querySelector(pane), post = e.querySelector(".quest-main .xpost"), was = e.scrollTop;
+    post.style.minHeight = "1600px"; e.scrollTop = 0;
+    const b = e.querySelector(".quest-main .tbtn.primary").getBoundingClientRect(), r = e.getBoundingClientRect(), y = b.top + b.height / 2;
+    const hit = document.elementFromPoint(b.left + b.width / 2, y);
+    const out = { tall: e.scrollHeight > e.clientHeight + 400, inside: b.top >= r.top && b.bottom <= r.bottom + 1, hit: !!(hit && hit.closest(".tbtn.primary")) };
+    post.style.minHeight = ""; e.scrollTop = was;
+    return out;
+  }, PANE);
+  check(where, low.tall && low.inside && low.hit, `a long post: its buttons stay in sight (${JSON.stringify(low)})`);
   await sleep(400);
   await shot("post");
 

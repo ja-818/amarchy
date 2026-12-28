@@ -56,7 +56,9 @@
   background: color-mix(in srgb, var(--quest-gold) 16%, var(--card-bg, var(--surface)));
 }
 .quest-kicker > span:not(.ui-px):not(.quest-tag) { flex: 1; }
-.quest-main .tcard { border: 0; border-radius: 0; background: none; box-shadow: none; }
+.quest-main .tcard { border: 0; border-radius: 0; background: none; box-shadow: none; overflow: clip; }   /* (clip, not hidden: its buttons stick to the pane) */
+/* However long what it asks about (a post, whole), its buttons stay in sight. */
+.quest-main .tcard-actions { position: sticky; bottom: 0; z-index: 1; padding-top: 10px; background: var(--card-bg, var(--surface)); box-shadow: 0 -1px 0 var(--border-faint); }
 /* Its first answer is the one to press: raised, down when you do. */
 .quest-main .tbtn.primary { min-height: 42px; font-weight: 800; box-shadow: 0 4px 0 color-mix(in srgb, var(--button-primary-bg) 62%, #000); transition: transform .06s, box-shadow .06s; margin-bottom: 4px; }
 .quest-main .tbtn.primary:active { transform: translateY(4px); box-shadow: 0 0 0 transparent; }
