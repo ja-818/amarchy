@@ -295,7 +295,7 @@ async function todayClosing(s) {
   return c;
 }
 
-// These close, after their Undo (off the page meanwhile).
+// These close, after their Undo (off the page meanwhile), or as you leave the app.
 function todayCloseNow(ss, said = "") {
   ss.forEach((s) => todayUI.closing.add(s.id));
   ss.forEach((s) => todayLeave(s.id));
@@ -305,10 +305,12 @@ function todayCloseNow(ss, said = "") {
   const merged = ss.filter((s) => (rowOf(s.id) || s).merged).length;
   const what = said || (ss.length === 1 ? `${merged ? "Mission complete" : "Closed, not merged"}: ${ss[0].task || "the chat"}` : `Completed ${ss.length} chats`);
   todayUndo(what, async () => {
-    const failed = [];
-    for (const s of ss) {
+    const failed = [], closed = [];
+    // All at once: leaving the app, only what's on its way already goes.
+    await Promise.all(ss.map(async (s) => {
       try {
-        await api(chatPath(s.id, "/close"), { discard: false });
+        await api(chatPath(s.id, "/close"), { discard: false }, { keepalive: true });
+        closed.push(s);
       } catch (e) {
         todayUI.closing.delete(s.id);
         missionUndo([s]);
@@ -316,11 +318,29 @@ function todayCloseNow(ss, said = "") {
         if (e.data && e.data.preview_left) uiPreviewLeft(s, e.data.preview_left);
         else failed.push(`${s.task || s.name}: ${e.message}`);
       }
-    }
+    }));
     if (failed.length) { toast(`Didn't close ${failed.join("; ")}`); todayRedraw(); }
-    // Gone from the list by then: forgotten here too.
-    setTimeout(() => ss.forEach((s) => { if (!rowOf(s.id)) todayUI.closing.delete(s.id); }), 8000);
-  }, back, TODAY_UNDO_CLOSE);
+    todayClosed(closed);
+  }, back, TODAY_UNDO_CLOSE, { hide: true });
+}
+
+// Closed: off the page until the list says so too, then forgotten here. One
+// that comes back (its close couldn't finish: close_error) shows again, and
+// so does one still in the list after a while: never hidden here for as long
+// as the app stays open, to come back the next time it's opened.
+const TODAY_CLOSED = 20000;     // ms a list may take to drop a chat that closed
+function todayClosed(ss, until = Date.now() + TODAY_CLOSED) {
+  let back = false;
+  const left = ss.filter((s) => {
+    const row = rowOf(s.id);
+    const failed = row && row.close_error && row.close_error.at !== (s.close_error || {}).at;
+    if (row && !failed && Date.now() < until) return true;
+    todayUI.closing.delete(s.id);
+    back = back || !!row;
+    return false;
+  });
+  if (back) todayRedraw();
+  if (left.length) setTimeout(() => todayClosed(left, until), 1000);
 }
 
 // A chat completed while it's open: back home, with every chat, at once
@@ -1374,8 +1394,8 @@ function todayRowKey(s) {
     uiPreviews(s).map((p) => [p.url, p.label, uiPreviewOf(p), uiPreviewAsking(s, p)]),
     // Its machine: shown with two or more, off or not, its label.
     machinesShown().length > 1 ? [machineOf(s).label, uiMachineOff(s)] : null,
-    // Moving to another machine, or one that didn't (uiMoveNote).
-    s.moving || null, s.move_error || null]);
+    // Moving to another machine, or one that didn't, or didn't close (uiChatNote).
+    s.moving || null, s.move_error || null, s.close_error || null]);
 }
 
 // While a card has a time, it says how long it has left: looked at again

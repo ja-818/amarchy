@@ -3794,8 +3794,9 @@ class Chat {
     // waits for it (kept on this machine) and goes once it's back.
     const off = machineOff(this.row || this.id);
     // Moving to another machine: what it says instead of the box (moving now),
-    // or over it (waiting until it's free, one that didn't move): uiMoveNote.
-    const move = this.row && (this.row.moving || this.row.move_error) ? JSON.stringify([this.row.moving, this.row.move_error]) : "";
+    // or over it (waiting until it's free, one that didn't move, or didn't close): uiChatNote.
+    const r = this.row || {};
+    const move = r.moving || r.move_error || r.close_error ? JSON.stringify([r.moving, r.move_error, r.close_error]) : "";
     const key = [now ? now.key || now.note : "composer", sleep, stopped, stopped && this.row.cut, this.view.composer, this.view.above.length, content, off, move].join("|");
     this.renderQueue();
     this.renderBackground();
@@ -3830,7 +3831,7 @@ class Chat {
         h("span", {}, "Asleep to save memory. Send something to wake it."),
         h("button", { class: "text-btn", type: "button", onclick: () => wakeSession(this.row) }, "Wake")));
       else if (sleep === "waking") kids.push(h("div", { class: "dock-note" }, glyph("asleep", "sleep waking"), h("span", {}, `Waking ${this.who()}…`)));
-      if (move) kids.push(uiMoveNote(this.row, { dock: true }));
+      if (move) kids.push(uiChatNote(this.row, { dock: true }));
       kids.push(this.queueEl, this.box);
     }
     // The keys, if they were here, stay: on the card (its first choice), and
