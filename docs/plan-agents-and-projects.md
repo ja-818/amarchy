@@ -53,8 +53,12 @@ opens your chat with a message "let's work on <task>"!"
 - **A line each**: an agent's one-off task, a board with cards of yours (one line,
   "Post board: 4 for review", Open), a commitment that's due. No card has a look or
   buttons of its own here.
-- **Two buttons**: Done (Undo, then its agent's told) and Work with <agent> (its chat,
-  "Let's work on: …" sent). A tap on the line reads all of it.
+- **Two buttons**: Done (Undo, then its agent's told) and Work with <agent>. A tap
+  on the line reads all of it.
+- **Work with opens a box in the line** (2026-12-28: "I just wanted to put in there
+  "cancel it" … if I click I get a chat input in there, I click send and you get the task
+  and what I said about that"). With words, its agent gets "Let's work on: …" and them,
+  and the user stays on Todo; empty, its chat opens with that sent.
 - **The number is what's for now.** Later, Waiting on others and Someday are under it,
   folded, never counted.
 - **One notification** for every card, until you look at Todo.

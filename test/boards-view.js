@@ -363,6 +363,10 @@ async function run(browser, base, layout) {
   check(where, await until(p, (sel) => !!document.querySelector(`${sel} .bbox textarea`) && document.activeElement === document.querySelector(`${sel} .bbox textarea`), inReview("fs-012")),
     "Comment: a box under the card, the keys in it");
   await p.fill(`${inReview("fs-012")} .bbox textarea`, "Lead with the board, and make it two lines");
+  const kept = await p.evaluate((sel) => { const f = document.querySelector(sel); let lost = 0; f.addEventListener("blur", () => { lost++; }); f.setSelectionRange(4, 4);
+    boardsRedraw(); boardsRedraw(); const g = document.querySelector(sel);
+    return { same: f === g, keys: document.activeElement === g, lost, at: g && g.selectionStart, text: g && g.value.length }; }, `${inReview("fs-012")} .bbox textarea`);
+  check(where, kept.same && kept.keys && !kept.lost && kept.at === 4 && kept.text === 42, `the page drawn again as you write: the keys never leave it (${JSON.stringify(kept)})`);
   await p.click(`${inReview("fs-012")} .bbox .cbtn.send`);
   check(where, await sentBy(sent0 + 1), "sent");
   const said0 = sentNow()[sent0] || [];

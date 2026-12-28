@@ -8,8 +8,10 @@
 // A tap on a line opens it (its note, its links, its board) and sends
 // nothing. Done: off, with Undo; Undo and nothing was sent; else its agent is
 // told and the card is done, or your assistant ticks the commitment off.
-// Work with: that agent's chat, "Let's work on: <the line>" sent, the line
-// still there. A task beside its agent's own buttons (#/b/<agent>): they
+// Work with: a box in the line, the keys in it (kept as you write, whatever
+// comes meanwhile; above a phone's keyboard). Sent: its agent has "Let's work
+// on: <the line>" and what you said, you stay on Todo and the line says so,
+// still there; refused, your words are back. Sent empty: that agent's chat. A task beside its agent's own buttons (#/b/<agent>): they
 // tick, go, Undo, send; leaving the app sends at once; one its agent took
 // down says so. The search finds a task, among Cards. #/tasks (a card's
 // notification) is the home on Todo, from anywhere. Looking at Todo clears
@@ -243,12 +245,14 @@ async function run(browser, base, layout) {
   await ctx.route("https://example.com/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "a pdf" }));
   const page = await ctx.newPage();
   const errors = [], presses = [], seen = [], said = [];
+  let refuse = false;               // his messages don't get there
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("response", async (r) => { if (/\/api\/(boards\/(done|press)|today\/loop)$/.test(r.url())) presses.push(`${r.url().split("/api/")[1]} ${r.status()} ${await r.text().catch(() => "")}`); });
   page.on("request", (r) => { if (r.url().endsWith("/api/boards/seen")) seen.push(Date.now()); });
   await page.route("**/api/session/*/stream", (r) => r.fulfill({ status: 200, contentType: "text/event-stream", body: "retry: 600000\n\n" }));
   // Your messages to an agent: written down here, no Claude started.
-  await page.route("**/api/session/*/send", (r) => { said.push([decodeURIComponent(r.request().url().split("/api/session/")[1].split("/")[0]), (r.request().postDataJSON() || {}).text]); return r.fulfill({ status: 200, contentType: "application/json", body: "{}" }); });
+  await page.route("**/api/session/*/send", (r) => { if (refuse) return r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "Not now" }) });
+    said.push([decodeURIComponent(r.request().url().split("/api/session/")[1].split("/")[0]), (r.request().postDataJSON() || {}).text]); return r.fulfill({ status: 200, contentType: "application/json", body: "{}" }); });
 
   const NOW = ".today-home-todo .today-todo-now";
   const keyOf = (id, who = "fireship-fireship") => `c:${who}|${id}`;
@@ -375,13 +379,85 @@ async function run(browser, base, layout) {
     check(where, s2[1] === "jaken-jaken" && /^Loop done: .*Pay the card statement/.test(s2[2] || ""), `your assistant told (${JSON.stringify(s2)})`);
     check(where, await has(line(pay), false) && await countIs("todo", "4"), "off the list");
 
-    // Work with: its agent's chat, your message in it, the line still there.
-    check(where, await tap(line(keyOf(ids.a)), "Work with Fireship") && await chatOpen("fireship-fireship"), "Work with Fireship: his chat");
-    await until(page, () => true, null, 300);
+    // Work with: a box in the line, the keys in it, at once (a phone opens its keyboard only then).
+    const A = line(keyOf(ids.a)), SAYBOX = `${A} .bbox textarea`, SAY = "Let's work on: Reply: @levelsio's AI-reply spam list";
+    const keysIn = (sel = SAYBOX) => page.evaluate((s) => !!document.querySelector(s) && document.activeElement === document.querySelector(s), sel);
+    const inChat = () => page.evaluate(() => (app.desk ? desk.current : app.session && app.session.id) || "");
+    const lit = () => page.evaluate(() => [...document.querySelectorAll(".today-home-todo .todo-btns .tbtn.primary")].map((b) => b.closest(".tcard").dataset.todo));
+    const now1 = await page.evaluate((s) => { [...document.querySelectorAll(`${s} .tbtn`)].find((b) => b.textContent === "Work with Fireship").click();
+      return document.activeElement === document.querySelector(`${s} .bbox textarea`); }, A);
+    check(where, now1, "Work with Fireship: a box in the line, the keys in it from the tap itself");
+    check(where, !(await inChat()) && !said.length, "no chat opened, nothing sent");
+    const placed = await page.evaluate((s) => { const c = document.querySelector(s), r = (e) => e.getBoundingClientRect(), box = r(c.querySelector(".bbox")), btns = r(c.querySelector(".todo-btns")), f = c.querySelector("textarea");
+      return { under: box.top >= btns.bottom - 1, inside: box.left >= r(c).left && box.right <= r(c).right, hint: f.placeholder, tall: Math.round(box.height), one: f.scrollHeight <= f.clientHeight + 2 }; }, A);
+    check(where, placed.under && placed.inside && placed.tall < 60 && placed.one && placed.hint === "Tell Fireship, or just send", `under its buttons, one line (${JSON.stringify(placed)})`);
+    await page.click(`${A} .bbox`, { position: { x: 3, y: 3 } });
+    check(where, await has(`${A} .tcard-text`, false, 400), "a tap by its edge doesn't open the line");
+    await page.click(SAYBOX);
+    // Written while the page draws itself again: the keys, the words and the caret stay.
+    await page.keyboard.type("cancel it");
+    await page.evaluate(() => { document.activeElement.setSelectionRange(6, 6); window.fieldWas = document.activeElement; window.lostKeys = 0; window.fieldWas.addEventListener("blur", () => { window.lostKeys++; }); });
+    await page.evaluate(() => { for (let i = 0; i < 3; i++) todayRedraw(); });
+    const kept1 = await page.evaluate((s) => { const f = document.querySelector(s); return { same: f === window.fieldWas, keys: document.activeElement === f, lost: window.lostKeys, at: f.selectionStart, v: f.value }; }, SAYBOX);
+    check(where, kept1.same && kept1.keys && !kept1.lost && kept1.at === 6 && kept1.v === "cancel it", `drawn again under you: the keys never leave it (${JSON.stringify(kept1)})`);
+    // Its line changed, and one more came: the box in the new one, as it was.
+    const came = cli("task", "add", "--agent", "fireship-fireship", "--title", "Reply: came while you wrote").out;
+    await known(came);
+    check(where, await has(line(keyOf(came))) && await keysIn(), "another line came: still writing in it");
+    const kept2 = await page.evaluate((s) => { const f = document.querySelector(s); return [f.value, f.selectionStart]; }, SAYBOX);
+    check(where, kept2.join() === "cancel it,6", `its words and the caret there (${kept2.join()})`);
+    await shot("write");
+    if (layout === "phone") {      // the keyboard up: the box above it
+      const size = page.viewportSize();
+      // The page's height stays, what's seen of it shrinks.
+      await page.evaluate((h) => { Object.defineProperty(window, "innerHeight", { value: h, configurable: true, writable: true }); }, size.height);
+      await page.setViewportSize({ width: size.width, height: 330 });
+      await sleep(250);
+      const seenIt = await page.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), h: window.visualViewport.height }; }, SAYBOX);
+      check(where, seenIt.top >= 0 && seenIt.bottom <= seenIt.h, `a keyboard up: the box in sight (${JSON.stringify(seenIt)})`);
+      await page.setViewportSize(size);
+      await until(page, () => !document.body.classList.contains("keyboard-up"));
+    }
+    // Shut and opened: nothing sent. With words in it, the button keeps it.
+    await tap(A, "Work with Fireship");
+    check(where, await keysIn() && (await page.evaluate((s) => document.querySelector(s).value, SAYBOX)) === "cancel it", "the button again, words in it: still there");
+    await page.press(SAYBOX, "Escape");
+    check(where, await has(`${A} .bbox`, false) && await page.evaluate((s) => document.activeElement === document.querySelector(`${s} .tcard-head`), A), "Esc: shut, the keys on its line");
+    await tap(A, "Work with Fireship");
+    check(where, await has(`${A} .bbox`) && await tap(A, "Work with Fireship") && await has(`${A} .bbox`, false) && !said.length, "opened and shut with nothing in it: nothing sent");
+    // It doesn't get there: your words back in the box.
+    await tap(A, "Work with Fireship");
+    refuse = true;
+    await page.fill(SAYBOX, "cancel it, both of them");
+    await page.click(`${A} .bbox .cbtn.send`);
+    check(where, await until(page, (s) => (document.querySelector(s) || {}).value === "cancel it, both of them" && /Not now/.test((document.querySelector(".toast") || {}).textContent || ""), SAYBOX), "it didn't get there: your words back in the box, and why");
+    refuse = false;
+    said.length = 0;
+    // Sent: the line and what you said, to its agent; you stay on Todo, on to the next line.
+    const litWas = await lit();
+    if (layout === "wide") { await page.focus(SAYBOX); await page.keyboard.press("Enter"); } else await page.click(`${A} .bbox .cbtn.send`);
     for (let i = 0; i < 30 && !said.length; i++) await sleep(100);
-    check(where, JSON.stringify(said) === JSON.stringify([["fireship-fireship", "Let's work on: Reply: @levelsio's AI-reply spam list"]]), `your message to him (${JSON.stringify(said)})`);
+    check(where, JSON.stringify(said) === JSON.stringify([["fireship-fireship", `${SAY}\n\ncancel it, both of them`]]), `sent: the line, and what you said about it (${JSON.stringify(said)})`);
+    check(where, !(await inChat()) && await page.evaluate(() => board.tab === "todo") && await has(`${A} .bbox`, false), "you stay on Todo, the box gone");
+    check(where, await until(page, (s) => /Sent to Fireship/.test(document.querySelector(s).innerText) && [...document.querySelectorAll(`${s} .tbtn`)].map((b) => b.textContent).join() === "Done,Open chat", A), "the line says so: Done, Open chat");
+    check(where, await until(page, () => /Sent to Fireship\s*Open chat/.test((document.querySelector(".toast.act") || {}).textContent || "")), "and a word of it, that opens the chat");
+    const litNow = await lit();
+    check(where, litWas.length === 1 && litNow.length === 1 && litNow[0] !== keyOf(ids.a), `the lit one is one you haven't told (${litWas} → ${litNow})`);
+    await shot("sent");
+    check(where, await tap(A, "Open chat") && await chatOpen("fireship-fireship"), "Open chat: his chat");
+    check(where, await toTodo() && await has(A), "back on Todo: the line's still there, until it's done");
+    // Sent with nothing in it: its chat, with that said.
+    await page.evaluate(() => { todoUI.sent.clear(); todayRedraw(); });
+    said.length = 0;
+    await tap(A, "Work with Fireship");
+    await page.click(`${A} .bbox .cbtn.send`);
+    check(where, await chatOpen("fireship-fireship"), "sent with nothing written: his chat");
+    for (let i = 0; i < 30 && !said.length; i++) await sleep(100);
+    check(where, JSON.stringify(said) === JSON.stringify([["fireship-fireship", SAY]]), `"Let's work on" it, said there (${JSON.stringify(said)})`);
     await shot("work");
-    check(where, await toTodo() && await has(line(keyOf(ids.a))), "back on Todo: the line's still there, until it's done");
+    check(where, await toTodo() && await has(A), "and the line's still there");
+    cli("task", "done", came);
+    check(where, await has(line(keyOf(came)), false), "(the one that came, done)");
 
     // The board's line: Open, its cards with their own buttons; Back, Todo.
     check(where, await tap(line("b:posts"), "Open") && await until(page, () => boardsUI.open === "posts" && here() === "#/b/posts" && document.querySelectorAll('.ui-kanban-col[data-col="For review"] .tcard').length === 2), "Open: the board, its two cards");

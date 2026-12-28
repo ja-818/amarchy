@@ -1490,7 +1490,7 @@ function todayFill(box, force, top = null) {
   // The same page as it shows: only what changed drawn again (todayPatch),
   // the rest kept as it is, under your finger, in focus, a box you write in.
   const patched = !cached && same && todayPatch(box, nodes);
-  if (!patched) keepFocus(box, () => box.replaceChildren(...nodes));
+  if (!patched) keepFocus(box, () => { box.replaceChildren(...nodes); boardsBoxesBack(box); });
   box.drawn.set(page, { key, nodes: [...box.childNodes] });
   if (scroller) scroller.scrollTop = top;
   if (onBoard) boardMark();      // (one gone: the one in its place)
@@ -1507,6 +1507,7 @@ function todayPatch(box, nodes) {
   const walk = (old, next) => {
     if (old.nodeType !== next.nodeType || old.nodeName !== next.nodeName) return swaps.push([old, next]);
     if (old.nodeType !== 1) { if (old.data !== next.data) swaps.push([old, next]); return; }
+    if (old.dataset.box && old.dataset.box === next.dataset.box) return;      // a box you write in: the one that's there (boards.js boardsBoxIn)
     if (old.todayData !== undefined || next.todayData !== undefined) {
       if (old.todayData !== next.todayData || todayShape(old) !== todayShape(next)) swaps.push([old, next]);
       return;
@@ -1518,15 +1519,20 @@ function todayPatch(box, nodes) {
   const was = [...box.childNodes];
   if (was.some((n, i) => n.nodeType !== 1 || n.nodeName !== nodes[i].nodeName || n.className !== nodes[i].className)) return false;
   was.forEach((n, i) => walk(n, nodes[i]));
-  const apply = () => { for (const [old, next] of swaps) old.replaceWith(next); };
+  const apply = () => { for (const [old, next] of swaps) old.replaceWith(next); boardsBoxesBack(box); };
   // The keys on what goes: put back on what takes its place (keepFocus).
   const a = document.activeElement;
   if (a && swaps.some(([old]) => old.contains(a))) keepFocus(box, apply); else apply();
   return true;
 }
 
-// A part as it looks: its markup, but for a spinner's turn.
+// A part as it looks: its markup, but for a spinner's turn, and a box you
+// write in only by which one it is (its stand-in, drawn again, is the same).
 function todayShape(el) {
+  if (el.querySelector("[data-box]")) {
+    el = el.cloneNode(true);
+    for (const x of el.querySelectorAll("[data-box]")) x.replaceWith(h("div", { "data-box": x.dataset.box }));
+  }
   return el.outerHTML.replace(/ data-f="\d+"/g, "").replace(/ ui-in(?=")/g, "");      // (the button the keys are on in it: not a change)
 }
 

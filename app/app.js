@@ -877,6 +877,7 @@ function fitViewport() {
   document.documentElement.style.setProperty("--vv-top", `${vv.offsetTop}px`);
   root.style.transform = `translateY(${vv.offsetTop}px)`;
   document.body.classList.toggle("keyboard-up", up);
+  if (up) boardsBoxInSight();
 }
 if (window.visualViewport) {
   visualViewport.addEventListener("resize", fitViewport);
@@ -1857,7 +1858,8 @@ function keepFocus(box, fill) {
   const can = (x) => x.getClientRects().length;
   const now = items();
   const text = (x) => x.getAttribute("aria-label") || x.textContent;
-  const to = [now.find((x) => where(x) === key),
+  const to = [now.find((x) => x === el),      // itself, put back (a box you write in)
+              now.find((x) => where(x) === key),
               now.find((x) => x.className === el.className && text(x) === text(el)),
               now[Math.min(at, now.length - 1)]].find((x) => x && can(x)) || now.find(can);
   if (to) to.focus({ preventScroll: true });

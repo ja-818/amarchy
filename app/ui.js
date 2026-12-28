@@ -295,7 +295,7 @@ function uiCard({ kind, hue, lead = null, chip = "", title, sub = null, pill = n
         : where ? h("span", { class: "tcard-side-one" }, where, pill) : pill);
   // The whole card opens it (its buttons, links and boxes do their own thing).
   const card = h("article", { class: `tcard k-${kind} ph-${hue}${unseen && !off ? " unseen" : ""}${off ? " machine-off" : ""}`, "data-id": id || null,
-                              onclick: (e) => { if (!e.target.closest("button, a, input, textarea, select, summary")) open(e); } }, head,
+                              onclick: (e) => { if (!e.target.closest("button, a, input, textarea, select, summary, .ui-composer")) open(e); } }, head,
     ...body.filter(Boolean), actions.filter(Boolean).length ? h("div", { class: "tcard-actions" }, ...actions.filter(Boolean)) : null);
   // A chat's: held down on a phone, a right click on a computer (the menu key
   // with the keys): its menu, priority, name, commands, Complete (app.js rowMenu).

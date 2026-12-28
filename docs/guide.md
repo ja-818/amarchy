@@ -122,8 +122,8 @@ wrote to you (one each, however much they wrote); on **Projects**, how many chat
     projects** shows every one again. This device keeps your pick.
 
 - **Todo**: what you have to do, a line each: what your agents need from you, and your
-  commitments due. **Done**, or **Work with <agent>**: its chat opens with "Let's work on:
-  …" sent. See [Todo](#todo).
+  commitments due. **Done**, or **Work with <agent>**: a box right there, to tell it what
+  you want done with it. See [Todo](#todo).
 
 Your score (the streak, today's merges) is on the bar, by the search. The app's icon
 has a mark when something notified you that you haven't opened, or an agent wrote, never
@@ -1915,14 +1915,16 @@ tab's number is how many there are now.
 
 - **A line** has whose it is (its picture), what it is and when it's due, and two
   buttons. **Done**: it goes, with **Undo** for a few seconds, and its agent is told
-  you did it. **Work with <agent>**: that agent's chat opens and your message is sent
-  in it, "Let's work on: <the line>", so it starts helping you there and then. The
-  line stays until it's done.
+  you did it. **Work with <agent>**: a box opens in the line, the keys in it. Write
+  (or dictate) what you want ("cancel it") and send: the agent gets the line and what
+  you said about it, and you stay on Todo, the line saying **Sent to <agent>** with
+  **Open chat** beside Done. Send it empty and that agent's chat opens with "Let's work
+  on: <the line>" sent, to go through it together. The line stays until it's done.
 - **Tap a line** to read all of it: its note, its links, its board.
 - **A board of cards that go through steps** (posts to review, leads to call) is one
   line, however many wait ("Post board: 4 for review"), with **Open**: the board.
-- **What's due comes first**, then the one that's been there longest. The first has
-  its **Work with** lit: start there.
+- **What's due comes first**, then the one that's been there longest. The first
+  you haven't sent has its **Work with** lit: start there.
 - Under it, **Later**: your commitments with a day further on, open, so what's coming
   is in sight. Under that, folded: **Waiting on others** (who owes you something; the
   day to chase them comes, it's a line on top) and **Someday**. The number never

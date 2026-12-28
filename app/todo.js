@@ -5,17 +5,21 @@
 // board of cards that go through steps (posts to review: one line, however
 // many wait), or a commitment of yours that's due (your loops file, kept by
 // your assistant). It has two buttons and nothing else: Done, and Work with
-// <agent>, which opens that agent's chat and sends it "Let's work on: <the
-// line>", so what's on your list turns into a conversation in a tap. No card
-// has a look or buttons of its own here; a tap on a line only opens it, to
-// read all of it. Later is under it, open, so what's coming is in sight; who
-// you wait on and someday are under that, folded. The tab counts what's for
-// now, never those.
+// <agent>, which opens a box right there in the line: what you write (or say)
+// goes to that agent with the line it's about, "Let's work on: <the line>",
+// and you stay on your list, on to the next. Sent with nothing written, it
+// opens the agent's chat with that said. No card has a look or buttons of its
+// own here; a tap on a line only opens it, to read all of it. Later is under
+// it, open, so what's coming is in sight; who you wait on and someday are
+// under that, folded. The tab counts what's for now, never those.
 
 const TODO_SAID = 160;      // how much of a line your message to its agent says
+const TODO_SENT = 3600;     // s a line says you sent something about it (its agent is on it)
 
-// open: the lines you opened to read. seeing: telling the servers you're looking.
-const todoUI = { open: new Set(), seeing: false };
+// open: the lines you opened to read. write: the ones with their box open,
+// and what's in it. sent: when you told a line's agent something about it.
+// seeing: telling the servers you're looking.
+const todoUI = { open: new Set(), write: new Map(), sent: new Map(), seeing: false };
 
 // ---- its lines
 
@@ -89,11 +93,63 @@ function todoSay(x) {
   return `Let's work on: ${say.length > TODO_SAID ? `${say.slice(0, TODO_SAID).replace(/\s+\S*$/, "")}…` : say}`;
 }
 
-// Work with <agent>: its chat, and your message in it. The line stays until it's done.
+// Work with <agent>: a box in the line, the keys in it. Again: shut, if
+// there's nothing in it.
 function todoWork(x) {
-  todayOpen(x.by);
-  sendTo(x.by.id, { text: todoSay(x) }).catch((e) => toast(e.message));
+  const box = boardsUI.boxes.get(todoBoxId(x));
+  if (todoUI.write.get(x.key) === "" && !(box && box.talk && box.talk.on())) return todoShut(x);
+  if (!todoUI.write.has(x.key)) todoUI.write.set(x.key, "");
+  todayRedraw();
+  boardsFocusBox(todoBoxId(x));
 }
+
+function todoBoxId(x) { return `todo:${x.key}`; }
+
+// Its box gone; the keys that were in it, on its line (not on its Done).
+function todoShut(x) {
+  const box = boardsUI.boxes.get(todoBoxId(x)), had = !!box && box.contains(document.activeElement);
+  todoUI.write.delete(x.key);
+  boardsBoxGone(todoBoxId(x));
+  todayRedraw();
+  const row = had && [...document.querySelectorAll(".today-home-todo .tcard")].find((c) => c.dataset.todo === x.key);
+  if (row) row.querySelector(".tcard-head").focus({ preventScroll: true });
+}
+
+function todoBox(x) {
+  if (!todoUI.write.has(x.key)) return null;
+  const name = todoName(x);
+  const box = boardsBox(todoBoxId(x), { placeholder: `Tell ${name}, or just send`, label: `What to tell ${name} about it`, value: todoUI.write.get(x.key),
+    send: (text) => todoTell(x, text), cancel: () => todoShut(x), cls: "todo-say" });
+  box.changed = (text) => todoUI.write.set(x.key, text);
+  return boardsBoxIn(box);
+}
+
+// What you wrote about a line, to its agent, with the line it's about; you
+// stay here. Nothing written: its chat, "Let's work on" it said there. The
+// line stays until it's done.
+async function todoTell(x, text) {
+  const words = String(text || "").trim(), name = todoName(x);
+  if (words) todoUI.sent.set(x.key, Date.now() / 1000);
+  todoShut(x);
+  if (!words) {
+    todayOpen(x.by);
+    return sendTo(x.by.id, { text: todoSay(x) }).catch((e) => toast(e.message));
+  }
+  try {
+    await sendTo(x.by.id, { text: `${todoSay(x)}\n\n${words}` });
+    toast(`Sent to ${name}`, { label: "Open chat", act: () => todayOpen(x.by) });
+  } catch (e) {
+    // It didn't get there: your words back in the box (with any you wrote since).
+    todoUI.sent.delete(x.key);
+    todoUI.write.set(x.key, [words, todoUI.write.get(x.key)].filter(Boolean).join("\n"));
+    boardsBoxGone(todoBoxId(x));
+    todayRedraw();
+    toast(e.message);
+  }
+}
+
+// Told about it a while ago at most: its agent is on it.
+function todoSent(x) { return Date.now() / 1000 - (todoUI.sent.get(x.key) || 0) < TODO_SENT; }
 
 // Whether Done is a line's to offer: a commitment, only with your assistant
 // there to tick it off; an old machine's task, only if Done is its button.
@@ -103,6 +159,8 @@ function todoCanDone(x, here) {
 
 // Done: off the list at once, told to its agent once Undo is gone.
 function todoDone(x) {
+  todoUI.write.delete(x.key);
+  boardsBoxGone(todoBoxId(x));
   const title = x.title.length > 70 ? `${x.title.slice(0, 70).replace(/\s+\S*$/, "")}…` : x.title;
   if (x.kind === "loop") {
     const { l } = x;
@@ -133,17 +191,19 @@ function todoDone(x) {
 // to start with, its Work with lit.
 function todoRow(x, first = false) {
   const open = todoUI.open.has(x.key), here = x.by && isAgent(rowOf(x.by.id));
+  const name = todoName(x), sent = here && todoSent(x), writing = here && !sent && todoUI.write.has(x.key);
+  const work = !here ? null : sent ? uiButton("Open chat", () => todayOpen(x.by), false, "today-opt") : uiButton(`Work with ${name}`, () => todoWork(x), first, "today-opt");
+  if (work && !sent) work.setAttribute("aria-expanded", String(writing));
   const actions = [
-    x.when ? h("span", { class: `tcard-meta${x.late ? " late" : ""}` }, x.when) : null,
-    h("span", { class: "todo-btns" }, x.kind === "board" ? uiButton("Open", () => boardsGo(x.b.key), false, "today-opt") : todoCanDone(x, here) ? uiButton("Done", () => todoDone(x), false, "today-opt") : null,
-    here ? uiButton(`Work with ${todoName(x)}`, () => todoWork(x), first, "today-opt") : null)];
+    sent ? h("span", { class: "tcard-meta done" }, glyph("check"), ` Sent to ${name}`) : x.when ? h("span", { class: `tcard-meta${x.late ? " late" : ""}` }, x.when) : null,
+    h("span", { class: "todo-btns" }, x.kind === "board" ? uiButton("Open", () => boardsGo(x.b.key), false, "today-opt") : todoCanDone(x, here) ? uiButton("Done", () => todoDone(x), false, "today-opt") : null, work)];
   const card = uiCard({ kind: "todo", hue: todayHue((x.by && x.by.repo) || ""), lead: x.by ? avatar(x.by, "tiny") : null,
     title: h("span", { class: `tcard-what${open ? " open" : ""}` }, x.title), label: x.title,
     open: () => { if (!todoUI.open.delete(x.key)) todoUI.open.add(x.key); todayUI.version++; todayRedraw(); },
-    body: open ? todoMore(x) : [], actions });
+    body: [writing ? todoBox(x) : null, ...(open ? todoMore(x) : [])], actions });
   card.dataset.todo = x.key;
   card.querySelector(".tcard-head").setAttribute("aria-expanded", String(open));
-  card.todayData = JSON.stringify([x.key, x.title, x.note || "", x.when, x.late, open, first, here, todoName(x), (x.by || {}).picture, x.c || null, (x.b || {}).columns || null]);
+  card.todayData = JSON.stringify([x.key, x.title, x.note || "", x.when, x.late, open, first, here, sent, writing, name, (x.by || {}).picture, x.c || null, (x.b || {}).columns || null]);
   return card;
 }
 
@@ -168,7 +228,9 @@ function homeTodoPart(home) {
   const { v, p } = home;
   const now = todoNow(v);
   const loops = (ls) => ls.filter((l) => !todayLoopDone(v, l)).map((l) => todoOfLoop(v, l));
-  const nodes = [now.length ? uiSection("todo-now", "Now", { count: now.length }, now.map((x, i) => todoRow(x, i === 0)))
+  // Lit: the first you haven't told its agent about.
+  const next = now.findIndex((x) => !todoSent(x));
+  const nodes = [now.length ? uiSection("todo-now", "Now", { count: now.length }, now.map((x, i) => todoRow(x, i === next)))
     : h("div", { class: "today-clear home-none" }, h("span", {}, glyph("check"), " Nothing to do. What an agent needs from you shows here."))];
   for (const [kind, title, ls, fold] of [["todo-later", "Later", [...p.week, ...p.later], true], ["todo-waiting", "Waiting on others", p.waiting, false], ["todo-someday", "Someday", p.someday, false]]) {
     const rows = loops(ls);

@@ -409,6 +409,8 @@ async function tab(p, which) {
         return !!b;
       }, [what, label]);
       check(layout, await press(due, "Work with Abe"), "its button: Work with Abe");
+      await until(() => p.evaluate(() => !!document.querySelector(".today-home-todo .bbox .cbtn.send")), 10000);
+      await p.click(".today-home-todo .bbox .cbtn.send");
       check(layout, !!(await until(() => beta.got(abe).includes(`Let's work on: ${due}`), 30000)), "Abe, on beta, is told to work on it");
       check(layout, !!(await until(() => p.evaluate(() => decodeURIComponent(location.hash).includes("beta:lab-abe")), 10000)), "and its chat opens on alpha");
       await p.evaluate(() => go("#/"));

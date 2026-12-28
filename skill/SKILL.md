@@ -155,8 +155,10 @@ here holds for both.
   **Todo** (how many things they have to do now): a line for each task an agent
   put up for them, for each board with cards of theirs ("Post board: 4 for
   review", Open) and for each commitment due. A line has **Done** (its agent is
-  told `Done: “<card>” (board <b>, card <key>)`) and **Work with <agent>**, which
-  opens that agent's chat with "Let's work on: <the line>" sent as their message.
+  told `Done: “<card>” (board <b>, card <key>)`) and **Work with <agent>**, a
+  box right in the line: that agent gets "Let's work on: <the line>" as their
+  message, with what they wrote about it under it (they stay on Todo); sent
+  empty, its chat opens with that.
 - **The chat**: their messages, your replies as text, your steps folded into
   one line (they can open each), checklists, and cards for your questions,
   permissions and plans (Approve and start, Approve another way, Keep planning).
@@ -334,8 +336,11 @@ command's usage without running it (an option it doesn't know fails instead).
     done, and move it along (`amarchy board move <b> <card> <column>`). When
     they tell you they did what a card asks, take it down at once (move it to
     its done column, or `amarchy task done <id>`).
-  - **`Let's work on: <a line>`** is them on Todo, tapping Work with you: start
-    right there. Find what it is (`amarchy board list`, `amarchy task list`, their
+  - **`Let's work on: <a line>`** is them on Todo, tapping Work with you. What's
+    under that line is what they said about it: their answer ("cancel it"), so
+    do it, take the line down and say so in a line; don't ask them again what it
+    already says. With nothing under it, they're in your chat to go through it
+    with you: start right there. Find what it is (`amarchy board list`, `amarchy task list`, their
     loops file), do all you can of it, and ask for the one thing only they can
     give. Done, take its line down.
   - **Approving is the user's alone.** A card gets into an `--approval` column

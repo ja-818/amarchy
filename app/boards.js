@@ -514,6 +514,7 @@ function boardsBox(id, { placeholder, label, value = "", send, cancel = null, se
   const micBtn = uiComposerButton("mic", "Dictate (hold, or tap and tap again)", glyph("mic"), null, { hidden: true });
   const sendBtn = uiComposerButton("send", sendLabel, glyph("send"), () => box.sendIt(field.value));
   const box = uiComposer({ field, after: [micBtn, sendBtn], cls: `bbox${cls ? ` ${cls}` : ""}` });
+  box.dataset.box = id;
   box.field = field;
   box.sendIt = send;
   box.cancelIt = cancel;
@@ -529,10 +530,27 @@ function boardsBox(id, { placeholder, label, value = "", send, cancel = null, se
     }
     e.stopPropagation();      // (the board's keys are for the cards, not what you type)
   });
-  if (typeof Dictate === "function") box.talk = new Dictate({ field, button: micBtn, changed: () => { grow(); if (box.changed) box.changed(field.value); } });
+  // (Sent once what you're saying is written down, as in the chat.)
+  if (typeof Dictate === "function") box.talk = new Dictate({ field, button: micBtn, changed: () => { sendBtn.disabled = box.talk.on(); grow(); if (box.changed) box.changed(field.value); } });
   boardsUI.boxes.set(id, box);
   requestAnimationFrame(grow);
   return box;
+}
+
+// A box in a card being drawn: itself, unless it's on the page now. Then an
+// empty stand-in, so the one you're writing in isn't taken out under you (its
+// keys, a phone's keyboard, would go): the card stays as it is when nothing
+// else in it changed (today.js todayPatch), else the box takes its
+// stand-in's place in the new one (boardsBoxesBack).
+function boardsBoxIn(box) {
+  return box.isConnected ? h("div", { "data-box": box.dataset.box }) : box;
+}
+
+function boardsBoxesBack(page) {
+  for (const x of page.querySelectorAll("[data-box]:empty")) {
+    const box = boardsUI.boxes.get(x.dataset.box);
+    if (box) x.replaceWith(box); else x.remove();
+  }
 }
 
 function boardsBoxGone(id) {
@@ -541,11 +559,22 @@ function boardsBoxGone(id) {
   boardsUI.boxes.delete(id);
 }
 
+// The keys in a box: from the very tap that opened it (a phone opens its
+// keyboard only then), and again once the page is drawn.
 function boardsFocusBox(id) {
-  requestAnimationFrame(() => {
+  const go = () => {
     const box = boardsUI.boxes.get(id);
     if (box && box.isConnected) { box.field.focus({ preventScroll: true }); uiReveal(box, { scroller: board.scroll }); }
-  });
+  };
+  go();
+  requestAnimationFrame(go);
+}
+
+// The phone's keyboard came up over the page: the box you write in, above it
+// (app.js fitViewport).
+function boardsBoxInSight() {
+  const box = document.activeElement && document.activeElement.closest(".board-today .bbox");
+  if (box) uiReveal(box, { scroller: board.scroll });
 }
 
 // Comment: a box under the card; what you send goes to its agent as your
@@ -566,7 +595,7 @@ function boardsTalkBox(b, c) {
   const box = boardsBox(id, { placeholder: `Tell ${name} about this…`, label: `Comment for ${name}`, value: boardsUI.talk.get(c.id),
     send: (text) => boardsComment(b, c, text), cancel: () => { boardsUI.talk.delete(c.id); boardsBoxGone(id); boardsRedraw(); } });
   box.changed = (text) => boardsUI.talk.set(c.id, text);
-  return box;
+  return boardsBoxIn(box);
 }
 
 async function boardsComment(b, c, text) {
@@ -600,7 +629,7 @@ function boardsAskBox(b, c) {
   const box = boardsBox(id, { placeholder: x.asks, label: `${x.label}: ${x.asks}`, sendLabel: x.label, cls: "ask",
     send: (words) => { if (String(words).trim()) boardsPress(b, c, a.n, String(words).trim()); },
     cancel: () => { boardsUI.ask = null; boardsBoxGone(id); boardsRedraw(); } });
-  return h("div", { class: "bbox-ask" }, h("span", { class: "bbox-ask-q" }, `${x.label}: ${x.asks}`), box);
+  return h("div", { class: "bbox-ask" }, h("span", { class: "bbox-ask-q" }, `${x.label}: ${x.asks}`), boardsBoxIn(box));
 }
 
 // A card of yours in a column of a board (its box there): its agent told,
@@ -624,7 +653,7 @@ function boardsAddBox(b, col) {
   const t = { key: b.key, id: b.id, title: b.title, lead: b.lead_name };
   const box = boardsBox(`add:${b.key}:${col.name}`, { placeholder: `Add a card for ${b.lead_name}…`, label: `A card in ${col.name}`,
     send: (text) => boardsAddTask(t, text, col.name), cls: "badd" });
-  return box;
+  return boardsBoxIn(box);
 }
 
 // ---- doing: a button, a move, an edit, taking it down
@@ -703,7 +732,7 @@ function boardsRenameBox(b, c) {
   if (!boardsUI.rename.has(c.id) || b.legacy) return null;
   const id = `rename:${c.id}`;
   const close = () => { boardsUI.rename.delete(c.id); boardsBoxGone(id); boardsRedraw(); };
-  return boardsBox(id, { placeholder: "Its title", label: "Its title", value: c.title || "", sendLabel: "Rename",
+  return boardsBoxIn(boardsBox(id, { placeholder: "Its title", label: "Its title", value: c.title || "", sendLabel: "Rename",
     send: async (text) => {
       const title = String(text || "").trim();
       if (!title || title === c.title) return close();
@@ -711,7 +740,7 @@ function boardsRenameBox(b, c) {
         await api(machinePath(b.key, "/api/boards/edit"), { board: b.id, card: c.id, base: c.sha256, title });
         close();
       } catch (err) { toast(err.message); }
-    }, cancel: close });
+    }, cancel: close }));
 }
 
 function boardsMove(b, c, column) {
