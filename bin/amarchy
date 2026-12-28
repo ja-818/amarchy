@@ -8552,6 +8552,7 @@ def step_input(given):
     return out
 
 
+PAST_QUIET = (2_000_000, 16_000_000, 1 << 62)      # how far back to look for a chat's last words when its end is all quiet turns
 UNREAD_MAX = 99         # messages counted unread, at most (the badge says 99 past it)
 
 
@@ -8629,8 +8630,9 @@ def last_words(s, limit=240, deep=False):
                 _said[key] = (stamp, words, cached[2] + done_nl, step_id)
                 return words
     words, step_id = none, None
-    # The last 64 KB has it nearly always; a long tool result can push it further back.
-    for tail in (64_000, 400_000):
+    # The last 64 KB has it nearly always; a long tool result can push it
+    # further back, and quiet turns piled up behind it further still.
+    for tail in (64_000, 400_000, *PAST_QUIET):
         said, said_at, stamps, after_you, step, step_id, done, looking, counting, fixed = "", 0, [], 0, None, None, set(), True, True, False
         wrote = False       # words of Claude's after this point, before your next message
         for r in reversed(conversation_records(f, tail=tail)):
@@ -8687,7 +8689,7 @@ def last_words(s, limit=240, deep=False):
                 said = text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
                 said_at = gh_time(r.get("timestamp") or "")
         words = {"said": said, "said_at": said_at, "stamps": stamps, "after_you": after_you, "step": step}
-        if size <= tail or (said and not (deep and counting and len(stamps) < UNREAD_MAX)):
+        if size <= tail or (said and (tail >= 400_000 or not (deep and counting and len(stamps) < UNREAD_MAX))):
             break
     _said[key] = (stamp, words, size, step_id)
     if len(_said) > 500:        # sessions long closed
@@ -16289,7 +16291,10 @@ def chat_reply(s):
     out = {**empty, "at": st.st_mtime}
     answered, reply_seen = False, False
     tails = (max(200_000, st.st_size - cached[1] + 8192),) if deep_done else (200_000, 2_000_000)
-    for tail in tails:
+    enough = tails[-1]
+    # Quiet turns pile up behind the last reply you saw (a timer's checks, all
+    # night): past them all, for what it asks you still stands.
+    for tail in (*tails, *(t for t in PAST_QUIET if t > enough)):
         out.update(goal="", state="", goal_at=0, asks=[], links=[], you_at=0)
         answered, reply_seen, moved = False, False, None
         for r in reversed(conversation_records(f, tail=tail)):
@@ -16326,7 +16331,8 @@ def chat_reply(s):
                 out.update(goal=goal["goal"], state=goal["state"], goal_at=timestamp(r) or 0)
                 if out["you_at"]:
                     break
-        if st.st_size <= tail or ((out["goal"] or (before and before["goal"])) and (out["you_at"] or (before and before["you_at"]))):
+        if st.st_size <= tail or ((reply_seen or answered) and (tail >= enough or (
+                (out["goal"] or (before and before["goal"])) and (out["you_at"] or (before and before["you_at"]))))):
             break
     if not out["goal"] and before and before["goal"]:
         out.update(goal=before["goal"], state=before["state"], goal_at=before["goal_at"])
