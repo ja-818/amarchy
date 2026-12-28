@@ -7759,9 +7759,11 @@ def session_view():
                 # while it's on a screen of yours).
                 s["said_at"] = words["said_at"]
                 s["unread"] = unread(s, words)
-                # A dot on its row: it wrote, or there's a card for you on its
-                # boards since you last opened it. Whether, never how many.
-                s["news"] = bool(s["unread"]) or board_news.get(s["id"], 0) > (seen_at(s["id"]) or 0)
+                # A dot on its row, and one on the Agents tab's number: it
+                # wrote, it notified you (a question alone too), or there's a
+                # card for you on its boards, since you last opened it.
+                # Whether, never how many.
+                s["news"] = bool(s["unread"]) or told(s["id"]) or board_news.get(s["id"], 0) > (seen_at(s["id"]) or 0)
         s["told"] = told(s["id"])
     ranks = {a["id"]: i for i, a in enumerate(crew)}
     ss.sort(key=lambda s: session_order(s, ranks))

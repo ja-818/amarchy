@@ -32,7 +32,7 @@ const ONLY = process.argv[2];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // The bar's button as it shows, where it is (by the search, the score),
-// the chats' cards under it (by id), the Projects tab's count.
+// the chats' cards under it (by id), the Projects tab's number (all in Now, every project's).
 const state = (p) => p.evaluate(() => {
   const slot = document.querySelector(".board-head .board-filter");
   const b = slot && !slot.hidden ? slot.querySelector(".ui-filter-pick") : null;
@@ -76,6 +76,8 @@ async function run(browser, layout, port) {
   await p.evaluate(() => localStorage.removeItem("home-project"));
   check(where, await toProjects(p), "Projects");
   await until(p, () => !document.querySelector(".board-head .board-filter").hidden);
+  const NOW = `Projects${await p.evaluate(() => document.querySelectorAll(".board-today .today-now .tcard[data-id]").length)}`;
+  check(where, NOW !== "Projects0", `some in Now (${NOW})`);
 
   // On the bar, right of the search: All projects (All on a phone), not lit; nothing over the chats.
   let s = await state(p);
@@ -84,7 +86,7 @@ async function run(browser, layout, port) {
   check(where, s.placed && s.over, "right of the search, in its row, the score after it, all in the width");
   check(where, !s.rowInPage, "nothing over the chats: it's on the bar");
   const everyone = s.cards;
-  check(where, everyone.includes("proj-done2") && everyone.includes("proj-ask") && s.tab === "Projects3", `every project's chats, the tab counting what's yours (${everyone.join(", ")})`);
+  check(where, everyone.includes("proj-done2") && everyone.includes("proj-ask") && s.tab === NOW, `every project's chats, the tab counting those in Now (${s.tab}, ${everyone.join(", ")})`);
 
   // Its list: All projects, Proj (yours first), Other (not ordered: after); how many chats, and how many need you.
   let rows = await open(p);
@@ -99,8 +101,8 @@ async function run(browser, layout, port) {
   await until(p, () => !document.querySelector('.board-today .today-home-projects .tcard[data-id="proj-ask"]'));
   s = await state(p);
   check(where, same(s.cards, ["proj-done2"]), `Other: only its chat (${s.cards.join(", ")})`);
-  check(where, s.button.words === "Other" && s.button.on && s.button.dot && s.tab === "Projects3" && !(await p.evaluate(() => !!document.querySelector(".ui-dropdown"))),
-        `the list closed; the button says Other, lit, its dot; Projects' tab counts all of them still (${JSON.stringify(s.button)}, ${s.tab})`);
+  check(where, s.button.words === "Other" && s.button.on && s.button.dot && s.tab === NOW && !(await p.evaluate(() => !!document.querySelector(".ui-dropdown"))),
+        `the list closed; the button says Other, lit, its dot; Projects' tab counts every project's still (${JSON.stringify(s.button)}, ${s.tab})`);
   check(where, s.kept === "other", "kept on this device");
   check(where, s.placed && s.over, "still right of the search, in the width");
   await p.screenshot({ path: path.join(SHOTS, `project-filter-${layout}-other.png`) });

@@ -279,10 +279,8 @@ html { touch-action: manipulation; }
 .tcard-time.on { color: var(--news-dot); font-weight: 700; }
 /* Something new there: a dot, never how many (ui.js uiNews). */
 .ui-news { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--news-dot); }
-.tcard-side-end { display: inline-flex; align-items: center; gap: 8px; min-height: 18px; white-space: nowrap; }
+.tcard-side-end { display: inline-flex; align-items: center; min-height: 18px; }
 .tcard-side-end > .ui-news { margin-right: 2px; }
-/* What's yours to do there, in words (an agent's row): its part of the tab's count. */
-.tcard-yours { font-size: var(--caption); color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .tcard.k-assistant .tcard-sub:has(+ *) { -webkit-line-clamp: 1; }
 /* Under the pointer, and under the keys: the card, the whole of it, by its
    rule alone (its ground as it was: Lit, above). */

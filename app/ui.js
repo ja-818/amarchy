@@ -255,12 +255,11 @@ function uiPatchPart(old, next) {
 // it since (a fat bar down its left edge, nothing else), whatever it asks:
 // by default its chat's own (today.js todayUnseen).
 // sub: a line under its name (a conversation's: its last message, or what
-// it's doing), its pill, and under it how much there is yours to do (yours:
-// "10 for you") and its dot (news: uiNews), stacked at its end, as a
-// messaging app's list has them.
+// it's doing), its pill, and under it its dot (news: uiNews), stacked at its
+// end, as a messaging app's list has them.
 // on: the chat whose machine a card shows when it isn't the card's own (an
 // agent's task: its agent's).
-function uiCard({ kind, hue, lead = null, chip = "", title, sub = null, pill = null, news = false, yours = 0, body = [], actions = [], open, id, label, unseen = null, on = null }) {
+function uiCard({ kind, hue, lead = null, chip = "", title, sub = null, pill = null, news = false, body = [], actions = [], open, id, label, unseen = null, on = null }) {
   // A chat's priority, when it isn't normal: its mark by its project (the chat's menu sets it).
   // Not your assistant's or an agent's: on top whatever its priority.
   const s = id && typeof rowOf === "function" ? rowOf(id) : null;
@@ -284,7 +283,7 @@ function uiCard({ kind, hue, lead = null, chip = "", title, sub = null, pill = n
   const prio = s && !isAgent(s) && s.priority && s.priority !== "normal" ? glyph(s.priority, `prio ${s.priority}`) : null;
   if (prio) prio.title = `${PRIORITY[s.priority]} priority`;
   const name = h("span", { class: "tcard-title" }, typeof title === "string" ? taskText(title) : title);
-  const two = sub !== null || news || yours;
+  const two = sub !== null || news;
   // Its machine (with two or more): on the right, by where it stands (its
   // state, an agent's time), as small as its pill.
   const where = s || on ? uiMachine(s || on) : null;
@@ -292,7 +291,7 @@ function uiCard({ kind, hue, lead = null, chip = "", title, sub = null, pill = n
     lead, prio, chip ? h("span", { class: "tcard-chip" }, chip) : null,
     two ? h("span", { class: "tcard-main" }, name, sub !== null ? h("span", { class: "tcard-sub" }, sub) : null) : name,
     two ? h("span", { class: "tcard-side" }, where || pill ? h("span", { class: "tcard-side-top" }, where, pill) : null,
-                news || yours ? h("span", { class: "tcard-side-end" }, yours ? h("span", { class: "tcard-yours" }, `${yours} for you`) : null, news ? uiNews("Something new") : null) : null)
+                news ? h("span", { class: "tcard-side-end" }, uiNews("Something new")) : null)
         : where ? h("span", { class: "tcard-side-one" }, where, pill) : pill);
   // The whole card opens it (its buttons, links and boxes do their own thing).
   const card = h("article", { class: `tcard k-${kind} ph-${hue}${unseen && !off ? " unseen" : ""}${off ? " machine-off" : ""}`, "data-id": id || null,

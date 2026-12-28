@@ -285,8 +285,8 @@ function modeButtons() {
     board.filterEl.hidden = !pick;
     if (!pick && uiDropdownOpen("home-project")) uiDropdownClose();
   }
-  uiTabs([{ key: "agents", label: "Agents", count: todayCount(app.view, "agents"), title: "Agents (Tab)" },
-          { key: "projects", label: "Projects", count: todayCount(app.view, "projects"), title: "Projects (Tab)" }],
+  uiTabs([{ key: "agents", label: "Agents", count: homeTabCount(app.view, "agents"), title: "Agents (Tab)" },
+          { key: "projects", label: "Projects", count: homeTabCount(app.view, "projects"), title: "Projects (Tab)" }],
     boardNewShown() ? null : board.tab, boardTab, board.switchEl);
   if (board.newBtn) {
     board.newBtn.classList.toggle("on", boardNewShown());
@@ -455,12 +455,15 @@ function boardNextYours(but = null) {
   return [...board.box.querySelectorAll(".ticket.yours")].find((t) => !but || t.dataset.id !== but) || null;
 }
 
-// Sent: how much more waits on you on this tab (its count, the one
-// answered already off it: todayAnswered); nothing here, what's on the other.
+// Sent: what's next on this tab (the one answered already off it:
+// todayAnswered): the agents that wrote to you, the chats that need you;
+// nothing here, what's on the other.
 function boardSentToast() {
-  const other = board.tab === "agents" ? "projects" : "agents";
-  const left = todayCount(app.view, board.tab), there = todayCount(app.view, other);
-  toast(left ? `Sent. ${left} more for you` : there ? `Sent. ${there} more on ${other === "agents" ? "Agents" : "Projects"}` : "Sent. Nothing else waits on you");
+  const agents = homeTabCount(app.view, "agents"), chats = todayCount(app.view, "projects");
+  const words = { agents: agents ? `${agents} agent${agents === 1 ? "" : "s"} wrote to you` : "",
+                  projects: chats ? `${chats} chat${chats === 1 ? " needs" : "s need"} you` : "" };
+  const next = words[board.tab] || words[board.tab === "agents" ? "projects" : "agents"];
+  toast(next ? `Sent. ${next}` : "Sent. Nothing else waits on you");
 }
 
 // New chat: a screen of its own, #/new, in the home's place under the bar

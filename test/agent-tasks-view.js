@@ -191,8 +191,7 @@ const SHAPE = (pane) => {
     rows: [...document.querySelectorAll(".today-home-agents .home-agents > .ticket > .tcard, .today-home-agents .home-agents > .tcard")].map((c) => ({
       id: c.dataset.id, name: text(c.querySelector(".tcard-title")), pic: pic(c), dots: c.querySelectorAll(".ui-news").length })),
     waiting: document.querySelectorAll(".today-waiting, .k-waiting, .agent-board").length,
-    yours: [...document.querySelectorAll(".today-home-agents .home-agents .tcard")].map((c) => text(c.querySelector(".tcard-yours"))),
-    counts: document.querySelectorAll(".today-home-agents .tcard-count, .today-home-agents .ui-unread").length,
+    counts: document.querySelectorAll(".today-home-agents .tcard-yours, .today-home-agents .tcard-count, .today-home-agents .ui-unread").length,
     cards: p ? [...p.querySelectorAll(".tcard.k-bcard")].map((c) => ({ board: c.dataset.board, title: text(c.querySelector(".tcard-title")),
       tone: tone(c.querySelector(".tpill")), note: text(c.querySelector(".tcard-text")),
       links: [...c.querySelectorAll("a.tbtn")].map((a) => [a.textContent.trim(), a.getAttribute("href")]),
@@ -292,8 +291,8 @@ async function run(browser, base, layout) {
       `every agent's row: your assistant first, its picture; an agent's initial, its name (${JSON.stringify(shape.rows)})`);
     check(where, shape.rows.every((r) => r.dots === 1), "one dot each, for one task or two");
     check(where, shape.waiting === 0 && shape.counts === 0, `no Waiting on you, no Board on a row, no count of messages (${shape.waiting}, ${shape.counts})`);
-    check(where, JSON.stringify(await tabs()) === JSON.stringify([["agents", true, "Agents3"], ["projects", false, "Projects"]]) && shape.yours.join() === "1 for you,2 for you",
-      `Agents (on, 3) | Projects; its rows add up to it (${JSON.stringify(await tabs())}, ${JSON.stringify(shape.yours)})`);
+    check(where, JSON.stringify(await tabs()) === JSON.stringify([["agents", true, "Agents2"], ["projects", false, "Projects1"]]),
+      `Agents (on, 2: two agents, three tasks) | Projects (1 chat in Now) (${JSON.stringify(await tabs())})`);
     check(where, await page.evaluate(() => !app.view.sessions.some((s) => s.told) && document.title === "Amarchy"), `put up silently: no notification, no mark on the app (${await page.title()})`);
     check(where, await page.evaluate(() => !document.querySelector(".board-today .tcard.k-bcard, .board-today .ui-group, .board-today .ui-faces")),
       "none of the tasks there: you do them beside its agent's chat");
@@ -468,8 +467,8 @@ async function run(browser, base, layout) {
     // Projects: your project's chat, none of the tasks.
     await page.click('.board-switch [data-tab="projects"]');
     check(where, await until(page, () => board.tab === "projects" && !!document.querySelector('.today-home-projects .tcard[data-id="proj-a"]')
-      && !document.querySelector(".today-home-agents") && !document.querySelector(".board-today .tcard.k-bcard, .board-today .ui-news, .board-switch [data-tab=projects] .tab-count")),
-      `Projects: proj-a's chat, none of the tasks (${await page.evaluate(() => [...document.querySelectorAll(".today-home-projects .tcard-title")].map((t) => t.textContent).join())})`);
+      && !document.querySelector(".today-home-agents") && !document.querySelector(".board-today .tcard.k-bcard, .board-today .ui-news") && document.querySelector(".board-switch [data-tab=projects] .tab-count").textContent === "1"),
+      `Projects: proj-a's chat, the one in Now, none of the tasks (${await page.evaluate(() => [...document.querySelectorAll(".today-home-projects .tcard-title")].map((t) => t.textContent).join())})`);
 
     // #/tasks (an old notification, tapped): the home on Agents, the keys on your agents, from wherever.
     await page.evaluate(() => go("#/tasks"));

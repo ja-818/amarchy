@@ -16,11 +16,11 @@ an agent's posts to review sit under the agent, a chat's question on its card.
 Julian, 2026-12-02, after a day on one screen: "I do want to have one tab for
 agents and one for projects."
 
-- The bar: the Ⓐ, **Agents | Projects** (each with what's your move there),
+- The bar: the Ⓐ, **Agents | Projects** (each with one number, below),
   the search, New chat. The same on the phone and a computer.
 - Your score (the streak, today's merges) on the bar, by the search: no row of
-  its own. On Projects, Needs you under the bar. Each tab's count is what's
-  your move in it.
+  its own. On Projects, Needs you under the bar. Agents' number is
+  how many agents wrote to you; Projects', how many chats are in Now.
 - Tab switches; Ctrl+Alt+↑ / ↓ are Agents / Projects. The app opens on the tab
   you were on (Chats from before is Projects, Tasks is Agents).
 
@@ -33,12 +33,12 @@ boards inside the agent."
 - **Every agent on top**, your assistant first, then the others in the order
   you made them: picture, name, last message, typing…; asking you something, the
   question and its buttons right there; a dot when it has something new for you
-  (a message, a card), never how many it wrote; and how many things of it are
-  yours to do ("3 for you").
-- **The numbers say how much is left to clear** (Julian, 2026-12-28: "I do want to
-  have numbers in agents and in projects!"): each tab counts what's your move
-  there, and what's on it adds up to that (Agents: its rows; Projects: the chats
-  lit as yours). No list of it on the home: it's beside its agent's chat.
+  (a message, a question, a card), never how many.
+- **One number a tab** (Julian, 2026-12-28): Agents counts the agents with
+  something you haven't opened, one each ("if you and calcifer wrote to me, the
+  number should be 2 … no more than 1 for an agent"): the dots under it.
+  Projects counts the chats in Now ("all the tasks that are in Now across all
+  the projects"), whatever project the list shows.
 - **The work is beside the agent's chat**: on a computer the side panel's
   Board, open by itself each time you open an agent's chat; on the phone Board on its bar,
   Chat | Board, and the chat opens on it when what's new is a card (a message
@@ -97,3 +97,6 @@ that was on top, but collapsed … do exactly that."
    ("I do want to have numbers in agents and in projects! The thing is that I need
    help having all of this cleaned up!"), and each agent's row says its part. The
    icon stays a mark, unread messages a dot, and the rest of 5 as it was.
+7. 2026-12-28, later: 6 counted what was your move, every card and commitment
+   ("you're misunderstanding me"). The numbers are now the agents that wrote to
+   you, one each, and the chats in Now; no number on an agent's row.

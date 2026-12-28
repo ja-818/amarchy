@@ -24,11 +24,11 @@ One board says which one needs you and what for. You answer with a tap.
 
 ## What you get
 
-- **A board that says who needs you.** Two tabs, **Agents** and **Projects**, each counting
-  what waits on you there. Projects has **At work** (folded, on top), then **Now** and **For
+- **A board that says who needs you.** Two tabs, **Agents** and **Projects**, each with
+  one number: the agents that wrote to you, the chats you have in Now. Projects has **At work** (folded, on top), then **Now** and **For
   later** in the order you decide, what waits on you lit on its card; **All projects ▾**
   by the search shows one project's chats only. Agents has all
-  your agents, a tap to text one, how many things each has for you, a dot by who has something new. A chat's question shows on its card: answer it
+  your agents, a tap to text one, a dot by who has something new. A chat's question shows on its card: answer it
   there, without opening the chat.
 - **New chat, a screen of its own.** The app opens on it, as ChatGPT does: say what you want,
   pick the project, the machine, the model and the effort under the box, and `Enter`.
