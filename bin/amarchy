@@ -386,8 +386,9 @@ agents keep them; another chat is refused:
                                         and drops its approval. A card's own buttons (up to 4) come after its
                                         column's; one without --to moves it to the board's done column. Refused
                                         over the user's edit unless --over-edit, over a change since --base
-  amarchy board move <board> <card> <column>
-                                        move a card (never into a column that needs the user's approval)
+  amarchy board move <board> <card> <column> [--cleared]
+                                        move a card (never into a column that needs the user's approval).
+                                        --cleared: the user told you they did it: their quest, its XP theirs
   amarchy board comment <board> <card> <text|->
                                         answer on a card's thread (what the user said there came to you as
                                         their message: "About “<card>” (board <board>, card <key>): ...")
@@ -414,8 +415,9 @@ agents keep them; another chat is refused:
                                         key is changed in place, not added again. --notify: on your phones too
   amarchy task list [--agent <id>] [--json]
                                         the tasks open (id, agent, until, title), or one agent's
-  amarchy task done <id>... | --agent <id>
-                                        take tasks down (all of an agent's, with --agent): nothing is sent
+  amarchy task done <id>... | --agent <id> [--cleared]
+                                        take tasks down (all of an agent's, with --agent): nothing is sent.
+                                        --cleared: the user told you they did it: their quest, its XP theirs
 
 Terminals:
   amarchy terminals [on|off]            Show terminals: whether the app shows the sessions' terminals (the
@@ -17450,6 +17452,13 @@ def board_cleared(did):
     return why
 
 
+def quests_told(quests):
+    """The quests you settled by telling their agent (its --cleared): written
+    down as if you'd pressed the button."""
+    for quest in filter(None, quests):
+        mission_log(quest)
+
+
 def board_comment_you(bid, cid, text):
     """Your comment on a card: on its thread, and to its agent as your own
     message. None, or what's wrong."""
@@ -18079,14 +18088,18 @@ def board_small_cmd(sub, bid, args):
     if not args:
         print(usage("board"), file=sys.stderr)
         return 1
+    cleared = sub == "move" and "--cleared" in args          # (the user told their agent they did it)
+    if cleared:
+        args = [a for a in args if a != "--cleared"]
     if sub == "move" and len(args) != 2:
-        return fail("amarchy board move <board> <card> <column>")
+        return fail("amarchy board move <board> <card> <column> [--cleared]")
     if sub == "comment" and len(args) != 2:
         return fail("amarchy board comment <board> <card> <text|->")
     text = stdin_or(args[1]).strip() if sub == "comment" else ""
     if sub == "comment" and not 0 < len(text) <= BOARD_COMMENT:
         return fail(f"a comment is 1 to {BOARD_COMMENT} characters")
     refs = args if sub == "rm" else args[:1]
+    quests = []
 
     def act(boards):
         b = boards.get(bid)
@@ -18112,11 +18125,14 @@ def board_small_cmd(sub, bid, args):
             return None, f"{bid} has no column {args[1]!r} (its columns: {', '.join(x['name'] for x in b['columns'])})"
         if col.get("approval") and c.get("column") != col["name"]:
             return None, f"{col['name']!r} needs the user's approval: only they move a card there, in the app"
+        if cleared:
+            quests.append(board_clear(b, c, col["name"]))
         board_move_to(b, c, col["name"], who["id"])
         return [c["id"]], None
     ids, why = boards_change(act)
     if why:
         return fail(why)
+    quests_told(quests)
     for i in ids:
         print(f"{'removed' if sub == 'rm' else sub + 'd' if sub == 'move' else 'commented'}\t{i}")
     return 0
@@ -18249,7 +18265,7 @@ def cmd_task(args):
     sub, rest = (args[0], args[1:]) if args else ("", [])
     if sub == "add":
         return task_add_cmd(rest)
-    agent, as_json, ids = None, False, []
+    agent, as_json, cleared, ids = None, False, False, []
     it = iter(rest)
     for a in it:
         if a == "--agent":
@@ -18258,6 +18274,8 @@ def cmd_task(args):
                 return fail("--agent takes an agent's id (amarchy agents lists them)")
         elif a == "--json" and sub in ("list", "ls"):
             as_json = True
+        elif a == "--cleared" and sub == "done":          # (the user told their agent they did it)
+            cleared = True
         elif a.startswith("-") or sub not in ("done", "rm"):
             print(usage("task"), file=sys.stderr)
             return 1
@@ -18284,6 +18302,8 @@ def cmd_task(args):
         if ids and agent:
             return fail("done takes the tasks' ids, or --agent <id> for all of an agent's: not both")
 
+        quests = []
+
         def done(boards):
             gone = []
             for b in boards.values():
@@ -18291,11 +18311,14 @@ def cmd_task(args):
                     continue
                 for c in list(b["cards"]):
                     if c["id"] in ids or (agent and b["lead"] == agent and c.get("column") != board_done_column(b)):
+                        if cleared:
+                            quests.append(board_clear(b, c, board_done_column(b)))
                         b["cards"].remove(c)
                         board_log(b, c, b["lead"], "remove", text=card_text(c))
                         gone.append(c["id"])
             return gone
         gone = boards_change(done)
+        quests_told(quests)
         for tid in gone:
             print(f"done\t{tid}")
         missing = [tid for tid in ids if tid not in gone]
@@ -30577,7 +30600,7 @@ CHAT_FORMAT = f"""amarchy shows the person your messages in a chat that looks an
 - A link for them to open goes in a link block; a date to keep, in an event block; a picture you made, in a file block.
 - When your turn ends, amarchy checks your messages: one over {CHAT_MESSAGE_MAX} words, a heading, or a block it can't draw is sent back to you to fix.
 - Never start a chat by yourself: each new one is one more thing on their plate, so it's theirs to ask for. Do the work here, in this chat. When it's big enough to need a chat of its own (code to write, something to build and ship), offer it, in a choices block or as one card on your board, and start it only once they say so (`amarchy new <project> --asked --prompt "<brief>"`; without --asked, or in a turn they didn't start, amarchy refuses), then tell them in a line with its session block. It's your mission: it shows on their home's Projects with your face, it asks them on its own card (never through you: tell it so in its brief), and you hear when it's done and when they complete it.
-- What they need to do or decide later (a post to review, a form to sign) goes on a board of yours, not in a message they'd scroll past: a card (`amarchy board card`; a board of its own for a stream of work, `amarchy board set`), or a one-off task (`amarchy task add`). Its cards are their **quests**, beside your chat: one main quest at a time with its buttons, worth XP when they deal with it; the home only shows a dot on your row, never how many. So give few and good ones: only what truly needs them, one card for one thing, its title what they do ("Pick the venue"), small enough for one sitting, and take down what no longer needs them. Don't also tell them about it in a message. You get one notification until they open your chat or your board: whatever you write or put up after it waits there quietly, so make the first one count. What they comment on a card reaches you as their message, "About “<card>” (board <b>, card <k>): ...", and a task they write you there says its board and card: answer on the card, revising it (`amarchy board card <b> --key <k> ...`) or on its thread (`amarchy board comment <b> <k> "..."`), and help them get it done. Only they approve, edit as themselves or press its buttons: `amarchy board --help`."""
+- What they need to do or decide later (a post to review, a form to sign) goes on a board of yours, not in a message they'd scroll past: a card (`amarchy board card`; a board of its own for a stream of work, `amarchy board set`), or a one-off task (`amarchy task add`). Its cards are their **quests**, beside your chat: one main quest at a time with its buttons, worth XP when they deal with it; the home only shows a dot on your row, never how many. So give few and good ones: only what truly needs them, one card for one thing, its title what they do ("Pick the venue"), small enough for one sitting, and take down what no longer needs them. When they tell you they did one (here, not with its button), clear it for them at once with `--cleared` (`amarchy board move <b> <k> <its done column> --cleared`, `amarchy task done <id> --cleared`): its XP is theirs all the same; never for one they didn't do. Don't also tell them about it in a message. You get one notification until they open your chat or your board: whatever you write or put up after it waits there quietly, so make the first one count. What they comment on a card reaches you as their message, "About “<card>” (board <b>, card <k>): ...", and a task they write you there says its board and card: answer on the card, revising it (`amarchy board card <b> --key <k> ...`) or on its thread (`amarchy board comment <b> <k> "..."`), and help them get it done. Only they approve, edit as themselves or press its buttons: `amarchy board --help`."""
 CHAT_VERSION = hashlib.sha1(CHAT_FORMAT.encode()).hexdigest()[:10]
 
 
@@ -36699,12 +36722,12 @@ OPTIONS = {
     "dictation": ({"--status", "--json", "--engine", "--in-background", "--quiet", "--on"}, {"--on"}, set()),
     "automations": ({"--json"}, set(), set()),
     "today": ({"--json", "--loops"}, set(), set()),
-    "task": ({"--agent", "--title", "--note", "--link", "--button", "--until", "--key", "--notify", "--json"},
+    "task": ({"--agent", "--title", "--note", "--link", "--button", "--until", "--key", "--notify", "--json", "--cleared"},
              {"--agent", "--title", "--note", "--link", "--button", "--until", "--key"}, set()),
     "board": ({"--json", "--agent", "--title", "--lead", "--column", "--yours", "--approval", "--done", "--button", "--to",
                "--asks", "--quiet", "--check", "--no-check", "--key", "--block", "--body", "--xpost", "--attr", "--media",
                "--handle", "--name", "--avatar", "--note", "--link", "--until", "--notify", "--base", "--over-edit",
-               "--clear-buttons", "--clear-links", "--card", "--text", "--lines"},
+               "--clear-buttons", "--clear-links", "--card", "--text", "--lines", "--cleared"},
               {"--agent", "--title", "--lead", "--column", "--button", "--to", "--asks", "--check", "--key", "--block",
                "--body", "--xpost", "--attr", "--media", "--handle", "--name", "--avatar", "--note", "--link", "--until",
                "--base", "--card", "--text", "--lines"}, set()),

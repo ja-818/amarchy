@@ -99,6 +99,31 @@ check(am.board_press("posts", ids["c"], 0, "", "me") is None and quests()["xp"] 
 check(am.board_remove_you("posts", ids["c"], "me") is None and quests()["xp"] == 75 if am.board_remove_you.__code__.co_argcount == 3
       else am.board_remove_you("posts", ids["c"]) is None and quests()["xp"] == 75, "Take down: nothing earned, nothing lost")
 
+print("told, not pressed")
+was = quests()["xp"]
+rc, _, err = run("board", "card", "posts", "--key", "d", "--title", "Post d", "--column", "To review", me=sid)
+rc, _, err = run("board", "move", "posts", "d", "Out", me=sid)
+check(rc == 0 and quests()["xp"] == was, f"its agent moves it to done by itself: nothing ({err.strip()})")
+rc, _, err = run("board", "card", "posts", "--key", "e", "--title", "Post e", "--column", "To review", me=sid)
+back("e", 1)
+rc, _, err = run("board", "move", "posts", "e", "Out", "--cleared", me=sid)
+q = quests()
+check(rc == 0 and q["xp"] == was + 15 and q["today"][-1]["task"] == "Post e" and q["today"][-1]["agent"] == sid,
+      f"you said you did it, --cleared: its XP yours ({q['xp'] - was}, {err.strip()})")
+rc, _, err = run("board", "move", "posts", "e", "Out", "--cleared", me=sid)
+check(quests()["xp"] == was + 15, "again: nothing twice")
+rc, out, err = run("task", "add", "--title", "Call the gym", "--agent", sid, me=sid)
+t1 = out.strip()
+rc, out, _ = run("task", "add", "--title", "Not needed any more", "--agent", sid, me=sid)
+t2 = out.strip()
+rc, _, err = run("task", "done", t2, me=sid)
+check(rc == 0 and quests()["xp"] == was + 15, f"a task taken down: nothing ({err.strip()})")
+rc, _, err = run("task", "done", t1, "--cleared", me=sid)
+check(rc == 0 and quests()["xp"] == was + 25, f"a task you said you did: its XP ({quests()['xp'] - was}, {err.strip()})")
+rc, _, err = run("task", "list", "--cleared", me=sid)
+check(rc != 0, "--cleared is done's alone")
+am.MISSIONS.write_text("".join(l for l in am.MISSIONS.read_text().splitlines(True) if "Post e" not in l and "Call the gym" not in l))
+
 print("commitments")
 ago = lambda n: (datetime.date.today() - datetime.timedelta(days=n)).isoformat()
 loops = Path(home, "loops.md")

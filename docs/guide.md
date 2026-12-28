@@ -1917,6 +1917,8 @@ never counted here.
 - **Clearing one earns XP**: a button or a move that takes it off your side, a
   commitment's Done. 10 XP, and 5 more for each day it waited, up to 50: the one you've
   been putting off is worth the most. Asked back by its agent, it's a new quest.
+- **Or just say you did it**, in the chat: its agent clears the card for you, and the XP is
+  yours all the same.
 - **XP makes your level**, one across all your agents: Novice, Squire, Scout, Ranger…
 - **Three in a day open the chest**: 25 XP more. After it, the rest can wait.
 - **Nothing is ever taken away**: no timers, no streak to lose, no day that counts
@@ -1992,6 +1994,7 @@ amarchy board card posts --key fs-12 --title "Agents: stop babysitting" \
   --xpost - --handle ja818_ --media ~/x/fs-12.png --note "Slot: Tue 9:00" < post.txt
 amarchy board comment posts fs-12 "Led with the hook, cut it to two lines"
 amarchy board move posts fs-12 Posted          # never into a column that needs approval
+amarchy board move posts fs-12 Posted --cleared   # you told it you did it: your quest, its XP yours
 amarchy board show posts [--card fs-12] --json # cards, threads, approvals {by, at, sha256}
 amarchy board approved posts fs-12 --text post.txt   # exit 0 only if you approved exactly that
 amarchy board log posts --json                 # every edit (before, after), press, reason, comment
@@ -2360,13 +2363,13 @@ amarchy board set <board> [--title <text>] [--check <command>] [--column <name> 
                   [--button <label>[=<message>] [--to <column>] [--asks <words>] [--quiet]]...]...
 amarchy board card <board> [--key <key>] [--title <text>] [--column <name>] [--xpost <text|->]
                   [--block <kind> --body <text|->] [--note <text|->] [--link ...] [--button ...]   a card; prints its id
-amarchy board move <board> <card> <column> | comment <board> <card> <text|->
+amarchy board move <board> <card> <column> [--cleared] | comment <board> <card> <text|->
 amarchy board show <board> [--card <card>] [--json] | approved <board> <card> [--text <file|->] | log [<board>]
 amarchy board rm <board> <card>... | drop <board>
 amarchy task add --title <text> [--note <text>] [--link [<label>=]<url>]... [--button <label>[=<message>]]...
                  [--until <when>] [--key <key>] [--notify] [--agent <id>]   a task on the agent's board; prints its id
 amarchy task list [--agent <id>] [--json]   what's open
-amarchy task done <id>... | --agent <id>    take tasks down (nothing is sent)
+amarchy task done <id>... | --agent <id> [--cleared]   take tasks down (nothing is sent); --cleared: you did it, its XP is yours
 
 Automations:
 amarchy automations [--json]          what runs by itself (systemd user timers): what, when, next, last

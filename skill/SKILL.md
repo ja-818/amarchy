@@ -330,7 +330,10 @@ command's usage without running it (an option it doesn't know fails instead).
     (`amarchy board card <b> --key <key> --xpost ...`) and/or reply on its thread
     (`amarchy board comment <b> <key> "..."`). A card they add on a board of
     yours comes the same way, naming its board and card: help them get it
-    done, and move it along (`amarchy board move <b> <card> <column>`).
+    done, and move it along (`amarchy board move <b> <card> <column>`). When
+    they tell you they did what a card asks, add `--cleared` (`amarchy task
+    done <id> --cleared` for a task): it's their quest, its XP theirs as if
+    they'd pressed its button. Never for one they didn't do.
   - **Approving is the user's alone.** A card gets into an `--approval` column
     only by their hand; you can't move it there, and you never press their
     buttons, edit as them or touch the boards' files (the hook refuses it). Their
