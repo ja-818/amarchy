@@ -14,7 +14,9 @@
 //     so in place of the box; beta back: as it was;
 //   - alpha's board and beta's, each drawn by its own server (the web app
 //     on one, the desktop app on the other): the same cards in the same
-//     order on each tab, an agent on each (on Agents), the chats on Projects.
+//     order on each tab, an agent on each (on Agents), the chats on Projects;
+//   - beta's commitments (its loops file, its assistant's) on alpha's Todo:
+//     all of them, Work with and Done going to beta's assistant.
 //
 // Phone and wide, with screenshots.
 //
@@ -320,8 +322,8 @@ async function tab(p, which) {
       await sleep(400);
       await p.screenshot({ path: path.join(SHOTS, `${where}-off-chat.png`) });
       await beta.start();
-      const on = await until(() => p.evaluate(() => { const c = (app.session && app.session.chat) || desk.chat; return c && c.dock.contains(c.box) && !document.querySelector(".chat-dock .dock-note.machine-off"); }), 30000);
-      check(where, !!on, "beta back: the chat as it was");
+      const on = await until(() => p.evaluate(() => { const c = (app.session && app.session.chat) || desk.chat; return c && c.dock.contains(c.box) && !document.querySelector(".chat-dock .dock-note.machine-off"); }), 12000);
+      check(where, !!on, "beta back: the chat as it was, soon (its chat is open: what looks at it doesn't make the next try later)");
       check(where, !!(await until(() => beta.got(betaPath).includes(waitText), 30000)), "what waited arrived at beta's Claude");
       check(where, !!(await until(() => p.evaluate(() => !document.querySelector(".chat-outbox .msg.waiting")), 15000)), "no longer waiting");
       await p.evaluate(() => go("#/"));
@@ -345,6 +347,8 @@ async function tab(p, which) {
     alpha.amarchy("agents", "site-zed", "--name", "Zed");
     beta.amarchy("agents", "lab-abe", "--name", "Abe");
     check("order", !!both, "an agent on each machine, on both boards");
+    const named = await until(async () => [await alpha.state(), await beta.state()].every((v) => ["Zed", "Abe"].every((n) => v.sessions.some((s) => s.assistant_name === n))), 20000);
+    check("order", !!named, "both known as agents on both, before a page opens");
     for (const layout of Object.keys(LAYOUTS)) {
       if (ONLY && ONLY !== layout) continue;
       const orders = {};
@@ -369,6 +373,57 @@ async function tab(p, which) {
       const all = (o) => [...o.agents, "|", ...o.projects].join(", ");
       check(layout, orders.alpha.agents.length >= 2 && orders.alpha.projects.length >= 3 && JSON.stringify(orders.alpha) === JSON.stringify(orders.beta),
             `alpha's board and beta's: the same cards in the same order, on Agents and on Projects (${all(orders.alpha)} || ${all(orders.beta)})`);
+    }
+
+    // Your commitments, kept by beta's assistant (Abe): all of them on alpha's
+    // Todo too, and their buttons go to Abe, on beta.
+    const d = new Date(), pad = (n) => String(n).padStart(2, "0");
+    const day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    beta.amarchy("assistant", "lab-abe", "--name", "Abe");
+    const loops = path.join(beta.home, "loops.md");
+    const abe = (await beta.state()).sessions.find((s) => s.id === "lab-abe").path;
+    for (const layout of Object.keys(LAYOUTS)) {
+      if (ONLY && ONLY !== layout) continue;
+      const due = `Pay the rent (${layout})`;
+      fs.writeFileSync(loops, [`- [ ] ${day} · ${due} · by transfer`, "- [ ] 2099-01-05 · Renew the passport · at the consulate",
+        "- [ ] waiting · Ana · the photos · chase 2099-01-06", "- [ ] someday · Learn to sail", ""].join("\n"));
+      beta.amarchy("today", "--loops", loops);
+      check(layout, !!(await until(async () => (((await alpha.state()).today || {}).loops || []).some((l) => l.what.startsWith(due) && l.machine === "beta"), 30000)), "beta's commitments reach alpha");
+      const ctx = await browser.newContext({ ...LAYOUTS[layout] });
+      const p = await ctx.newPage();
+      const errors = [];
+      p.on("pageerror", (e) => errors.push(e.message));
+      await p.addInitScript(() => { try { localStorage.setItem("amarchy-push", "no"); localStorage.setItem("tour", "done"); } catch (e) { /* none */ } });
+      await p.goto(`${alpha.url}/local?key=${alpha.key}`);
+      await tab(p, "todo");
+      const text = () => p.evaluate(() => (document.querySelector(".today-home-todo") || { innerText: "" }).innerText);
+      await until(async () => (await text()).includes(due), 20000);
+      const said = await text();
+      await p.screenshot({ path: path.join(SHOTS, `${layout}-todo.png`) });
+      check(layout, said.includes(due) && /Later\s*1/i.test(said) && said.includes("Renew the passport") && /Waiting on others\s*1/i.test(said) && /Someday\s*1/i.test(said),
+            `alpha's Todo has beta's commitments: due, Later, Waiting on others, Someday (${said.replace(/\s+/g, " ").slice(0, 300)})`);
+      const press = (what, label) => p.evaluate(([what, label]) => {
+        const row = [...document.querySelectorAll(".today-home-todo .tcard")].find((c) => c.innerText.includes(what));
+        const b = row && [...row.querySelectorAll("button")].find((x) => x.innerText.trim() === label);
+        if (b) b.click();
+        return !!b;
+      }, [what, label]);
+      check(layout, await press(due, "Work with Abe"), "its button: Work with Abe");
+      check(layout, !!(await until(() => beta.got(abe).includes(`Let's work on: ${due}`), 30000)), "Abe, on beta, is told to work on it");
+      check(layout, !!(await until(() => p.evaluate(() => decodeURIComponent(location.hash).includes("beta:lab-abe")), 10000)), "and its chat opens on alpha");
+      await p.evaluate(() => go("#/"));
+      await tab(p, "todo");
+      await until(async () => (await text()).includes(due), 20000);
+      check(layout, await press(due, "Done"), "Done on it");
+      check(layout, !!(await until(() => beta.got(abe).includes("Loop done: ") && beta.got(abe).split("Loop done: ").pop().includes(due), 40000)), "Abe, on beta, is told it's done");
+      check(layout, !!(await until(async () => !(await text()).includes(due), 10000)), "and it's off alpha's Todo");
+      await p.evaluate(() => go("#/b/commitments"));
+      const kept = () => p.evaluate((due) => document.body.innerText.includes(due) && /Kept by Abe/.test(document.body.innerText), due);
+      await until(kept, 15000);
+      await p.screenshot({ path: path.join(SHOTS, `${layout}-commitments.png`) });
+      check(layout, await kept(), "their board on alpha, and who keeps it");
+      check(layout, errors.length === 0, `no errors on the page (${errors.join("; ").slice(0, 300)})`);
+      await ctx.close();
     }
   } catch (e) {
     console.error(e);

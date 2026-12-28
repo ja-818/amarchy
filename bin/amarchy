@@ -19468,7 +19468,7 @@ class Peers:
         self.saved_at[name] = time.time()
         try:
             write_file(PEERS_SEEN / f"{name}.json", json.dumps(
-                {**{k: now.get(k) for k in ("hello", "sessions", "projects", "tasks", "boards", "moved", "archived", "at")}, "on": bool(now.get("on"))}))
+                {**{k: now.get(k) for k in ("hello", "sessions", "projects", "tasks", "boards", "loops", "moved", "archived", "at")}, "on": bool(now.get("on"))}))
         except OSError:
             pass
 
@@ -19507,8 +19507,10 @@ class Peers:
                     self.update(name, on=False, error=why, reconnecting=None)
                 else:
                     self.update(name, reconnecting=lost, error=why)
-                wake.wait(wait)
-                wait = min(wait * 2, 5 if time.time() - lost < PEER_OFF_AFTER else 30)
+                if wake.wait(wait):
+                    wait = min(wait, 5)     # poked: someone's looking at it, so it's seen back soon (never a longer wait)
+                else:
+                    wait = min(wait * 2, 5 if time.time() - lost < PEER_OFF_AFTER else 30)
         finally:
             with self.lock:
                 if self.followed.get(name) is wake:
@@ -19564,6 +19566,7 @@ class Peers:
                                     sessions=[s for s in got.get("sessions") or [] if isinstance(s, dict) and s.get("id")],
                                     projects=got.get("projects") or [], tasks=got.get("tasks") or [],
                                     boards=got.get("boards") if isinstance(got.get("boards"), list) else None,
+                                    loops=got.get("loops") if isinstance(got.get("loops"), dict) else None,
                                     moved=[r for r in got.get("moved") or [] if isinstance(r, dict)
                                            and isinstance(r.get("from"), str) and isinstance(r.get("to"), str)],
                                     archived=got.get("archived") if isinstance(got.get("archived"), dict) else None)
@@ -19590,10 +19593,35 @@ RELAY_BACK = ("Content-Length", "Content-Encoding", "ETag", "Content-Range", "Ac
 
 def peer_state(view):
     """What another machine's board takes of this one: its own chats (never
-    the ones it shows from others), its projects and its agents' tasks."""
+    the ones it shows from others), its projects, its agents' boards and your
+    commitments there (its loops file, what your assistant was told of them)."""
     return {"machine": hello(), "sessions": view.get("sessions") or [], "projects": view.get("projects") or [],
             "tasks": (view.get("today") or {}).get("tasks") or [], "boards": (view.get("today") or {}).get("boards") or [],
+            "loops": {k: (view.get("today") or {}).get(k) for k in ("loops", "sent", "assistant")},
             "moved": view.get("moved") or [], "archived": view.get("archived") or {"count": 0, "by_repo": {}, "sig": "", "days": ARCHIVE_DAYS}}
+
+
+def loops_with(today, theirs):
+    """Your commitments on every machine, as one list: this one's (today, its
+    today_view) and the paired machines' (theirs: [(machine, its "loops")]),
+    each with its machine and the assistant there, who keeps it (a Done or a
+    Follow up is told to that one, there). A line two machines have (the same
+    file, kept on both) is one: this machine's."""
+    loops, sent = list(today.get("loops") or []), dict(today.get("sent") or {})
+    had = {l["key"] for l in loops}
+    for name, d in theirs:
+        if not isinstance(d, dict):
+            continue        # (an older amarchy: it doesn't say)
+        keeper = d.get("assistant") if isinstance(d.get("assistant"), dict) and isinstance(d["assistant"].get("id"), str) else None
+        told = d.get("sent") if isinstance(d.get("sent"), dict) else {}
+        for l in d.get("loops") or []:
+            if not isinstance(l, dict) or not isinstance(l.get("key"), str) or l["key"] in had:
+                continue
+            had.add(l["key"])
+            loops.append({**l, "machine": name, "assistant": keeper})
+            if l["key"] in told:
+                sent[l["key"]] = told[l["key"]]
+    return {"loops": loops, "sent": sent}
 
 
 def boards_of_tasks(tasks):
@@ -19642,6 +19670,7 @@ def board_view(st):
     sessions = list(view.get("sessions") or [])
     tasks = list((view.get("today") or {}).get("tasks") or [])
     boards = list((view.get("today") or {}).get("boards") or [])
+    loops = []      # (the other machines' commitments, each with its machine's name)
     peers = st.peers.snapshot() if getattr(st, "peers", None) else {}
     paired = {m["name"]: m for m in machines_read()} if peers else {}
     for name, p in peers.items():
@@ -19672,6 +19701,7 @@ def board_view(st):
         if not off:     # its boards (an older one's tasks, as boards), each with its machine
             theirs = p.get("boards") if isinstance(p.get("boards"), list) else boards_of_tasks(p.get("tasks") or [])
             boards += [{**x, "machine": name} for x in theirs if isinstance(x, dict) and isinstance(x.get("id"), str)]
+            loops.append((name, p.get("loops")))
     # A cloud machine still being made here (or being removed, or just
     # removed): a row of its own, until it's paired and its own row has it.
     shown = {x["name"] for x in machines}
@@ -19726,7 +19756,7 @@ def board_view(st):
         # Boards too: your assistant's first, then each machine's in its own order.
         order = {id(x): i for i, x in enumerate(boards)}
         boards.sort(key=lambda x: (x.get("role") != "main", x.get("machine") or me, order[id(x)]))
-        board["today"] = {**(view.get("today") or {}), "tasks": tasks, "boards": boards}
+        board["today"] = {**(view.get("today") or {}), "tasks": tasks, "boards": boards, **loops_with(view.get("today") or {}, loops)}
     st.board = (version, board)
     return board
 

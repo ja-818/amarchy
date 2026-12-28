@@ -284,7 +284,8 @@ function rowIn(s, here) {
   return s;
 }
 
-// The board as it came: every chat (and every agent's task) keyed.
+// The board as it came: every chat (every agent's task, the chat and the
+// keeper of every commitment) keyed.
 function boardIn(v) {
   if (!v || !Array.isArray(v.sessions)) return v;
   for (const s of v.sessions) rowIn(s, v.machine);
@@ -294,6 +295,12 @@ function boardIn(v) {
       t.id = `${t.machine}:${t.id}`;
       t.agent = `${t.machine}:${t.agent}`;
     }
+  }
+  for (const l of (v.today && v.today.loops) || []) {
+    if (!l.machine || !v.machine || l.machine === v.machine) continue;
+    const key = (id) => (String(id).includes(":") ? id : `${l.machine}:${id}`);
+    if (l.chat) l.chat = key(l.chat);
+    if (l.assistant) l.assistant = { ...l.assistant, id: key(l.assistant.id) };
   }
   return v;
 }

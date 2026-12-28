@@ -227,6 +227,41 @@ try:
           "and it's off alpha's Tasks")
     beta.amarchy("agents", sid, "off")
 
+    print("another machine's commitments (its loops file)")
+    today = lambda m: m.state().get("today") or {}
+    whats = lambda m: [(l.get("what"), l.get("machine") or "") for l in today(m).get("loops") or []]
+    both = "- [ ] someday · a line both files have\n"
+    (beta.home / "loops.md").write_text("- [ ] 2099-01-05 · Renew the passport · at the consulate\n- [ ] waiting · Ana · the photos · chase 2099-01-06\n" + both)
+    (alpha.home / "loops.md").write_text("- [ ] someday · alpha's own\n" + both)
+    r = beta.amarchy("assistant", sid, "--name", "Beta")
+    check(r.returncode == 0, f"beta's chat made its assistant ({(r.stdout or r.stderr).strip()[:80]})")
+    for m in (alpha, beta):
+        r = m.amarchy("today", "--loops", str(m.home / "loops.md"))
+        check(r.returncode == 0, f"{m.name}'s loops file set ({(r.stdout or r.stderr).strip()[-60:]})")
+    want = [("alpha's own", ""), ("a line both files have", ""), ("Renew the passport · at the consulate", "beta"), ("the photos", "beta")]
+    check(bool(until(lambda: whats(alpha) == want, limit=20)), f"alpha's Todo has beta's too, a line both have once ({whats(alpha)})")
+    check(bool(until(lambda: len(whats(beta)) == 4 and ("alpha's own", "alpha") in whats(beta), limit=20)), f"and beta's has alpha's ({whats(beta)})")
+    theirs = [l for l in today(alpha)["loops"] if l.get("machine") == "beta"]
+    check(all((l.get("assistant") or {}).get("id") == sid and l["assistant"].get("name") == "Beta" for l in theirs), "each with who keeps it, there")
+    check(today(alpha).get("source") == str(alpha.home / "loops.md") and not today(alpha).get("assistant"), "alpha's own file and assistant as they were (none)")
+    check([l for l in today(beta)["loops"] if l.get("machine") == "alpha"][0].get("assistant") is None, "alpha has no assistant: nobody keeps its own")
+    key = alpha.machines()[0]["key"]
+    code, _, st_ = beta.ask("GET", "/api/peer/state", cookie=False, headers=peer())
+    told = [l.get("what") for l in ((st_ or {}).get("loops") or {}).get("loops") or []] if code == 200 else []
+    check(len(told) == 3, f"beta tells a peer its own only, no echo ({code} {told})")
+    key = theirs[0]["key"]
+    code, _, said = alpha.ask("POST", "/api/today/loop", {"key": key, "action": "done", "text": ""})
+    check(code != 200, f"Done asked of alpha: it isn't alpha's ({code})")
+    code, _, said = alpha.ask("POST", "/api/m/beta/api/today/loop", {"key": key, "action": "done", "text": ""})
+    check(code == 200, f"Done through alpha to beta ({code} {said})")
+    check(bool(until(lambda: "Loop done: 2099-01-05 · Renew the passport" in (wt / "got.txt").read_text(), limit=20)), "beta's assistant told to tick it off")
+    check(bool(until(lambda: ((today(alpha).get("sent") or {}).get(key) or {}).get("action") == "done", limit=15)), "and alpha's Todo knows it was told")
+    (beta.home / "loops.md").write_text("- [x] 2099-01-05 · Renew the passport · at the consulate\n")
+    check(bool(until(lambda: whats(alpha) == want[:2], limit=20)), f"ticked there: gone from alpha's ({whats(alpha)})")
+    for m in (alpha, beta):
+        m.amarchy("today", "--loops", "off")
+    beta.amarchy("assistant", "off")
+
     print("the pass-through: REST")
     code, _, direct = beta.ask("GET", f"/api/session/{sid}/composer")
     code2, _, via = alpha.ask("GET", f"/api/m/beta/api/session/{sid}/composer")

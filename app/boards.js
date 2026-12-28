@@ -159,11 +159,13 @@ function boardsLeadRow(b) {
 function boardsLoops(v = app.view) {
   if (!v || !v.today || (!v.today.source && !(v.today.loops || []).length)) return null;
   const p = todayParts(v);
-  const name = (v.today.assistant || {}).name || "your assistant";
+  // Whoever keeps them: your assistant, or each machine's own, the first one's picture on it.
+  const keepers = [...new Map((v.today.loops || []).map((l) => todayKeeper(v, l)).filter(Boolean).map((a) => [a.id, a])).values()];
+  const lead = keepers[0] || v.today.assistant || {}, name = keepers.length > 1 ? keepers.map((a) => a.name).join(" and ") : lead.name || "your assistant";
   const cols = [["Now", [...p.chaseNow, ...p.dueNow], true], ["Waiting on others", p.waiting], ["This week", p.week],
                 ["Further out", p.later], ["Someday", p.someday]];
   return { key: "commitments", id: "commitments", loops: true, title: "Commitments", lead_name: name,
-           lead: (v.today.assistant || {}).id || "", yours: [...p.chaseNow, ...p.dueNow].filter((l) => !todayLoopDone(v, l)).length,      // (not one you said is Done)
+           lead: lead.id || "", yours: [...p.chaseNow, ...p.dueNow].filter((l) => !todayLoopDone(v, l)).length,      // (not one you said is Done)
            columns: cols.map(([n, ls, yours]) => ({ name: n, yours: !!yours, count: ls.length, loops: ls })) };
 }
 
@@ -247,7 +249,7 @@ function boardsLeave() {
 // A board's agent (its key), or "" (your commitments: your assistant).
 function boardsLeadKey(b) {
   if (!b) return "";
-  if (b.loops) { const main = ((app.view && app.view.sessions) || []).find((s) => s.assistant === "main"); return main ? main.id : ""; }
+  if (b.loops) return b.lead;
   return chatKeyOf(b.machine || "", b.lead);
 }
 
@@ -287,7 +289,7 @@ function boardsOpenNodes(v, key) {
     return [uiPageHead({ back, title: "That board is gone" }),
             h("p", { class: "today-note" }, v ? "Its agent took it down, or it isn't one of your agents' any more." : "Connecting…")];
   }
-  const lead = b.loops ? (v.sessions || []).find((s) => s.assistant === "main") : boardsLeadRow(b);
+  const lead = b.loops ? rowOf(b.lead) : boardsLeadRow(b);
   const yours = b.loops ? b.yours : boardsYours(b);
   const whose = b.loops ? `Kept by ${b.lead_name}` : b.title === b.lead_name ? "" : `${b.lead_name}'s`;
   const sub = [whose, yours ? `${yours} for you` : "nothing waits on you"].filter(Boolean).join(" · ");

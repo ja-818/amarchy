@@ -556,7 +556,8 @@ up when it's back. No main machine; any one can be off.
   wide), its notifications on or off, its drafts, the side panel and what's
   folded (the app's own storage). **Per machine on purpose**: when its idle
   chats sleep (its memory), dictation (its model), secrets (its projects'),
-  the loops file (on your assistant's machine), the phones it notifies, its
+  the loops file (on your assistant's machine; its commitments are on every
+  machine's Todo), the phones it notifies, its
   automations, Claude's arguments (`claude-args`). Per chat, as before, on
   its machine: its priority (Now, For later, pinned), seen and unread, its
   name: the same on every board already.

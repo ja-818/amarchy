@@ -55,14 +55,15 @@ function todoOfLoop(v, l) {
   // Its first words are the line; what comes after a " · " is to read, opened.
   const [short, ...more] = l.what.split(" · ");
   const what = chase && l.who ? `${now ? "Follow up with " : ""}${l.who}: ${short}` : short;
-  return { key: `l:${l.key}`, kind: "loop", l, title: what, say: what, note: more.join(" · "), by: todoAssistant(v), late: !!day && todayDay(day) < 0,
+  return { key: `l:${l.key}`, kind: "loop", l, title: what, say: what, note: more.join(" · "), by: todoKeeper(v, l), late: !!day && todayDay(day) < 0,
            when: !day ? (chase && l.since ? `since ${todayAgo(l.since)}` : "") : now ? `asked ${l.since ? todayAgo(l.since) : "a while ago"}` : chase ? `follow up ${todayWhen(day)}` : todayWhen(day),
            until: day ? Date.parse(`${day}T23:59:59`) / 1000 : Infinity, at: 0 };
 }
 
-// Your assistant's row: whoever keeps your commitments (null: nobody).
-function todoAssistant(v) {
-  const a = (v.today || {}).assistant;
+// A commitment's agent, as a row: the assistant that keeps it, on its own
+// machine (null: nobody).
+function todoKeeper(v, l) {
+  const a = todayKeeper(v, l);
   return a ? rowOf(a.id) || { id: a.id, repo: "", assistant: "main", assistant_name: a.name } : null;
 }
 
@@ -109,7 +110,7 @@ function todoDone(x) {
     todayRedraw();
     const back = () => { todayUI.told.delete(l.key); todayRedraw(); };
     return todayUndo(`Done: ${title}`, () => {
-      api("/api/today/loop", { key: l.key, action: "done", text: "" }, { keepalive: true }).catch((e) => { back(); toast(e.message); });
+      todayLoopTell(l, "done", "", { keepalive: true }).catch((e) => { back(); toast(e.message); });
     }, back, TODAY_UNDO, { hide: true });
   }
   const { b, c } = x;

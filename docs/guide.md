@@ -1632,6 +1632,9 @@ keeps), one loop a line:
 - [x] 2026-10-20 · a loop that's done
 ```
 
+The file stays on the machine of the assistant that keeps it; what it says shows on
+every machine paired with it, a line two of them have only once.
+
 ```sh
 amarchy today --loops ~/notes/loops.md   # Today reads your loops from there (Settings → Today too)
 amarchy today --loops off                # no loops file: Today shows your chats only
@@ -1924,6 +1927,8 @@ tab's number is how many there are now.
   is in sight. Under that, folded: **Waiting on others** (who owes you something; the
   day to chase them comes, it's a line on top) and **Someday**. The number never
   counts those.
+- **Several machines**: every machine's Todo has all your commitments, whichever one
+  keeps the loops file. Their buttons go to the assistant that keeps them, there.
 - A commitment's line is the first part of what your loops file says; what follows a
   ` · ` there is its details, shown when you tap it.
 - **One notification for all of it**: a card your agent marks for your phone notifies

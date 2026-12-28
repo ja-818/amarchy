@@ -571,6 +571,13 @@ function todayBlocked(s, { chip = true, lead = null } = {}) {
     actions: [uiButton("See why", () => todayOpen(s), true), uiPreview(s)] });
 }
 
+// Who keeps a commitment: your assistant on the machine whose loops file has
+// it, {id, name} (null: nobody there). What you say about it goes to that one.
+function todayKeeper(v, l) { return (l.machine ? l.assistant : (v.today || {}).assistant) || null; }
+function todayLoopTell(l, action, text = "", opts = undefined) {
+  return api(machinePath(chatKeyOf(l.machine || "", "x"), "/api/today/loop"), { key: l.key, action, text }, opts);
+}
+
 // One of your loops: who (or Due), what (a tap shows all of it), when, and
 // Done, Chase, Ask or New chat for your assistant. A loop whose line names
 // its chat (`(chat <id>)`, written there by your assistant once it started
@@ -578,7 +585,7 @@ function todayBlocked(s, { chip = true, lead = null } = {}) {
 function todayLoop(l, v) {
   const sent = (v.today.sent || {})[l.key] || (todayUI.told.has(l.key) ? { action: todayUI.told.get(l.key) } : null);
   const late = l.kind === "due" ? todayDay(l.due) < 0 : l.chase && todayDay(l.chase) <= 0;
-  const name = (v.today.assistant || {}).name || "your assistant";
+  const keeper = todayKeeper(v, l), name = (keeper || {}).name || "your assistant";
   const when = l.kind === "waiting" ? (l.chase ? `follow up ${todayWhen(l.chase).replace(/^since /, "")}` : l.since ? `since ${todayAgo(l.since)}` : "")
     : l.kind === "due" ? todayWhen(l.due) : "someday";
   const act = async (action, text) => {
@@ -586,7 +593,7 @@ function todayLoop(l, v) {
     todayUI.asking.delete(l.key);
     todayRedraw();
     try {
-      await api("/api/today/loop", { key: l.key, action, text });
+      await todayLoopTell(l, action, text);
       todayUI.askText.delete(l.key);
       toast(action === "done" ? `Told ${name}: done` : action === "chase" ? `${name} drafts the follow-up for you`
           : action === "session" ? `${name} starts a chat for it` : `Sent to ${name}`);
@@ -596,7 +603,7 @@ function todayLoop(l, v) {
       toast(e.message);
     }
   };
-  const can = !!v.today.assistant;
+  const can = !!keeper;
   const open = todayUI.expand.has(l.key);
   const chase = l.kind === "waiting";
   const asking = todayUI.asking.get(l.key);
