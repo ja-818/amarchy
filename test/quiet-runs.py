@@ -232,6 +232,42 @@ r = am.chat_reply(proj)
 check(r["goal"] == "Ship the tour" and r["state"] == "done" and abs(r["at"] - (t0 + 10)) < 1,
       f"Today: its goal stands, and a quiet run didn't move it ({r['goal']!r}, {r['state']}, at {r['at'] - t0:.0f}s)")
 
+# ---- a night of quiet turns behind a question: it still stands, however far back
+asks = "Two posts wait on you.\n\n```choices question=\"Post them?\"\n- Post both | Post both\n- Not yet\n```"
+def night(size):
+    """A question, then a timer's checks that all ended quiet, `size` bytes of them; when each ran."""
+    out, spans, big, n = [user("What waits on me?", t0, "h1"), said(asks, t0 + 10, "a1"), summary(t0 + 10.2, "s1")], [], "x" * 20_000, 0
+    while n * 20_000 < size:
+        t = t0 + 100 + n * 2
+        step = result(t + 0.4, f"n{n}c", f"t{n}")
+        step["message"]["content"][0]["content"] = big
+        out += [user(sent_quiet, t + 0.05, f"n{n}a"), tool(t + 0.2, f"n{n}b", f"t{n}"), step, said("NO_REPLY", t + 0.6, f"n{n}d"), summary(t + 0.7, f"n{n}e")]
+        spans.append({"since": t, "until": t + 0.65, "what": sent_quiet, "note": ""})
+        n += 1
+    return out, spans
+kept_f, kept_spans = f.read_text(), (am.QUIET_TURNS / "fire-fire.jsonl").read_text()
+for size, words in [(300_000, "300 KB"), (900_000, "900 KB"), (3_000_000, "3 MB")]:
+    ls, spans = night(size)
+    for fresh in (True, False):
+        am._replies.clear(); am._said.clear(); am._quiet.clear()
+        if not fresh:       # read before the night began, then again after it
+            f.write_text("\n".join(json.dumps(l) for l in ls[:3]) + "\n")
+            am.write_file(am.QUIET_TURNS / "fire-fire.jsonl", "")
+            check(am.chat_reply(fs)["asks"] and am.last_words(fs, deep=True)["said"], "the question, before the night")
+        f.write_text("\n".join(json.dumps(l) for l in ls) + "\n")
+        am.write_file(am.QUIET_TURNS / "fire-fire.jsonl", "".join(json.dumps(e) + "\n" for e in spans))
+        r, w = am.chat_reply(fs), am.last_words(fs, deep=True)
+        how = f"{words} of quiet turns after it, " + ("the app just started" if fresh else "read before")
+        check([q["question"] for q in r["asks"]] == ["Post them?"], f"{how}: its question still stands ({r['asks']!r})")
+        check(w["said"].startswith("Two posts wait on you.") and len(w["stamps"]) == 1, f"{how}: the list's words, and what's new ({w['said'][:40]!r}, {len(w['stamps'])})")
+# You answer it: gone, whatever comes behind.
+f.write_text("\n".join(json.dumps(l) for l in [*ls[:3], user("Post both", t0 + 20, "h2"), *ls[3:]]) + "\n")
+am._replies.clear()
+check(am.chat_reply(fs)["asks"] == [], "answered before that night: not asked again")
+f.write_text(kept_f)
+am.write_file(am.QUIET_TURNS / "fire-fire.jsonl", kept_spans)
+am._replies.clear(); am._said.clear(); am._quiet.clear()
+
 # ---- the turn under way: nothing of it until it ends
 f.write_text("\n".join(json.dumps(l) for l in lines[:3]) + "\n")
 conv = am.AppConversation(fs)
