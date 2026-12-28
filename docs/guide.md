@@ -1920,9 +1920,12 @@ tab's number is how many there are now.
   line, however many wait ("Post board: 4 for review"), with **Open**: the board.
 - **What's due comes first**, then the one that's been there longest. The first has
   its **Work with** lit: start there.
-- Under it, folded: **Later** (your commitments with a day further on), **Waiting on
-  others** (who owes you something; the day to chase them comes, it's a line on top)
-  and **Someday**. The number never counts those.
+- Under it, **Later**: your commitments with a day further on, open, so what's coming
+  is in sight. Under that, folded: **Waiting on others** (who owes you something; the
+  day to chase them comes, it's a line on top) and **Someday**. The number never
+  counts those.
+- A commitment's line is the first part of what your loops file says; what follows a
+  ` · ` there is its details, shown when you tap it.
 - **One notification for all of it**: a card your agent marks for your phone notifies
   you once, whoever put it up, and opens Todo; the next one goes after you've looked
   there. An agent's row and number are only for what it wrote to you.

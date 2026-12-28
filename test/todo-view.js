@@ -3,8 +3,8 @@
 // task add), a board of cards that go through steps (one line, however many
 // wait, that opens it), and your commitments due (the loops file). Each has
 // Done, or Open, and Work with <agent>; no card has buttons of its own there.
-// The tab counts the lines for now; Later, Waiting on others and Someday
-// folded under them. None of it is on Agents: no dot, no count, for a card.
+// The tab counts the lines for now; under them Later, open, and Waiting on
+// others and Someday, folded. None of it is on Agents: no dot, no count, for a card.
 // A tap on a line opens it (its note, its links, its board) and sends
 // nothing. Done: off, with Undo; Undo and nothing was sent; else its agent is
 // told and the card is done, or your assistant ticks the commitment off.
@@ -221,7 +221,7 @@ const LOOPS = (bill) => `# Open loops
 
 - [ ] ${day(0)} · ${bill} · nudge ${day(0).slice(5)}
 - [ ] waiting · Telnyx · the account review · since ${day(-9).slice(5)} · chase ${day(-1).slice(5)}
-- [ ] ${day(20)} · Renew the passport · nudge ${day(15).slice(5)}
+- [ ] ${day(20)} · Renew the passport · the old one and two photos · nudge ${day(15).slice(5)}
 - [ ] waiting · The gym · an answer to the complaint · since ${day(-3).slice(5)} · chase ${day(6).slice(5)}
 - [ ] someday · Learn to sail
 `;
@@ -303,7 +303,7 @@ async function run(browser, base, layout) {
     check(where, s.rows.every((r) => r.face), "each with its agent's face");
     check(where, s.rows[0].when === "asked 9 days ago" && /^[78] min left$/.test(s.rows[1].when) && /^4[345] min left$/.test(s.rows[2].when) && s.rows[3].when === "today" && !s.rows[4].when && !s.rows[5].when,
       `when, for the ones that have one (${s.rows.map((r) => r.when).join(" | ")})`);
-    check(where, JSON.stringify(s.sections) === JSON.stringify([["Now", "6", null], ["Later", "1", false], ["Waiting on others", "1", false], ["Someday", "1", false]]), `under them, folded: Later, Waiting on others, Someday (${JSON.stringify(s.sections)})`);
+    check(where, JSON.stringify(s.sections) === JSON.stringify([["Now", "6", null], ["Later", "1", true], ["Waiting on others", "1", false], ["Someday", "1", false]]), `under them: Later, open; Waiting on others and Someday, folded (${JSON.stringify(s.sections)})`);
     const fit = await page.evaluate(FIT, `${NOW} .tcard`);
     check(where, fit.n === 6 && !fit.over && !fit.out && !fit.tall, `everything in its line and the screen (${JSON.stringify(fit)})`);
     const color = await page.evaluate((s) => getComputedStyle(document.querySelector(`${s} .tcard-what`)).color, NOW);
@@ -388,12 +388,19 @@ async function run(browser, base, layout) {
     await page.click(".ui-page-back");
     check(where, await until(page, () => !boardsUI.open && board.tab === "todo") && await has(line("b:posts")), "Back: Todo again");
 
-    // Under them, folded: open one, its lines.
-    await page.click(".today-home-todo .today-todo-later summary");
-    check(where, await until(page, () => [...document.querySelectorAll(".today-home-todo .today-todo-later .tcard-what")].some((t) => t.offsetParent && t.textContent === "Renew the passport")), "Later, opened: its line");
+    // Under them: Later, open: its line, the rest of what it says once it's opened.
+    check(where, await until(page, () => [...document.querySelectorAll(".today-home-todo .today-todo-later .tcard-what")].some((t) => t.offsetParent && t.textContent === "Renew the passport")), "Later: its line, only what to do");
+    const passport = ".today-home-todo .today-todo-later .tcard", more = () => page.evaluate((s) => (document.querySelector(`${s} .tcard-text`) || {}).textContent || "", passport);
+    check(where, !(await more()), "not the rest of what it says");
+    await page.click(`${passport} .tcard-head`);
+    check(where, await until(page, (s) => ((document.querySelector(`${s} .tcard-text`) || {}).textContent || "").trim() === "the old one and two photos", passport), `opened: the rest (${await more()})`);
     await shot("later");
+    await page.click(`${passport} .tcard-head`);
     await page.click(".today-home-todo .today-todo-later summary");
-    check(where, await until(page, () => uiState.open.get("todo-later") === false), "and shut again");
+    const laterOpen = (want) => until(page, (w) => document.querySelector(".today-home-todo .today-todo-later").open === w && uiState.open.get("todo-later") === w, want);
+    check(where, await laterOpen(false), "folded by you: it stays so");
+    await page.click(".today-home-todo .today-todo-later summary");      // (kept for the next theme too)
+    check(where, await laterOpen(true), "and open again");
 
     // The keys: Tab goes round.
     const at = () => page.evaluate(() => board.tab);

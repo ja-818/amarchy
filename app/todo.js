@@ -8,8 +8,9 @@
 // <agent>, which opens that agent's chat and sends it "Let's work on: <the
 // line>", so what's on your list turns into a conversation in a tap. No card
 // has a look or buttons of its own here; a tap on a line only opens it, to
-// read all of it. Later, who you wait on and someday are under it, folded:
-// the tab counts what's for now, never those.
+// read all of it. Later is under it, open, so what's coming is in sight; who
+// you wait on and someday are under that, folded. The tab counts what's for
+// now, never those.
 
 const TODO_SAID = 160;      // how much of a line your message to its agent says
 
@@ -51,8 +52,10 @@ function todoOfBoard(b) {
 function todoOfLoop(v, l) {
   const chase = l.kind === "waiting", day = l.kind === "due" ? l.due : chase ? l.chase || "" : "";
   const now = chase && day && todayDay(day) <= 0;
-  const what = chase && l.who ? `${now ? "Follow up with " : ""}${l.who}: ${l.what}` : l.what;
-  return { key: `l:${l.key}`, kind: "loop", l, title: what, say: what, by: todoAssistant(v), late: !!day && todayDay(day) < 0,
+  // Its first words are the line; what comes after a " · " is to read, opened.
+  const [short, ...more] = l.what.split(" · ");
+  const what = chase && l.who ? `${now ? "Follow up with " : ""}${l.who}: ${short}` : short;
+  return { key: `l:${l.key}`, kind: "loop", l, title: what, say: what, note: more.join(" · "), by: todoAssistant(v), late: !!day && todayDay(day) < 0,
            when: !day ? (chase && l.since ? `since ${todayAgo(l.since)}` : "") : now ? `asked ${l.since ? todayAgo(l.since) : "a while ago"}` : chase ? `follow up ${todayWhen(day)}` : todayWhen(day),
            until: day ? Date.parse(`${day}T23:59:59`) / 1000 : Infinity, at: 0 };
 }
@@ -139,7 +142,7 @@ function todoRow(x, first = false) {
     body: open ? todoMore(x) : [], actions });
   card.dataset.todo = x.key;
   card.querySelector(".tcard-head").setAttribute("aria-expanded", String(open));
-  card.todayData = JSON.stringify([x.key, x.title, x.when, x.late, open, first, here, todoName(x), (x.by || {}).picture, x.c || null, (x.b || {}).columns || null]);
+  card.todayData = JSON.stringify([x.key, x.title, x.note || "", x.when, x.late, open, first, here, todoName(x), (x.by || {}).picture, x.c || null, (x.b || {}).columns || null]);
   return card;
 }
 
@@ -147,7 +150,7 @@ function todoRow(x, first = false) {
 // (its comments, its text to edit) for the ones that have one; a commitment,
 // all of them (#/b/commitments: Follow up, Ask, a chat for one).
 function todoMore(x) {
-  const c = x.kind === "card" ? x.c : null;
+  const c = x.kind === "card" ? x.c : null, note = c ? c.note : x.note;
   const chat = x.l && x.l.chat && rowOf(x.l.chat);
   const more = [
     ...((c && c.links) || []).map((l) => h("a", { class: "tbtn task-link", href: l.url, target: "_blank", rel: "noopener", title: l.url,
@@ -156,7 +159,7 @@ function todoMore(x) {
     x.l ? uiButton("All commitments", () => boardsGo("commitments"), false, "quiet") : null,
     c && !x.b.legacy ? uiButton("Open its board", () => boardsGo(x.b.key), false, "quiet") : null].filter(Boolean);
   return [c && c.block ? boardsBlock(x.b, c) : null,
-          c && c.note ? h("div", { class: "tcard-text", html: md(c.note) }) : null,
+          note ? h("div", { class: "tcard-text", html: md(note) }) : null,
           more.length ? h("div", { class: "todo-more" }, ...more) : null];
 }
 
@@ -166,9 +169,9 @@ function homeTodoPart(home) {
   const loops = (ls) => ls.filter((l) => !todayLoopDone(v, l)).map((l) => todoOfLoop(v, l));
   const nodes = [now.length ? uiSection("todo-now", "Now", { count: now.length }, now.map((x, i) => todoRow(x, i === 0)))
     : h("div", { class: "today-clear home-none" }, h("span", {}, glyph("check"), " Nothing to do. What an agent needs from you shows here."))];
-  for (const [kind, title, ls] of [["todo-later", "Later", [...p.week, ...p.later]], ["todo-waiting", "Waiting on others", p.waiting], ["todo-someday", "Someday", p.someday]]) {
+  for (const [kind, title, ls, fold] of [["todo-later", "Later", [...p.week, ...p.later], true], ["todo-waiting", "Waiting on others", p.waiting, false], ["todo-someday", "Someday", p.someday, false]]) {
     const rows = loops(ls);
-    nodes.push(uiSection(kind, title, { count: rows.length, fold: false }, rows.map((x) => todoRow(x))));
+    nodes.push(uiSection(kind, title, { count: rows.length, fold }, rows.map((x) => todoRow(x))));
   }
   return h("div", { class: "home-part today-home-todo" }, ...nodes.filter(Boolean));
 }
