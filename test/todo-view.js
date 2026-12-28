@@ -321,6 +321,29 @@ async function run(browser, base, layout) {
     const [tab] = await Promise.all([ctx.waitForEvent("page", { timeout: 5000 }).catch(() => null), page.evaluate((s) => document.querySelector(`${s} .todo-more a`).click(), line(keyOf(ids.a)))]);
     check(where, !!tab && tab.url() === POST, `Open post: a new tab (${tab && tab.url()})`);
     if (tab) await tab.close();
+    // A link to one of the app's own chats: that chat, in place, no new tab.
+    let tabs = 0; const opened = () => { tabs += 1; }; ctx.on("page", opened);
+    const went = await page.evaluate(() => { const id = app.view.sessions[0].id; openLink(`${location.origin}/#/s/${encodeURIComponent(id)}`); return id; });
+    check(where, await until(page, (id) => location.hash === `#/s/${encodeURIComponent(id)}` && !!document.querySelector(".chat-conv"), went) && !tabs, "a link to a chat of the app's own opens it in place");
+    ctx.off("page", opened);
+    await page.goBack();
+    check(where, await has(`${line(keyOf(ids.a))} .tcard-text`), "and back is Todo, as it was");
+    // The bar in one row on the narrowest phone, every tab with two digits.
+    if (layout === "phone") {
+      const size = page.viewportSize();
+      await page.setViewportSize({ width: 360, height: size.height });
+      const bar = await page.evaluate(() => {
+        const tabs = [...document.querySelectorAll(".board-head-in .ui-tabs .control")];
+        const kept = tabs.map((t) => t.innerHTML);
+        for (const t of tabs) { let n = t.querySelector(".tab-count"); if (!n) t.append(n = Object.assign(document.createElement("span"), { className: "tab-count" })); n.textContent = "14"; }
+        const top = (e) => Math.round(e.getBoundingClientRect().top);
+        const r = { tops: [...tabs, document.querySelector(".board-new-btn")].map(top), cut: tabs.some((t) => t.scrollWidth > t.clientWidth + 1) };
+        tabs.forEach((t, i) => { t.innerHTML = kept[i]; });
+        return r;
+      });
+      check(where, new Set(bar.tops).size === 1 && !bar.cut, `three tabs with two digits and the +: one row at 360 (${JSON.stringify(bar)})`);
+      await page.setViewportSize(size);
+    }
     await page.click(`${line(keyOf(ids.a))} .tcard-head`);
     check(where, await has(`${line(keyOf(ids.a))} .tcard-text`, false), "a tap again shuts it");
 

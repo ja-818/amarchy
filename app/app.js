@@ -700,8 +700,19 @@ function follow(href, target) {
   a.remove();
 }
 
-// Called from a click (or a key), so the browser lets it open something.
+// A place of this app's own (a chat, #/s/<id>; a board, #/b/<key>), if a link is to one.
+function ownPlace(uri) {
+  try {
+    const u = new URL(uri, location.href);
+    return u.origin === location.origin && u.hash.startsWith("#/") ? u.hash : null;
+  } catch (e) { return null; }
+}
+
+// Called from a click (or a key), so the browser lets it open something. A
+// link to one of the app's own chats goes there in place.
 function openLink(uri) {
+  const own = ownPlace(uri);
+  if (own) return go(own);
   const url = outward(uri);
   if (!url) return;
   const b = linkBrowser();

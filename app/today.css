@@ -85,7 +85,13 @@
   .board-new .new-title { margin: auto; }      /* (centred across too: as wide as its words, app.css) */
   .board-starting { padding-top: 6px; }
 }
-@media (max-width: 520px) { .board-head-in { column-gap: 6px; } }
+@media (max-width: 520px) {
+  .board-head-in { column-gap: 6px; }
+  /* Three tabs, two digits each, and New chat's +: one row on the narrowest phone. */
+  .board-head-in .ui-tabs { flex: 1 1 0; min-width: 0; }
+  .board-head-in .ui-tabs .control { flex: 1 1 auto; padding: 0 5px; gap: 4px; }
+  .board-head-in .tab-count { min-width: 16px; padding: 1px 4px; }
+}
 /* The phone's (no keys to show; the search at 16px: less, and iOS zooms in on it). */
 body:not(.desk) .board-search input { font-size: 16px; }
 body:not(.desk) .ui-key, body:not(.desk) .ui-search-key { display: none; }
