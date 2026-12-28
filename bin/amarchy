@@ -73,6 +73,7 @@ Sessions:
   amarchy list --all [--compact]        this machine's, then every paired machine's, each with its machine
                                         (one that doesn't answer: as last seen, machine_off)
   amarchy close [id] [--force]          close a session (current one if no id); --force discards uncommitted changes
+  amarchy close <id> --dismiss          one that couldn't close (its card says why) stays: that off its card
   amarchy close <machine>:<id> [--force]
                                         the same for a chat on another machine of yours (amarchy machines), closed
                                         there as here: its preview stopped first, refused with uncommitted changes
@@ -5170,8 +5171,89 @@ def conversation_lines(s, width):
 
 # ------------------------------------------------------------------ close
 
-def dirty(path):
-    return bool(sh("git", "status", "--porcelain", cwd=path).stdout.strip())
+def own_worktree(path):
+    """Whether path is a worktree git still knows: not what's left of one, nor
+    a folder inside some other repository."""
+    top = sh("git", "rev-parse", "--show-toplevel", cwd=path)
+    return top.returncode == 0 and os.path.realpath(top.stdout.strip()) == os.path.realpath(path)
+
+
+def uncommitted(s):
+    """What deleting a session's worktree would lose: its uncommitted files, a
+    line each, as git status says them. When git can't tell, that's a line
+    too: never taken for nothing. One still being set up has none (its
+    files may be half checked out)."""
+    path = Path(s["path"])
+    if s.get("setup") or not path.is_dir():
+        return []
+    if not own_worktree(path):
+        return leftover_files(s)
+    r = sh("git", "status", "--porcelain", cwd=path)
+    return r.stdout.splitlines() if r.returncode == 0 else [last_line(r, "git status failed")]
+
+
+def leftover_files(s):
+    """uncommitted, for a folder git no longer knows as a worktree (its delete
+    was cut short, or its project was cloned again): compared with its branch
+    (its base, when that's gone) in an index of its own. What's missing went
+    with that delete; what's changed or new, and not ignored, is work."""
+    path, repo_dir = Path(s["path"]), WORK / s["repo"]
+    git_dir = sh("git", "rev-parse", "--absolute-git-dir", cwd=repo_dir)
+    with tempfile.TemporaryDirectory(prefix="amarchy-left-") as tmp:
+        env = {**os.environ, "GIT_DIR": git_dir.stdout.strip(), "GIT_WORK_TREE": str(path), "GIT_INDEX_FILE": f"{tmp}/index"}
+
+        def git(*args, input=None):
+            return subprocess.run(["git", *args], cwd=path, env=env, input=input, capture_output=True, text=True)
+
+        if git_dir.returncode == 0 and any(ref and git("read-tree", ref).returncode == 0
+                                           for ref in (f"refs/heads/{s.get('branch') or ''}", s.get("base"))):
+            # A .gitignore the delete took is read from the index, once it's marked as not in the folder.
+            rules = git("ls-files", "-z", "--", ".gitignore", "**/.gitignore").stdout
+            git("update-index", "-z", "--skip-worktree", "--stdin", input=rules)
+            r = git("status", "--porcelain")
+            if r.returncode == 0:
+                return [l for l in r.stdout.splitlines() if l[1:2] not in (" ", "D")]
+    # Nothing to compare it with: any file in it may be work.
+    return next(([f"?? {f}"] for _, _, files in os.walk(path) for f in files), [])
+
+
+TRASH = ".trash"        # beside a project's worktrees: the deleted ones, until their files are gone
+
+
+def worktree_drop(repo_dir, path):
+    """Take a worktree away (its caller checked nothing in it is lost): moved
+    into TRASH in one step, for trash_empty to delete. `git worktree remove`
+    deletes file by file: stopped halfway (the app restarting for an update
+    stops what it started), it left a folder git wouldn't remove again, and
+    its chat came back each time it was completed. Returns why it couldn't,
+    or None."""
+    if path.exists():
+        if (path / ".git").is_dir():
+            return "its folder is a repository of its own, not a worktree"
+        if own_worktree(path) and Path(sh("git", "rev-parse", "--absolute-git-dir", cwd=path).stdout.strip(), "locked").exists():
+            return "its worktree is locked (git worktree unlock)"
+        trash = path.parent / TRASH
+        try:
+            trash.mkdir(exist_ok=True)
+            path.chmod(path.stat().st_mode | 0o700)
+            path.rename(trash / f"{path.name}-{time.time_ns()}")
+        except OSError as e:
+            return f"its folder couldn't be moved away ({e.strerror or e})"
+    sh("git", "worktree", "prune", cwd=repo_dir)
+    return None
+
+
+def trash_empty(folders=None):
+    """Delete what worktree_drop moved away: in these TRASH folders, or in every
+    project's (as the app starts: what a restart left half deleted)."""
+    for folder in WORKTREES.glob(f"*/{TRASH}") if folders is None else folders:
+        for d in list(folder.iterdir()) if folder.is_dir() else ():
+            r = sh("rm", "-rf", "--one-file-system", "--", str(d))
+            if d.exists():      # folders it may not write in (Go's module cache is read-only)
+                sh("chmod", "-R", "u+rwX", "--", str(d))
+                r = sh("rm", "-rf", "--one-file-system", "--", str(d))
+            if d.exists():
+                print(f"amarchy: couldn't delete all of {d}: {last_line(r, 'something in it stays')}", file=sys.stderr, flush=True)
 
 
 PREVIEW_LEFT = "its preview is still running: "     # (one of them, with several)
@@ -5187,8 +5269,7 @@ def close(sid, force=False):
     s = session(sid)
     if not s:
         return None
-    path = Path(s["path"])
-    if path.exists() and dirty(path) and not force:
+    if not force and uncommitted(s):
         return "uncommitted changes"
     # Its preview stopped, and nothing of it left behind (its service, a
     # process on one of its ports): else it stays open, to stop that first.
@@ -5200,18 +5281,14 @@ def close(sid, force=False):
     # The file waits in CLOSING until reap is done with it.
     archive_save(s)
     CLOSING.mkdir(parents=True, exist_ok=True)
-    keep = {k: v for k, v in s.items() if k not in VIEW_FIELDS}
+    keep = {k: v for k, v in s.items() if k not in VIEW_FIELDS and k != "close_error"}
     if force:
         keep["force"] = True
     write_file(CLOSING / f"{sid}.json", json.dumps(keep))
     (SESSIONS / f"{sid}.json").unlink(missing_ok=True)
     (STATUS / sid).unlink(missing_ok=True)
     mark_seen(sid)
-    mission_done(s)
-    try:
-        mission_tell(s, closed=True)
-    except Exception as e:      # (its agent not told never stops the close)
-        print(f"amarchy: couldn't tell {s.get('by')} its mission was completed: {e}", file=sys.stderr)
+    mission_merges(s)       # your score, at once; that it's completed, once it is (reap)
     detach([ENTRY, "reap", sid])
     return None
 
@@ -5229,25 +5306,42 @@ def mission_log(rec):
         print(f"amarchy: couldn't write down the mission: {e}", file=sys.stderr)
 
 
-def mission_done(s):
-    """A chat closed (completed), from the app or amarchy close alike: written
-    down, with how many merges of its work there were. Only merges count
-    toward your score (merge_scan writes each down as it happens); a chat
-    completed without one closes without counting. Your assistant's and
-    your agents' (they live on), and a worktree still being set up, aren't
-    missions at all."""
+def mission_task(s):
+    """What a chat being closed is about, for its mission's records."""
+    try:
+        return session_task(s, "")
+    except Exception:
+        return s.get("title") or ""
+
+
+def mission_merges(s, **how):
+    """One more look at the merges of a chat being closed, before its worktree
+    goes: here only (at once), or fresh=True, GitHub's too."""
     if s.get("setup") or is_agent(s):
         return
     try:
-        task = session_task(s, "")
-    except Exception:
-        task = s.get("title") or ""
-    try:
-        merge_scan([{**s, "task": task}], use_gh=False)       # one just merged here, before it's gone
+        merge_scan([{**s, "task": mission_task(s)}], **(how or {"use_gh": False}))
     except Exception as e:
-        print(f"amarchy: couldn't look for its merges: {e}", file=sys.stderr)
+        print(f"amarchy: couldn't look at {s['id']}'s merges: {e}", file=sys.stderr)
+
+
+def mission_done(s):
+    """A chat closed (completed), from the app or amarchy close alike: written
+    down once it's gone (reap; one that couldn't close isn't completed), with
+    how many merges of its work there were, and the agent whose mission it
+    was told. Only merges count toward your score (merge_scan writes each
+    down as it happens); a chat completed without one closes without
+    counting. Your assistant's and your agents' (they live on), and a
+    worktree still being set up, aren't missions at all."""
+    if s.get("setup") or is_agent(s):
+        return
+    task = mission_task(s)
     n = len((merges_read().get(s["id"]) or {}).get("merges") or [])
     mission_log({"id": s["id"], "repo": s.get("repo", ""), "task": task, "created": s.get("created"), "merged": n})
+    try:
+        mission_tell({**s, "task": task}, closed=True)
+    except Exception as e:      # (its agent not told never stops the close)
+        print(f"amarchy: couldn't tell {s.get('by')} its mission was completed: {e}", file=sys.stderr)
 
 
 # ---- merges: what counts
@@ -6093,6 +6187,8 @@ def cmd_reap(sid):
         return 0
     force = bool(s.pop("force", False))
     path = Path(s["path"])
+    # (Its close was cut short between the two files: out of the list all the same.)
+    (SESSIONS / f"{sid}.json").unlink(missing_ok=True)
     # Its background sessions (/bg) would go on working in a worktree that's gone.
     stop_background(s, only_idle=False)
     pane, term = host_pane(s), term_pane(s)
@@ -6100,10 +6196,11 @@ def cmd_reap(sid):
     host_stop(s)
     repo_dir = WORK / s["repo"]
 
-    def keep_open():
-        # Back in the list rather than lost.
+    def keep_open(why):
+        # Back in the list rather than lost, its card saying why (close_error).
+        print(f"amarchy: couldn't close {sid}: {why}", file=sys.stderr)
         archive_drop(sid)
-        save_session(s)
+        save_session({**s, "close_error": {"error": why, "at": int(time.time())}})
         f.unlink(missing_ok=True)
         (CLOSING / f"{sid}.lock").unlink(missing_ok=True)
         return 1
@@ -6114,48 +6211,54 @@ def cmd_reap(sid):
     if installed_from(path) and (repo_dir / "install.sh").exists():
         put = sh(str(repo_dir / "install.sh"), "--force", cwd=repo_dir)
         if put.returncode != 0:
-            print(f"amarchy: couldn't close {sid}: amarchy runs from it, and putting it back on {repo_dir} "
-                  f"failed ({last_line(put, 'install.sh failed')})", file=sys.stderr)
-            return keep_open()
+            return keep_open(f"amarchy runs from it, and putting it back on {repo_dir} failed ({last_line(put, 'install.sh failed')})")
     # What its Claude started in the background (a dev server) outlives its
     # tmux, and would go on running from a worktree that's gone.
     stop_leftovers(path, scopes)
     # One more look at its merges, GitHub's too (a pull request merged a
     # moment before you completed it), while its worktree is still there.
-    if not s.get("setup") and not is_agent(s):
-        try:
-            merge_scan([{**s, "task": session_task(s, "")}], fresh=True)
-        except Exception as e:
-            print(f"amarchy: couldn't look at {sid}'s merges: {e}", file=sys.stderr)
-    removed = sh("git", "worktree", "remove", *(["--force"] if force else []), str(path), cwd=repo_dir)
-    sh("git", "worktree", "prune", cwd=repo_dir)
-    if path.exists() and removed.returncode != 0:
-        # Changed after close looked (something still running wrote to it).
-        print(f"amarchy: couldn't close {sid}: {last_line(removed, 'git worktree remove failed')}", file=sys.stderr)
-        return keep_open()
+    mission_merges(s, fresh=True)
+    if s.get("setup"):
+        sh("git", "worktree", "unlock", str(path), cwd=repo_dir)    # (locked while git was still making it)
+    # Changed after close looked (something still running wrote to it)?
+    why = "it has uncommitted changes" if not force and uncommitted(s) else worktree_drop(repo_dir, path)
+    if why:
+        return keep_open(why)
     had_branch = sh("git", "rev-parse", "--verify", "--quiet", f"refs/heads/{s['branch']}",
                     cwd=repo_dir).returncode == 0
     if had_branch:
         sh("git", "branch", "-d", s["branch"], cwd=repo_dir)    # kept when it isn't merged
+    mission_done(s)
     shutil.rmtree(claude_dir(sid), ignore_errors=True)
     for x in (PREVIEWS / f"{sid}.json", PREVIEWS / f"{sid}.log", MOVES / f"{sid}.gate"):
         x.unlink(missing_ok=True)
     set_trust(path, False)
     f.unlink(missing_ok=True)
     (CLOSING / f"{sid}.lock").unlink(missing_ok=True)
+    trash_empty([path.parent / TRASH])      # closed by now, however long its files take
     return 0
+
+
+def close_dismiss(sid):
+    """What kept a chat from closing, read: off its card. False with no such chat."""
+    s = session(sid)
+    if s and s.pop("close_error", None):
+        save_session(s)
+    return bool(s)
 
 
 def cmd_close(args):
     """amarchy close [id] [--force]; <machine>:<id>, or <id> --on <machine>:
     a chat on another machine of yours (close_on). The id is the one word
     that isn't an option, wherever it is (--force first never makes it this
-    chat)."""
-    force, on, rest = False, None, []
+    chat). <id> --dismiss: why it didn't close, off its card."""
+    force, dismiss, on, rest = False, False, None, []
     it = iter(args)
     for a in it:
         if a == "--force":
             force = True
+        elif a == "--dismiss":
+            dismiss = True
         elif a == "--on" or a.startswith("--on="):
             on = a.split("=", 1)[1] if "=" in a else next(it, None)
             if not on:
@@ -6166,6 +6269,10 @@ def cmd_close(args):
         print(usage("close"), file=sys.stderr)
         return 1
     sid = rest[0] if rest else None
+    if dismiss:
+        if force or on or not sid or ":" in sid:
+            return fail("amarchy close <id> --dismiss: one of this machine's chats, and nothing else")
+        return 0 if close_dismiss(sid) else fail(f"No session {sid!r}")
     if sid and ":" in sid:
         where, _, sid = sid.rpartition(":")
         if on and on != where:
@@ -12913,7 +13020,7 @@ def app_closing(s):
     its worktree, and what it runs in the background that would stop
     halfway (a test run, a helper; not a dev server, which only serves)."""
     path = Path(s["path"])
-    changes = len(sh("git", "status", "--porcelain", cwd=path).stdout.splitlines()) if path.is_dir() else 0
+    changes = len(uncommitted(s))
     tasks = live_tasks(agent_live(s["id"])) if engine(s) == "chat" else []
     runs, _ = background_runs(tasks, background_sessions(s))
     # Its previews stop too (and are checked gone: the close itself says if one isn't).
@@ -20610,7 +20717,7 @@ def move_pack(s, rec, files, secrets, out):
     convs = move_conversations(s)
     undo = rec.get("undo") or {}
     keep = {k: v for k, v in s.items() if k not in VIEW_FIELDS and k not in ("setup", "prompt", "previews", "preview",
-                                                                            "status", "moving", "move_error")}
+                                                                            "status", "moving", "move_error", "close_error")}
     stamp = lambda f: f.stat().st_mtime if f.exists() else None
     manifest = {
         "version": 1, "move": rec["move"], "from": {"machine": machine_name(), "id": sid, "label": machine_label()},
@@ -20806,9 +20913,12 @@ def move_drop(s, m, answer, rec):
         head = move_git(path, "rev-parse", "HEAD").stdout.strip()
         safe = all(e in carried for e in left) and head in (undo.get("pushed"), undo.get("head") if not undo.get("wip") else None,
                                                              answer.get("commit"))
-        removed = sh("git", "worktree", "remove", *(["--force"] if safe and left else []), str(path), cwd=repo_dir)
-        if path.exists() and removed.returncode != 0:
-            notes.append(f"its folder stays at {path} on {machine_label()}: {last_line(removed, 'git worktree remove failed')}")
+        why = "git doesn't know it as a worktree any more" if not own_worktree(path) \
+            else "it has changes that didn't go with it" if left and not safe else worktree_drop(repo_dir, path)
+        if why:
+            notes.append(f"its folder stays at {path} on {machine_label()}: {why}")
+        else:
+            trash_empty([path.parent / TRASH])
     sh("git", "worktree", "prune", cwd=repo_dir)
     branch = (rec.get("undo") or {}).get("branch") or s["branch"]
     tip = sh("git", "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}", cwd=repo_dir).stdout.strip()
@@ -26265,6 +26375,9 @@ def app_handler(st, users, address):
                 with lock:
                     why = put_to_sleep(s)
                 return self.error(409, f"It stays awake: {why}") if why else self.send(200, {})
+            if what == "close" and data.get("dismiss") is True:       # why it didn't close, read
+                close_dismiss(s["id"])
+                return self.send(200, {})
             if what == "close":
                 # Uncommitted work goes only when the phone said so, having
                 # been told about it (app_closing); else it asks again.
@@ -27085,6 +27198,7 @@ def app_serve():
     st.sync.start()
     threading.Thread(target=outbox_tend, args=(st,), daemon=True).start()     # what waits for a machine, sent once it's back
     threading.Thread(target=app_watch, args=(st,), daemon=True).start()
+    threading.Thread(target=trash_empty, daemon=True).start()     # closed chats' files a restart left half deleted
     threading.Thread(target=search_warm, args=(st,), daemon=True).start()     # the home's search, ready
     threading.Thread(target=app_merges, args=(st,), daemon=True).start()      # each chat's merges: your score
     threading.Thread(target=move_tend_loop, args=(st,), daemon=True).start()  # moves cut short (see "moving a chat")

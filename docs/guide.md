@@ -1609,7 +1609,10 @@ COMPLETE**, how many you've merged today (never how many are left), a short
 fanfare (not when your chimes are off), and **Next mission**. Undo stays under it.
 
 What you answer, allow or close goes after a few
-seconds with **Undo** at the bottom of the screen, so a slip costs nothing. A chat you
+seconds with **Undo** at the bottom of the screen, so a slip costs nothing. A close
+goes at once if you leave the app meanwhile. One that can't finish (something wrote
+to its worktree as it closed) comes back by itself, its card saying **Didn't close**
+and why, and isn't counted as completed; **OK** takes that off. A chat you
 open from the board comes back to the board once you send it something. Held down
 on the phone (a right click on a computer), a chat's card opens its menu: pin, for later,
 name, commands, **Complete mission**.
@@ -2256,6 +2259,7 @@ amarchy codex install | check         install or update codex / ask it which mod
 amarchy codex env [KEY=VALUE...] [--unset KEY] [--clear]   what codex runs with (~/.config/amarchy/codex.env)
 amarchy list [--compact]              sessions as JSON, in list order (task, age, agent, engine...)
 amarchy close [id] [--force]          close a session (the current one if no id); --force discards uncommitted changes
+amarchy close <id> --dismiss          one that couldn't close (its card says why) stays: that off its card
 amarchy close <machine>:<id> [--force]   the same for a chat on another machine of yours (or <id> --on <machine>)
 amarchy rename <title>                name the current session
 amarchy rename --id <id> <title>      the same for another; --reset goes back to the name from Claude's title

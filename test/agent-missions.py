@@ -209,30 +209,32 @@ check(am.MISSION_AGENT_TOLD.is_dir() is False and not am.MISSION_AGENT_TOLD.exis
       and json.loads(am.MISSION_TOLD.read_text())["reminder"] == "2026-11-28", "mended on its own (the app's start)")
 leftover()
 
-# Completed (closed): told so, merged or not (a file where the folder goes
-# never stops it: it used to stop the close halfway, before its reap).
+# Completed (closed): told so once it's gone (its reap: test/close.py), merged
+# or not (a file where the folder goes never stops it).
 am.preview_close = lambda s: []
 reaped = []
 am.detach = lambda argv: reaped.append(argv)
-am.mission_done = lambda s: None
 check(faked(lambda: am.close("proj-b")) is None and reaped and reaped[-1][-2:] == ["reap", "proj-b"], f"you complete his mission: closed, reaped ({reaped})")
+check(len(sent) == 4, "not told before it's gone (it may not close)")
+faked(lambda: am.mission_done(b))
 check(not am.MISSION_AGENT_TOLD.is_file(), "the file gone there too")
 check(len(sent) == 5 and "completed your mission" in sent[-1]["argv"][4] and "proj-b" in sent[-1]["argv"][4] and "not merged" in sent[-1]["argv"][4] and sent[-1]["argv"][3] == "gilfoyle-gilfoyle",
       f"completed: Gilfoyle told, not merged ({len(sent)}: {sent[-1]['argv'][4] if sent else ''})")
-check(faked(lambda: am.close("proj-a")) is None and len(sent) == 5, "a chat of yours completed: no one told")
+a = am.session("proj-a")
+check(faked(lambda: am.close("proj-a")) is None and faked(lambda: am.mission_done(a)) is None and len(sent) == 5, "a chat of yours completed: no one told")
 
 # Telling him failing never stops the close.
 mk("proj-d", "proj", by="gilfoyle-gilfoyle")
-real_tell, reaped[:] = am.mission_tell, []
+d = am.session("proj-d")
+real_tell = am.mission_tell
 def broken(s, closed=False):
     raise OSError("disk gone")
 am.mission_tell = broken
 err = io.StringIO()
 with redirect_stderr(err):
-    r = am.close("proj-d")
+    r = am.mission_done(d)
 am.mission_tell = real_tell
-check(r is None and reaped and reaped[-1][-2:] == ["reap", "proj-d"] and "disk gone" in err.getvalue(),
-      f"telling him failed: closed and reaped all the same, said in the log ({reaped}, {err.getvalue()!r})")
+check(r is None and "disk gone" in err.getvalue(), f"telling him failed: it goes on all the same, said in the log ({err.getvalue()!r})")
 
 if failed:
     print(f"\n{len(failed)} failed:\n  " + "\n  ".join(failed))

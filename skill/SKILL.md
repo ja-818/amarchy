@@ -413,7 +413,8 @@ dev server). Restart the terminal (`amarchy run`) so the user sees the result to
   refuses while something still holds one of its ports (it says what: stop that,
   or `amarchy preview --clear --id <id>` if it isn't that chat's), then stops every
   process still running from that worktree (dev servers started in the background too),
-  removes the worktree, and refuses if it has uncommitted changes. Never add
+  removes the worktree, and refuses if it has uncommitted changes. One that can't
+  finish closing comes back to the list, its card saying why. Never add
   `--force` without explicit approval: it discards them. A chat on another
   machine (one you started with `new --on`): `amarchy close <machine>:<id>` (or
   `amarchy close <id> --on <machine>`), with the same care, done there.
