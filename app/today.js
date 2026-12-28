@@ -587,9 +587,9 @@ function todayLoop(l, v) {
   const act = async (action, text) => {
     todayUI.told.set(l.key, action);
     todayUI.asking.delete(l.key);
-    // A task done is a mission too: celebrated, and on your score.
-    const done = action === "done" ? [{ id: `task:${l.key}`, task: l.what }] : null;
-    if (done) missionComplete(done, l.what, { task: true });
+    // One done is a quest cleared: its XP (quests.js); back as it was if it doesn't reach your assistant.
+    const card = [...document.querySelectorAll(`.tcard[data-loop-key="${CSS.escape(l.key)}"]`)].find((x) => x.offsetParent);
+    const unquest = action === "done" ? questGain({ id: `loop:${l.key}`, gain: `quest:loop:${l.key}`, title: l.what, xp: l.xp || 0, from: card }) : questLeaves(`loop:${l.key}`);
     todayRedraw();
     try {
       await api("/api/today/loop", { key: l.key, action, text });
@@ -598,7 +598,7 @@ function todayLoop(l, v) {
           : action === "session" ? `${name} starts a chat for it` : `Sent to ${name}`);
     } catch (e) {
       todayUI.told.delete(l.key);
-      if (done) { missionUndo(done); document.querySelectorAll(".mission").forEach((x) => x.remove()); }
+      unquest();
       todayRedraw();
       toast(e.message);
     }
@@ -649,6 +649,7 @@ function todayLoop(l, v) {
       h("button", { class: "tbtn", type: "button", title: `Tell ${name} what to do about it`, onclick: () => ask("ask") }, `Ask ${name}…`),
       chat ? openChat : h("button", { class: "tbtn loop-chat", type: "button", title: `${name} starts a chat just for this, with its brief`, onclick: () => ask("session") }, "New chat…"),
       uiButton("Done", () => act("done"), !chase && late, "loop-done")] });
+  card.dataset.loopKey = l.key;
   if (todayLoopDone(v, l)) card.classList.add("loop-told");      // (off your move: tasks.js boardNextYours)
   return card;
 }
@@ -746,7 +747,7 @@ async function todayComplete(s) {
 
 // ---- mission complete: what closing a chat feels like
 //
-// The chat reached its goal, and you closed it (or a task's Done): your
+// The chat reached its goal, and you closed it: your
 // theme's colors burst over your wallpaper, a tick lands, MISSION COMPLETE in
 // big letters (DAILY GOAL when it gets you there, ALL CLEAR when nothing else
 // needs you or waits to be completed), what it earned (a combo, a record, a
@@ -853,7 +854,7 @@ function missionMoment({ cls = "", mark = "check", kicker, title, earned = [], e
   const nextBtn = h("button", { class: "tbtn primary mission-next", type: "button", onclick: (e) => { e.stopPropagation(); done(); } }, next);
   const el = h("div", { class: `mission${cls ? ` ${cls}` : ""}`, role: "status", "aria-live": "polite", onclick: () => { el.remove(); missionNextBadge(); } }, burst,
     h("div", { class: "mission-card" },
-      h("div", { class: "mission-tick" }, glyph(mark)),
+      typeof mark === "string" ? h("div", { class: "mission-tick" }, glyph(mark)) : mark,
       h("div", { class: "mission-kicker" }, kicker),
       h("div", { class: "mission-title" }, title),
       earned.length ? h("div", { class: "mission-earned" }, ...earned) : null,
@@ -870,27 +871,28 @@ function missionMoment({ cls = "", mark = "check", kicker, title, earned = [], e
   return el;
 }
 
-// ss: what was completed (chats' rows, or a task as {id: "task:<key>", task}); title: what to call them.
+// ss: what was completed (chats' rows); title: what to call them.
 // Only merges count (they're on your score as they happen): a merged chat
 // completed is a mission complete, its moment with your day's merges; one
-// closed without a merge, and a task done, only a quiet one saying it doesn't count.
-function missionComplete(ss, title, { task = false } = {}) {
+// closed without a merge, only a quiet one saying it doesn't count. (A
+// commitment kept is a quest: quests.js.)
+function missionComplete(ss, title) {
   const m = missionsNow();
   const rows = ss.map((s) => rowOf(s.id) || s);
-  const merged = task ? [] : rows.filter((s) => s.merged);
+  const merged = rows.filter((s) => s.merged);
   const left = app.view ? Math.max(0, todayCount(app.view)) : 0;
   // Done ones still to complete count too: all clear is nothing needs you and nothing's left to complete.
   const gone = new Set(ss.map((s) => s.id));
   const more = app.view ? todayParts(app.view).done.filter((s) => !gone.has(s.id) && !isAgent(s)).length : 0;
-  const clear = !task && left === 0 && more === 0;
+  const clear = left === 0 && more === 0;
   if (clear) api("/api/missions/clear").catch(() => {});
   // (What's left, as the Projects tab counts it.)
   const inNow = homeTabCount(app.view, "projects");
   const after = inNow ? `${inNow} left in Now` : clear ? "nothing else needs you" : "Now is empty";
   if (!merged.length) {
     if (navigator.vibrate) try { navigator.vibrate(15); } catch (e) { /* not here */ }
-    missionMoment({ cls: "unmerged", kicker: task ? "Commitment kept" : "Closed", title, bits: 0, stay: 2200,
-      stats: [task ? "Commitments don't count: only merges do" : ss.length > 1 ? "Not merged: they don't count" : "Not merged: it doesn't count", after].filter(Boolean).join(" · "),
+    missionMoment({ cls: "unmerged", kicker: "Closed", title, bits: 0, stay: 2200,
+      stats: [ss.length > 1 ? "Not merged: they don't count" : "Not merged: it doesn't count", after].filter(Boolean).join(" · "),
       next: left || more ? "Next mission →" : "Keep going →" });
     return todayRedraw();
   }
@@ -1536,7 +1538,7 @@ function todayRedraw(changed = true) {
   if (changed) todayUI.version++;
   for (const box of document.querySelectorAll(".today")) todayFill(box);
   if (typeof modeButtons === "function") modeButtons();      // the tabs' counts
-  if (typeof boardPanesDraw === "function") boardPanesDraw();      // an agent's board beside its chat (boards.js)
+  if (typeof boardPanesDraw === "function") boardPanesDraw();      // an agent's quests beside its chat (quests.js)
   if (typeof boardsSeen === "function") boardsSeen();      // a board open in the home's place: seen (boards.js)
   if (typeof chatHeadRedraw === "function") chatHeadRedraw();      // its Board's dot, on the open chat's bar (app.js)
   if (typeof markWaiting === "function") markWaiting();      // the page's title, the icon's badge (manage.js)

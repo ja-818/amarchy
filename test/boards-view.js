@@ -4,13 +4,13 @@
 // Projects your project's chat, none of the cards): every agent's row,
 // Jaken's and Fireship's, his with a dot (what he put up), and
 // how many are yours: no Waiting on you, no Board on a row, no post
-// drawn there. His row opens his chat with his boards beside it: on a
-// computer the side panel's Board, open by itself; on the phone Chat |
-// Board, on the board (what's new is a card); and the dot goes. Boards on
-// its bar (lit while they show, a dot while they don't) toggles them: no
-// list of his two to pick from, both are there,
-// each with its count, every card of yours on it (a post drawn as X shows
-// it, its picture from its agent's machine) and Open. On a card there:
+// drawn there. His row opens his chat with its quests (what his boards have
+// for you, quests-view.js has the game of it): on a computer left of the
+// chat, by themselves; on the phone a strip over it, a tap opens them. And
+// the dot goes. Quests on its bar (lit while they show, a dot while they
+// don't) toggles them: one card is the main quest (a post drawn as X shows
+// it, its picture from its agent's machine), up to three more are side
+// quests, a tap makes one the main; no count anywhere. On a card there:
 // Comment (to its agent as your own message, "About “<card>” (board, card):
 // ...", and on its thread; the agent's revision and answer there, the card
 // lit "Answered"); Approve (the card ticks and goes, Undo; then it's in
@@ -24,8 +24,8 @@
 // no spelling marks, X's count live: past 280 said quietly, nothing red),
 // Done, and the approval gone, the card back in review; Discard asking why
 // first, the reason in the message; a card you add in For review (its
-// box), Fireship told. Back: his chat again (on a computer his boards
-// still beside it). There again: the pencil (the caret at the text's end),
+// box), Fireship told. Back: his chat again (his quests
+// still there). There again: the pencil (the caret at the text's end),
 // Esc putting it back, the board drawn again as you type not drawn under
 // you, the board's check refusing what you wrote (kept, Put it back), a tap
 // elsewhere saving it (nothing sent), Approve (approved by you of its exact
@@ -272,29 +272,30 @@ const SHAPE = () => {
            cards: box.querySelectorAll(".tcard.k-bcard").length, groups: box.querySelectorAll(".ui-group, .ui-faces").length, filter: !!box.querySelector(".today-summary .ui-filter") };
 };
 
-// What an agent's boards beside its chat show (the pane: sel), the same way.
+// What an agent's quests show (the pane: sel), the same way: the main one's
+// card, the side ones, and the way to each whole board.
 const PANE_SHAPE = (sel) => {
   const text = (el) => (el ? el.textContent.trim() : "");
   const pane = document.querySelector(sel);
   if (!pane) return null;
-  return [...pane.querySelectorAll(".tsec[data-board]")].map((s) => ({ board: s.dataset.board, title: text(s.querySelector(".tsec-title")),
-    count: text(s.querySelector(".tsec-count")), open: text(s.querySelector(".bpane-open")),
-    cards: [...s.querySelectorAll(".tcard.k-bcard")].map((c) => ({ title: text(c.querySelector(".tcard-title")), pill: text(c.querySelector(".tpill")).replace(/\d+ min left/, "N min left"),
+  const c = pane.querySelector(".quest-main .tcard.k-bcard");
+  return { giver: text(pane.querySelector(".quest-giver h2")), boards: [...pane.querySelectorAll(".quest-board")].map(text),
+    main: c && { title: text(c.querySelector(".tcard-title")), pill: text(c.querySelector(".tpill")).replace(/\d+ min left/, "N min left"),
       post: !!c.querySelector(".xpost"), buttons: [...c.querySelectorAll(".tcard-actions .tbtn")].map((b) => b.textContent.trim()),
       tools: [...c.querySelectorAll(".bcard-tools .bcard-tool")].map((b) => b.getAttribute("aria-label") || ""),
-      thread: [...c.querySelectorAll(".ui-thread-item")].map((x) => x.textContent.trim()) })),
-    more: [...s.querySelectorAll(".bsec-more")].map(text) }));
+      thread: [...c.querySelectorAll(".ui-thread-item")].map((x) => x.textContent.trim()) },
+    sides: [...pane.querySelectorAll(".quest-side-title > span")].map(text) };
 };
 
-// What's yours, beside an agent's chat (pane: its sel): the post board's own
-// count in its head there, how many the app knows are yours in all, and no
-// count on the chat's bar; the home's tab, when it's there, counts agents, not cards. want: some of them,
-// whether they're that.
+// What's yours, as the app knows it: Fireship's posts among his quests, and
+// all of yours; no count said beside his chat or on its bar; the home's tab,
+// when it's there, counts agents, not cards. want: some of them, whether
+// they're that.
 const COUNTS = ({ pane, want = null }) => {
   const n = (sel) => (document.querySelector(sel) || {}).textContent || "";
-  const got = { pane: n(`${pane} .tsec[data-board="posts"] .tsec-count`), yours: todayCount(app.view), elsewhere: document.querySelectorAll(".head-board .tab-count").length,
-    tab: n('.board-switch [data-tab="agents"] .tab-count') };
-  return want ? !got.elsewhere && (!got.tab || got.tab === String(app.view.sessions.filter((s) => s.assistant && s.news).length)) && Object.entries(want).every(([k, v]) => got[k] === v) : got;
+  const got = { posts: questsOf(rowOf("fireship-fireship")).filter((q) => q.b && q.b.key === "posts").length, yours: todayCount(app.view),
+    said: document.querySelectorAll(`.head-quests .tab-count, ${pane} .tab-count, ${pane} .tsec-count`).length, tab: n('.board-switch [data-tab="agents"] .tab-count') };
+  return want ? !got.said && (!got.tab || got.tab === String(app.view.sessions.filter((s) => s.assistant && s.news).length)) && Object.entries(want).every(([k, v]) => got[k] === v) : got;
 };
 
 const shapes = {};
@@ -344,52 +345,52 @@ async function run(browser, base, layout) {
   await p.click('.board-switch [data-tab="agents"]');
   check(where, await until(p, (dot) => board.tab === "agents" && !!document.querySelector(dot) && !document.querySelector(".today-home-projects"), DOT), "Agents again: his dot still there (you only looked at the list)");
 
-  // His row: Fireship's chat, his boards beside it. Wide, the side panel's
-  // Board, open by itself; on the phone Chat | Board, on the board (what's
-  // new is a card). Boards toggles them: no list of his two to pick from.
-  const PANE = layout === "wide" ? ".sidepanel .board-pane" : ".view > .board-pane:not([hidden])";
+  // His row: Fireship's chat and his quests. Wide, left of it, by themselves;
+  // on the phone the main one a strip over the chat, a tap opens them all.
+  // Quests on its bar toggles them.
+  const wide = layout === "wide";
+  const PANE = wide ? ".quest-panel .board-pane" : ".view > .board-pane:not([hidden])";
   const inPane = (key) => `${PANE} .tcard.k-bcard[data-card="${ids[key]}"]`;
   const counts = () => p.evaluate(COUNTS, { pane: PANE });
-  const headBoard = () => p.evaluate(() => { const b = document.querySelector(".head-board"); return b ? [b.textContent.trim(), b.classList.contains("on")] : null; });
+  const headQuests = () => p.evaluate(() => { const b = document.querySelector(".head-quests"); return b ? [b.textContent.trim(), b.classList.contains("on")] : null; });
+  // Its card there: the main quest, or a tap on its side quest makes it that.
+  const quest = async (key) => {
+    if (!await p.$(inPane(key))) await p.click(`${PANE} .quest-side:has-text("${show(key).title}")`);
+    return until(p, (sel) => !!document.querySelector(sel), inPane(key));
+  };
+  // Every quest shown there, the main one first.
+  const shown = () => p.evaluate(PANE_SHAPE, PANE).then((q) => (q ? [q.main && q.main.title, ...q.sides].filter(Boolean) : []));
   await p.click(`${ROW("fireship-fireship")} .tcard-head`);
-  check(where, await until(p, (pane) => (app.desk ? desk.current === "fireship-fireship" && sideTab() === "board" : app.session && app.session.id === "fireship-fireship" && app.session.mode === "board")
-    && !!document.querySelector(`${pane} .tcard.k-bcard`), PANE, 10000), `his row: Fireship's chat, his boards beside it by themselves (${await p.evaluate(() => here())})`);
-  check(where, await until(p, () => { const b = document.querySelector(".head-board"); return !!b && b.textContent.trim() === "Boards" && b.classList.contains("on") && !b.querySelector(".tab-count, .ui-news"); }),
-    `Boards on its bar, lit: no count, no dot while they show (${JSON.stringify(await headBoard())})`);
-  check(where, await until(p, () => !app.view.sessions.find((x) => x.id === "fireship-fireship").news), "nothing new from him any more: his chat's open");
-  if (layout === "wide") {
-    await p.click(".head-board");
-    check(where, await until(p, () => sideTab() === null && !document.querySelector(".head-board").classList.contains("on") && !document.querySelector(".sidepanel .board-pane .tcard")
-      && !!document.querySelector(".head-board .ui-news") && !document.querySelector(".head-board .tab-count")), "Boards: the panel closed, a dot on it (something there is yours to do), no count");
-    check(where, await p.evaluate(() => !document.querySelector(".ui-dropdown")), "no list of his boards to pick from");
-    await p.click(".head-board");
-    check(where, await until(p, (pane) => sideTab() === "board" && !!document.querySelector(`${pane} .tcard.k-bcard`), PANE), "Boards again: open again");
+  if (wide) {
+    check(where, await until(p, (pane) => desk.current === "fireship-fireship" && !!document.querySelector(`${pane} .tcard.k-bcard`), PANE, 10000), `his row: Fireship's chat, his quests left of it by themselves (${await p.evaluate(() => here())})`);
   } else {
-    check(where, await p.evaluate(() => app.session.chat.el.hidden), "the phone: his boards in the chat's place");
-    await p.click(".head-board");
-    check(where, await until(p, () => app.session.mode === "chat" && !app.session.chat.el.hidden && !document.querySelector(".view > .board-pane:not([hidden])")
-      && !document.querySelector(".head-board").classList.contains("on") && !!document.querySelector(".head-board .ui-news") && !document.querySelector(".head-board .tab-count")),
-      "Boards: the chat, a dot on it (something there is yours to do), no count");
-    check(where, await p.evaluate(() => !document.querySelector(".ui-dropdown")), "no list of his boards to pick from");
-    await p.click(".head-board");
-    check(where, await until(p, (pane) => app.session.mode === "board" && !!document.querySelector(`${pane} .tcard.k-bcard`)
-      && document.querySelector(".head-board").classList.contains("on") && app.session.chat.el.hidden, PANE), "Boards again: his boards");
+    check(where, await until(p, () => app.session && app.session.id === "fireship-fireship" && app.session.mode === "chat" && !app.session.chat.el.hidden && !!document.querySelector(".quest-strip"), null, 10000),
+      "his row: Fireship's chat, his main quest a strip over it");
+    await p.click(".quest-strip");
+    check(where, await until(p, (pane) => app.session.mode === "quests" && app.session.chat.el.hidden && !!document.querySelector(`${pane} .tcard.k-bcard`), PANE), "a tap on it: his quests in the chat's place");
   }
-  // Both his boards, each with its count and Open, every card of yours on it.
-  await until(p, (pane) => document.querySelectorAll(`${pane} .tsec[data-board="posts"] .tcard.k-bcard`).length === 4, PANE);
+  check(where, await until(p, () => { const b = document.querySelector(".head-quests"); return !!b && b.textContent.trim() === "Quests" && b.classList.contains("on") && !b.querySelector(".tab-count, .ui-news"); }),
+    `Quests on its bar, lit: no count, no dot while they show (${JSON.stringify(await headQuests())})`);
+  check(where, await until(p, () => !app.view.sessions.find((x) => x.id === "fireship-fireship").news), "nothing new from him any more: his chat's open");
+  await p.click(".head-quests");
+  check(where, await until(p, (pane) => !document.querySelector(`${pane} .tcard`) && (app.desk || app.session.mode === "chat") && !document.querySelector(".head-quests").classList.contains("on")
+    && !!document.querySelector(".head-quests .ui-news") && !document.querySelector(".head-quests .tab-count"), PANE), "Quests: put away, a dot on it (something there is yours to do), no count");
+  check(where, await p.evaluate(() => !document.querySelector(".ui-dropdown")), "no list of his boards to pick from");
+  await p.click(".head-quests");
+  check(where, await until(p, (pane) => !!document.querySelector(`${pane} .tcard.k-bcard`) && document.querySelector(".head-quests").classList.contains("on"), PANE), "Quests again: there again");
+  // Both his boards' cards: his task (it has a date) the main quest, three posts beside it, the fourth not said.
+  await until(p, (pane) => document.querySelectorAll(`${pane} .quest-side`).length === 3, PANE);
   const pane = await p.evaluate(PANE_SHAPE, PANE);
-  const sec = (k) => (pane || []).find((s) => s.board === k) || { cards: [] };
-  check(where, pane && pane.map((s) => s.board).join() === "fireship-fireship,posts" && pane.every((s) => s.open === "Open"),
-    `both his boards there, his own and the post board, each with Open (${JSON.stringify(pane && pane.map((s) => [s.board, s.title, s.count, s.open]))})`);
-  check(where, sec("fireship-fireship").count === "1" && sec("fireship-fireship").cards.map((c) => c.title).join() === TASK && sec("fireship-fireship").cards[0].pill === "N min left",
-    `his own: his task, how long it has left (${JSON.stringify(sec("fireship-fireship"))})`);
-  check(where, sec("posts").title === "Post board" && sec("posts").count === "4" && sec("posts").cards.map((c) => c.title).join("|") === POSTS.map((x) => x[1]).join("|")
-    && !sec("posts").more.length, `the post board: every post of yours (4), not the first three and "1 more" (${JSON.stringify(sec("posts").cards.map((c) => c.title))} ${sec("posts").more})`);
-  check(where, sec("posts").cards.every((c) => c.buttons.join() === "Approve,Discard" && c.post),
-    `each drawn as X shows it, with Approve and Discard (${JSON.stringify(sec("posts").cards.map((c) => [c.title, c.post, c.buttons]))})`);
-  check(where, await p.evaluate((pane) => !!document.querySelector(`${pane} .tcard.k-bcard .xpost img[src*='/media?src=']`), PANE), "a post's picture, from its agent's machine");
+  check(where, pane && pane.main && pane.main.title === TASK && pane.main.pill === "N min left", `his task, how long it has left, the main quest (${JSON.stringify(pane && pane.main)})`);
+  check(where, pane && pane.sides.join("|") === POSTS.slice(0, 3).map((x) => x[1]).join("|") && pane.boards.length === 2 && pane.boards[1] === "Post board",
+    `three posts the side quests, the way to each whole board (${JSON.stringify(pane && [pane.sides, pane.boards])})`);
+  check(where, await until(p, COUNTS, { pane: PANE, want: { posts: 4, yours: 5 } }), `the app knows of all four, and says no count (${JSON.stringify(await counts())})`);
+  check(where, await quest("fs-012"), "a side quest tapped: the main one, its card there");
+  const post = (await p.evaluate(PANE_SHAPE, PANE)).main;
+  check(where, post.post && post.buttons.join() === "Approve,Discard", `drawn as X shows it, with Approve and Discard (${JSON.stringify(post)})`);
+  check(where, await until(p, (pane) => !!document.querySelector(`${pane} .tcard.k-bcard .xpost img[src*='/media?src=']`), PANE), "a post's picture, from its agent's machine");
   await p.screenshot({ path: path.join(SHOTS, `${where}-pane.png`), fullPage: false });
-  shapes[`${where} pane`] = pane;
+  shapes[`${where} pane`] = await p.evaluate(PANE_SHAPE, PANE);
 
   // Comment, beside the chat: to Fireship as your own message, on the card's thread.
   await p.click(`${inPane("fs-012")} .bcard-comment`);
@@ -418,9 +419,9 @@ async function run(browser, base, layout) {
   await p.click(`${inPane("fs-012")} .tcard-actions .tbtn >> text=Approve`);
   check(where, await until(p, (sel) => !document.querySelector(sel), inPane("fs-012")), "Approve beside the chat: the card goes");
   check(where, await until(p, () => /Approve/.test((document.querySelector(".toast") || {}).textContent || "")), "with an Undo");
-  // (What's yours, counted: in the post board's head beside the chat, on Boards on its bar, on the Agents tab.)
-  check(where, await until(p, COUNTS, { pane: PANE, want: { pane: "3", yours: 4 } }),
-    `one less: the post board 3 for you there, 4 of his in all, none on his bar (${JSON.stringify(await counts())})`);
+  // (What's yours, as the app knows it: no count of it beside the chat.)
+  check(where, await until(p, COUNTS, { pane: PANE, want: { posts: 3, yours: 4 } }),
+    `one less: 3 posts for you, 4 of his in all, no count said (${JSON.stringify(await counts())})`);
   for (let i = 0; i < 60 && cli(["board", "approved", "posts", "fs-012"]).rc !== 0; i++) await sleep(200);
   const ok = cli(["board", "approved", "posts", "fs-012", "--json"]);
   const a = JSON.parse(ok.out || "{}");
@@ -433,6 +434,7 @@ async function run(browser, base, layout) {
 
   // The board's check: a post with BANNED in it can't be approved.
   cli(["board", "card", "posts", "--key", "fs-014", "--xpost", "-"], { input: "Your agents keep boards now. BANNED words get caught." });
+  await quest("fs-014");
   await until(p, (sel) => /BANNED/.test((document.querySelector(sel) || {}).textContent || ""), inPane("fs-014"));
   await p.click(`${inPane("fs-014")} .tcard-actions .tbtn >> text=Approve`);
   check(where, await until(p, () => /BANNED is a banned word/.test((document.querySelector(".toast") || {}).textContent || ""), null, 12000),
@@ -441,7 +443,7 @@ async function run(browser, base, layout) {
   check(where, cli(["board", "approved", "posts", "fs-014"]).rc === 1, "not approved");
 
   // Open: the whole board, in the home's place.
-  await p.click(`${PANE} .tsec[data-board="posts"] .bpane-open`);
+  await p.click(`${PANE} .quest-board >> text=Post board`);
   check(where, await until(p, () => !!document.querySelector(".board-today .ui-kanban") && here() === "#/b/posts" && boardsUI.open === "posts"
     && document.querySelectorAll(".ui-kanban-col .tcard.k-bcard").length === 4), "Open: the post board, whole (#/b/posts), its posts in its columns (three in For review, one in Ready to post)");
   const head = await p.evaluate(() => {
@@ -574,21 +576,18 @@ async function run(browser, base, layout) {
   shapes[`${where} board`] = await p.evaluate(SHAPE);
   await p.screenshot({ path: path.join(SHOTS, `${where}-board-after.png`), fullPage: false });
 
-  // Back: his chat again (wide, his boards beside it still; the phone, his boards, where Open was).
+  // Back: his chat again (wide, his quests left of it still; the phone, his quests, where the board was opened).
   await p.click(".ui-page-back");
-  check(where, await until(p, () => /fireship-fireship/.test(here()) && !!document.querySelector(".head-board") && !boardsUI.open
+  check(where, await until(p, () => /fireship-fireship/.test(here()) && !!document.querySelector(".head-quests") && !boardsUI.open
     && (app.desk ? desk.current : app.session && app.session.id) === "fireship-fireship"), `Back: his chat again (${await p.evaluate(() => here())})`);
-  if (layout === "wide") {
-    check(where, await until(p, (pane) => sideTab() === "board" && !!document.querySelector(`${pane} .tcard.k-bcard`), PANE), "his boards beside it still");
-  } else {
-    check(where, await until(p, (pane) => app.session.mode === "board" && !!document.querySelector(`${pane} .tcard.k-bcard`)
-      && document.querySelector(".head-board").classList.contains("on"), PANE), "the phone: back on his boards (Chat | Board, where Open was)");
-  }
+  check(where, await until(p, (pane) => (app.desk || app.session.mode === "quests") && !!document.querySelector(`${pane} .tcard.k-bcard`)
+    && document.querySelector(".head-quests").classList.contains("on"), PANE), "his quests there still");
   // What you did there, here too: the edited post back in review, the one you added, the discarded one gone.
-  check(where, await until(p, (pane) => [...document.querySelectorAll(`${pane} .tsec[data-board="posts"] .tcard.k-bcard .tcard-title`)].map((t) => t.textContent).sort().join("|")
-    === ["Agents: stop babysitting", "Omarchy: amarchy blends in", "Boards: comment on a post", "Thread: our launch week"].sort().join("|"), PANE),
-    `beside the chat: the edited post back, the one you added; not the discarded one (${await p.evaluate((pane) => [...document.querySelectorAll(`${pane} .tsec[data-board="posts"] .tcard.k-bcard .tcard-title`)].map((t) => t.textContent).sort().join("|"), PANE)})`);
-  check(where, await until(p, COUNTS, { pane: PANE, want: { pane: "4", yours: 5 } }), `4 for you there, 5 in all, none on his bar (${JSON.stringify(await counts())})`);
+  const left = () => p.evaluate(() => questsOf(rowOf("fireship-fireship")).filter((q) => q.b && q.b.key === "posts").map((q) => q.title).sort().join("|"));
+  await until(p, COUNTS, { pane: PANE, want: { posts: 4 } });
+  check(where, await left() === ["Agents: stop babysitting", "Omarchy: amarchy blends in", "Boards: comment on a post", "Thread: our launch week"].sort().join("|") && (await shown()).length === 4,
+    `the edited post back, the one you added; not the discarded one (${await left()}, shown: ${JSON.stringify(await shown())})`);
+  check(where, await until(p, COUNTS, { pane: PANE, want: { posts: 4, yours: 5 } }), `4 posts for you, 5 in all, no count said (${JSON.stringify(await counts())})`);
 
   // Its text in place, beside the chat: the pencil, the caret at its end;
   // Esc puts it back; the board's check refusing what you wrote, in its
@@ -597,6 +596,7 @@ async function run(browser, base, layout) {
   // card) isn't drawn under you: the box, the keys and your words stay.
   const BEFORE = (show("fs-014").block || {}).body;
   const EDITED = "Your agents keep boards now.\nComment on a card, and the agent revises it.";
+  await quest("fs-014");
   await p.click(`${inPane("fs-014")} .bcard-edit-btn`);
   check(where, await until(p, (sel) => { const f = document.activeElement; return f.matches(`${sel} textarea.xpost-edit`) && f.selectionStart === f.value.length; }, inPane("fs-014")),
     "the pencil beside the chat: the post's text, the caret at its end");
@@ -614,7 +614,7 @@ async function run(browser, base, layout) {
   await sleep(600);
   check(where, await p.evaluate((sel) => { const f = document.activeElement; return f.matches(`${sel} textarea.xpost-edit`) && f.value === "BANNED words get caught."; }, inPane("fs-014")),
     "the board changed while you type: not drawn under you, the keys and your words where they were");
-  await p.click(`${PANE} .tsec-head`);
+  await p.click(`${PANE} .quest-giver h2`);
   check(where, await until(p, (sel) => /Lint: BANNED is a banned word/.test((document.querySelector(`${sel} .bpost-bar.bad`) || {}).textContent || "")
     && (document.querySelector(`${sel} .xpost-edit`) || {}).value === "BANNED words get caught.", inPane("fs-014")),
     "left: the board's check refuses it, in its words; what you wrote stays");
@@ -626,7 +626,7 @@ async function run(browser, base, layout) {
     { sel: inPane("fs-014"), was: BEFORE }), "Put it back: as it was");
   await tapText(p, layout, inPane("fs-014"), "boards", 0);
   await p.fill(`${inPane("fs-014")} .xpost-edit`, "BANNED again.");
-  await p.click(`${PANE} .tsec-head`);
+  await p.click(`${PANE} .quest-giver h2`);
   check(where, await until(p, (sel) => !!document.querySelector(`${sel} .bpost-bar.bad`), inPane("fs-014")), "refused again");
   await p.click(`${inPane("fs-014")} .xpost-edit`);
   check(where, await until(p, (sel) => document.activeElement.matches(`${sel} .xpost-edit`) && !document.querySelector(`${sel} .bpost-bar.bad`)
@@ -634,7 +634,7 @@ async function run(browser, base, layout) {
   await p.fill(`${inPane("fs-014")} .xpost-edit`, EDITED);
   check(where, await p.evaluate(({ sel, n }) => (document.querySelector(`${sel} .xpost-count`) || {}).textContent === `${n}/280`, { sel: inPane("fs-014"), n: EDITED.length }),
     `X's count, live (${EDITED.length}/280)`);
-  await p.click(`${PANE} .tsec-head`);
+  await p.click(`${PANE} .quest-giver h2`);
   for (let i = 0; i < 50 && (show("fs-014").block || {}).body !== EDITED; i++) await sleep(200);
   const edited2 = show("fs-014");
   check(where, edited2.block && edited2.block.body === EDITED && edited2.column === "For review", `a tap elsewhere: saved, in For review (${JSON.stringify({ body: edited2.block && edited2.block.body, column: edited2.column })})`);
@@ -657,7 +657,7 @@ async function run(browser, base, layout) {
   // (the board's check let it through).
   await p.click(`${inPane("fs-014")} .tcard-actions .tbtn >> text=Approve`);
   check(where, await until(p, (sel) => !document.querySelector(sel), inPane("fs-014")), "Approve beside the chat: the card goes");
-  check(where, await until(p, COUNTS, { pane: PANE, want: { pane: "3", yours: 4 } }), `3 for you there, 4 in all, none on his bar (${JSON.stringify(await counts())})`);
+  check(where, await until(p, COUNTS, { pane: PANE, want: { posts: 3, yours: 4 } }), `3 posts for you, 4 in all, no count said (${JSON.stringify(await counts())})`);
   for (let i = 0; i < 60 && cli(["board", "approved", "posts", "fs-014"]).rc !== 0; i++) await sleep(200);
   const ok2 = cli(["board", "approved", "posts", "fs-014", "--json"]);
   const a2 = JSON.parse(ok2.out || "{}");
@@ -668,6 +668,7 @@ async function run(browser, base, layout) {
   check(where, sentNow().length === sent0 + 4, "Approve sends nothing (quiet)");
 
   // Discard, beside the chat: asks why first; the reason goes with the message.
+  await quest("fs-012");
   await p.click(`${inPane("fs-012")} .tcard-actions .tbtn >> text=Discard`);
   check(where, await until(p, (sel) => /Why discard it\?/.test((document.querySelector(`${sel} .bbox-ask`) || {}).textContent || "")
     && document.activeElement === document.querySelector(`${sel} .bbox-ask textarea`), inPane("fs-012")), "Discard beside the chat: asks why first, the keys in its box");
@@ -679,9 +680,9 @@ async function run(browser, base, layout) {
   check(where, why2[1] === "fireship-fireship" && why2[2] === "Discard: “Agents: stop babysitting” (board posts, card fs-012): said it already", `with its reason (${JSON.stringify(why2)})`);
   for (let i = 0; i < 50 && show("fs-012").column !== "Discarded"; i++) await sleep(200);
   check(where, show("fs-012").column === "Discarded", "in Discarded");
-  check(where, await until(p, (pane) => [...document.querySelectorAll(`${pane} .tsec[data-board="posts"] .tcard.k-bcard .tcard-title`)].map((t) => t.textContent).join("|")
-    === ["Omarchy: amarchy blends in", "Thread: our launch week"].join("|"), PANE), "left beside the chat: the other two");
-  check(where, await until(p, COUNTS, { pane: PANE, want: { pane: "2", yours: 3 } }), `2 for you there, 3 in all, none on his bar (${JSON.stringify(await counts())})`);
+  check(where, await until(p, COUNTS, { pane: PANE, want: { posts: 2 } }) && await left() === ["Omarchy: amarchy blends in", "Thread: our launch week"].join("|") && (await shown()).length === 3,
+    `left: his task and the other two (${JSON.stringify(await shown())})`);
+  check(where, await until(p, COUNTS, { pane: PANE, want: { posts: 2, yours: 3 } }), `2 posts for you, 3 in all, no count said (${JSON.stringify(await counts())})`);
   await p.screenshot({ path: path.join(SHOTS, `${where}-pane-after.png`), fullPage: false });
 
   // The home again: no dot (you've been in his chat), whatever's still yours.
@@ -691,12 +692,12 @@ async function run(browser, base, layout) {
   shape = await p.evaluate(SHAPE);
   check(where, shape.waiting === 0 && shape.counts === 0 && shape.rows.every((r) => !r.dots) && shape.tabs[0][2] === "Agents", `no number on the tab: you've opened him, whatever's left on his board; no list of it (${JSON.stringify(shape.tabs)})`);
   await p.screenshot({ path: path.join(SHOTS, `${where}-home-after.png`), fullPage: false });
-  // His row again: his chat; wide, his boards beside it by themselves again
-  // (the phone: the conversation, nothing new; a dot on Boards).
+  // His row again: his chat; wide, his quests left of it by themselves again
+  // (the phone: the conversation, the main one its strip, a dot on Quests).
   await p.click(`${ROW("fireship-fireship")} .tcard-head`);
-  check(where, layout === "wide" ? await until(p, (pane) => desk.current === "fireship-fireship" && sideTab() === "board" && !!document.querySelector(`${pane} .tcard.k-bcard`), PANE, 10000)
-    : await until(p, () => !!app.session && app.session.id === "fireship-fireship" && app.session.mode === "chat" && !!document.querySelector(".head-board .ui-news"), null, 10000),
-    layout === "wide" ? "his row again: his chat, his boards beside it" : "his row again: his chat, on the conversation (nothing new), a dot on Boards");
+  check(where, wide ? await until(p, (pane) => desk.current === "fireship-fireship" && !!document.querySelector(`${pane} .tcard.k-bcard`), PANE, 10000)
+    : await until(p, () => !!app.session && app.session.id === "fireship-fireship" && app.session.mode === "chat" && !!document.querySelector(".quest-strip") && !!document.querySelector(".head-quests .ui-news"), null, 10000),
+    wide ? "his row again: his chat, his quests left of it" : "his row again: his chat, its strip, a dot on Quests");
   await toHome();
 
   // A new post, put up quietly: a dot on his row and nothing else, right
@@ -748,7 +749,7 @@ async function run(browser, base, layout) {
   fs.writeFileSync(path.join(HOME, "shot.png"), PNG);
   const port = await freePort();
   const server = await startServer(port, HOME);
-  const browser = await pw.chromium.launch({ executablePath: findChrome() });
+  const browser = await pw.chromium.launch({ executablePath: findChrome(), args: ["--disable-audio-output"] });
   try {
     for (const layout of ONLY ? [ONLY] : ["phone", "wide"]) await run(browser, `http://127.0.0.1:${port}/#/today`, layout);      // (the home: the bare address is New chat)
     if (!ONLY) for (const what of ["home", "board", "pane"]) {

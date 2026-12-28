@@ -384,7 +384,7 @@ function boardRefresh(force) {
     if (keys && (!document.activeElement || document.activeElement === document.body || document.activeElement === board.scroll)) boardRefocus();
   }
   modeButtons();
-  if (typeof boardPanesDraw === "function") boardPanesDraw();      // an agent's board beside its chat (boards.js)
+  if (typeof boardPanesDraw === "function") boardPanesDraw();      // an agent's quests beside its chat (quests.js)
 }
 
 // A ticket: the home's card, as it is; yours: it's your move (boardNextYours).

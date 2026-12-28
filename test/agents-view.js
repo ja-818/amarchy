@@ -398,7 +398,7 @@ if (require.main === module) (async () => {
   const home = homes.home("agents-view");
   const port = await freePort();
   const server = await startServer(port, home);
-  const browser = await pw.chromium.launch({ executablePath: findChrome() });
+  const browser = await pw.chromium.launch({ executablePath: findChrome(), args: ["--disable-audio-output"] });
   try {
     for (const layout of ["phone", "wide"]) {
       if (ONLY && ONLY !== layout) continue;

@@ -943,14 +943,13 @@ function asAgent(text, s) {
 // one height, neutral: Back (‹); its project (or your assistant's
 // picture) and its name (a tap: rename); where it stands (its tone a dot);
 // ⋯ (its menu: the Terminal, Changes and Details, its name, its
-// priority…); its Preview (in a tab); an agent's Board (board: {on,
-// toggle()}: its board beside the chat, lit while it shows; else it opens
-// in the home's place); Complete, last. Returns the children, for the head
-// to hold.
+// priority…); its Preview (in a tab); an agent's Quests (quests: {on,
+// toggle()}: quests.js, its panel beside the chat, lit while it shows);
+// Complete, last. Returns the children, for the head to hold.
 // Your assistant's or an agent's: its picture and name, what it's up to
 // under the name (uiPresence: typing…), as a messaging app's head has them,
 // and no state box.
-function uiChatHead(s, { back, rename, complete, more, backTitle = "Back", board = null, archived = false, revive = null, reviving = false } = {}) {
+function uiChatHead(s, { back, rename, complete, more, backTitle = "Back", quests = null, archived = false, revive = null, reviving = false } = {}) {
   if (archived) {
     return [
       h("button", { class: "control ui-action board-back", type: "button", title: backTitle, "aria-label": "Back", onclick: back }, glyph("back")),
@@ -981,26 +980,10 @@ function uiChatHead(s, { back, rename, complete, more, backTitle = "Back", board
       h("button", { class: "control ui-action more", type: "button", title: "This chat: its terminal, changes, details…", "aria-label": "This chat",
                     "aria-haspopup": "menu", onclick: more }, glyph("more")),
       uiPreview(s, { head: true }),
-      main ? uiBoardButton(s, board) : null,
+      main && quests ? questButton(s, quests) : null,
       main || !complete ? null : h("button", { class: "control ui-action complete", type: "button", title: "Complete mission: it reached its goal, close it (Ctrl+Alt+W)",
                                                "aria-label": "Complete mission", onclick: complete }, glyph("check"), h("span", { class: "label" }, "Complete"))),
   ];
-}
-
-// An agent's boards, on its chat's bar, a dot while something there is
-// yours to do: beside the chat (board: {on, toggle()}: the side panel's Board, the
-// phone's Chat | Board; lit while it shows), else open in the home's place
-// (boards.js boardsPick: Boards, a dropdown, for several; Back: the chat).
-function uiBoardButton(s, board = null) {
-  const bs = typeof boardsOf === "function" ? boardsOf(s) : [];
-  if (!bs.length) return null;
-  const yours = bs.some((b) => boardsYoursOf(b));
-  const on = !!(board && board.on);
-  return h("button", { class: `control ui-action head-board${on ? " on" : ""}`, type: "button", "aria-pressed": board ? String(on) : null,
-                       "aria-haspopup": !board && bs.length > 1 ? "menu" : null,
-                       title: on ? "Back to the chat" : bs.length > 1 ? `${s.assistant_name || "Its"} boards` : `${bs[0].title}: ${s.assistant_name || "its"} board`,
-                       onclick: (e) => (board ? board.toggle() : boardsPick(s, e.currentTarget)) },
-    glyph("board"), h("span", { class: "label" }, bs.length > 1 ? "Boards" : "Board"), yours && !on ? uiNews("Something for you") : null);
 }
 
 // A chat's live previews (amarchy preview): the same on its head and its

@@ -257,9 +257,9 @@ tells you when it needs you or is done, under its name and picture, with a chime
                                         An agent has what your assistant has but your loops file: its
                                         place on the home's Agents tab, after your assistant; its own picture
                                         (its initial until you give it one) and chime; it always
-                                        tells you when it needs you or is done; boards, open beside its chat (amarchy
-                                        board; a dot on its row when there's something new there or in its
-                                        chat); the chats you ask it to start, its missions, wear its face (it
+                                        tells you when it needs you or is done; boards (amarchy board), your cards on
+                                        them quests beside its chat (a dot on its row when there's something
+                                        new there or in its chat); the chats you ask it to start, its missions, wear its face (it
                                         never starts one by itself); a chat like a messaging
                                         app's (bubbles, typing…), its Claude writing as someone
                                         you text; and it's never a
@@ -5295,7 +5295,8 @@ def close(sid, force=False):
 
 def mission_log(rec):
     """A line of what you've done, at the end of MISSIONS: a mission (a chat
-    completed, or a task's Done: kind "task"), an all clear ("clear"), a
+    completed), a quest cleared (a card of an agent's dealt with, a
+    commitment kept: kind "quest", its xp), an all clear ("clear"), a
     question or permission answered ("reply": how long it waited)."""
     try:
         MISSIONS.parent.mkdir(parents=True, exist_ok=True)
@@ -5857,12 +5858,67 @@ def missions_lines():
         seen.add(r["rid"])
         origin = rid_parts(r["rid"])[0]
         if origin and origin != me and isinstance(r.get("id"), str) and r["id"] and ":" not in r["id"] \
-                and not r["id"].startswith("task:"):
+                and not r["id"].startswith(("task:", "quest:")):
             r["id"] = f"{origin}:{r['id']}"
         if r["at"] >= since:
             out.append(r)
     out.sort(key=lambda r: r["at"])
     return out
+
+
+# Quests: what your agents wait on you for (their cards in a column of
+# yours, your commitments), drawn as a game beside an agent's chat. Clearing
+# one is worth XP, and the longer it had waited the more; the third of a day
+# brings a bonus. Nothing ever takes XP away. Levels go by all of it.
+QUEST_XP, QUEST_XP_DAY, QUEST_XP_MAX = 10, 5, 50
+QUEST_TRIO, QUEST_BONUS = 3, 25
+QUEST_RANKS = ("Novice", "Squire", "Scout", "Ranger", "Knight", "Paladin", "Champion", "Hero", "Warlord", "Legend")
+QUEST_LEVELS = 60
+
+
+def quest_xp(waited):
+    """What a quest is worth, by how long it waited (seconds)."""
+    return min(QUEST_XP_MAX, QUEST_XP + QUEST_XP_DAY * max(0, int(waited // 86400)))
+
+
+def card_xp(b, c):
+    """What dealing with this card earns: nothing in a column that isn't
+    yours, or one it was already cleared from (yours back and forth)."""
+    if not (board_column(b, c.get("column")) or {}).get("yours") or c.get("column") in (c.get("cleared") or []):
+        return 0
+    return quest_xp(time.time() - (c.get("moved") or c.get("at") or time.time()))
+
+
+def loop_xp(loop):
+    """What keeping this commitment earns: more for each day past its date."""
+    day = loop.get("due") or loop.get("chase")
+    late = (datetime.date.today() - datetime.date.fromisoformat(day)).days if day else 0
+    return quest_xp(late * 86400)
+
+
+def quest_levels():
+    """Each level: the XP it starts at (50, 150, 300, 500... a little
+    further each time) and its name (every other level a new one)."""
+    return [{"at": 25 * n * (n - 1), "name": QUEST_RANKS[min((n - 1) // 2, len(QUEST_RANKS) - 1)]} for n in range(1, QUEST_LEVELS + 1)]
+
+
+def quests_score(rows, today):
+    """The quests' side of your score: all your XP (each quest counted once,
+    a day's third bringing its bonus), today's, and the levels."""
+    seen, per_day, xp, mine = set(), {}, 0, []
+    for r in rows:
+        qid = r.get("id")
+        if not isinstance(qid, str) or qid in seen:
+            continue
+        seen.add(qid)
+        n = r.get("xp")
+        n = max(0, min(QUEST_XP_MAX, n)) if isinstance(n, int) else QUEST_XP
+        d = datetime.date.fromtimestamp(r["at"])
+        per_day[d] = per_day.get(d, 0) + 1
+        xp += n + (QUEST_BONUS if per_day[d] == QUEST_TRIO else 0)
+        if d == today:
+            mine.append({"id": qid, "at": r["at"], "task": r.get("task") or "", "agent": r.get("agent") or "", "xp": n})
+    return {"xp": xp, "total": len(seen), "today": mine[-200:], "trio": QUEST_TRIO, "bonus": QUEST_BONUS, "levels": quest_levels()}
 
 
 def missions_view():
@@ -5873,7 +5929,8 @@ def missions_view():
     yesterday's while today has none yet), the best day before today, the
     last seven days, all of them; your daily goal; your replies today (how
     many, how many fast, the fast ones in a row); the badges (each, when
-    earned or null). Read again when a file or the day changes."""
+    earned or null); the quests cleared (quests_score: they don't count as
+    merges). Read again when a file or the day changes."""
     today = datetime.date.today()
     stamp = [today]
     for f in (MISSIONS, MISSION_GOAL, MISSION_BADGES, MISSIONS_RESET, SYNC_LEARNED):
@@ -5893,7 +5950,7 @@ def missions_view():
         return _missions["view"]
     goal = mission_goal()
     days, clears, goals, mine, ats, earned = {}, {}, {}, [], [], dict(mission_badges_kept())
-    day_repos, repos, per_chat = {}, set(), {}
+    day_repos, repos, per_chat, quests = {}, set(), {}, []
     replies = {"n": 0, "fast": 0, "streak": 0, "best": 0}
     run = prs = 0
     one = datetime.timedelta(days=1)
@@ -5919,6 +5976,9 @@ def missions_view():
             if d == today:
                 replies["n"] += 1
                 replies["fast"] += fast
+            continue
+        if kind == "quest":
+            quests.append(r)
             continue
         if kind != "merge":         # a chat completed, a task done: kept, not counted
             continue
@@ -6009,7 +6069,7 @@ def missions_view():
             "week": [days.get(today - datetime.timedelta(days=i), 0) for i in range(6, -1, -1)],
             "total": sum(days.values()), "combo": MISSION_COMBO, "goal": goal,
             "clear_streak": mission_days_in_a_row(clears, today), "replies": replies, "fast": MISSION_FAST,
-            "since": missions_since(),
+            "since": missions_since(), "quests": quests_score(quests, today),
             "badges": [{"key": k, "name": n, "about": a, "at": earned.get(k)} for k, n, a in BADGES]}
     _missions.update(stamp=stamp, view=view)
     return view
@@ -16591,7 +16651,8 @@ def today_view():
     loops, source, error = read_loops()
     crew = team()
     mine = next((a for a in crew if a["role"] == "main"), None)
-    return {"loops": loops, "source": source, "error": error, "sent": loops_sent({l["key"] for l in loops}),
+    return {"loops": [{**l, "xp": loop_xp(l)} for l in loops], "source": source, "error": error,
+            "sent": loops_sent({l["key"] for l in loops}),
             "assistant": {"id": mine["id"], "name": mine["name"]} if mine else None, "boards": boards_view(crew),
             "tasks": tasks_view(crew)}
 
@@ -16632,7 +16693,7 @@ def loop_tell(key, action, text=""):
     if r.returncode != 0:
         return gist(r.stderr) or f"{mine['name']} didn't take it"
     if action == "done":
-        mission_log({"kind": "task", "id": f"task:{key}", "task": loop["what"], "repo": ""})
+        mission_log({"kind": "quest", "id": f"quest:loop:{key}", "task": loop["what"], "agent": mine["id"], "xp": loop_xp(loop)})
     sent = loops_sent()
     sent[key] = {"action": action, "at": time.time()}
     try:
@@ -17182,7 +17243,7 @@ def card_view(b, c, crew, thread=None):
             "agent": agent, "agent_name": who.get(agent, agent), "by": c.get("by") or "", "at": c.get("at") or 0,
             "updated": c.get("updated") or 0, "until": c.get("until") or 0, "task": bool(c.get("task")),
             "approved": approval_of(b["id"], c), "sha256": card_sha(c), "answered": answered,
-            "edited": bool(c.get("edited")), "count": len(items),
+            "edited": bool(c.get("edited")), "count": len(items), "xp": card_xp(b, c),
             "thread": [{**x, "name": "You" if x.get("who") == "you" else who.get(x.get("who"), x.get("who"))}
                        for x in (items if thread is None else items[-thread:] if thread else [])]}
 
@@ -17307,9 +17368,22 @@ def board_move_to(b, c, to, who, by="", thread=True):
     c["column"] = to
     c["moved"] = time.time()
     c["done_at"] = time.time() if target.get("done") else None
+    if who != "you" and to in (c.get("cleared") or []):      # (its agent sends it back to you: a new quest)
+        c["cleared"] = [x for x in c["cleared"] if x != to]
     if thread:
         thread_add(c, who, "move", column=to, was=was, approved=True if target.get("approval") else None)
     board_log(b, c, who, "move", column=to, was=was)
+
+
+def board_clear(b, c, to):
+    """Your move of a card (before it's made): out of a column of yours, a
+    quest cleared, once for each column (until its agent sends it back
+    there). Its record (written down once the boards are saved), or None."""
+    was, xp = c.get("column"), card_xp(b, c)
+    if not xp or to == was:
+        return None
+    c["cleared"] = [*(c.get("cleared") or []), was]
+    return {"kind": "quest", "id": f"quest:{b['id']}:{c['id']}:{was}:{int(time.time())}", "task": c.get("title") or "", "agent": card_agent(b, c), "xp": xp}
 
 
 def board_you_check(bid, cid, action, column=None, text=None):
@@ -17360,10 +17434,20 @@ def board_press(bid, cid, n, words, by, base=None):
         thread_add(c, "you", "press", label=button["label"], text=words, column=to if to != c.get("column") else None,
                    approved=True if to and (board_column(b, to) or {}).get("approval") else None)
         board_log(b, c, "you", "press", label=button["label"], words=words, sent=text)
+        quest = board_clear(b, c, to) if to else None
         if to:
             board_move_to(b, c, to, "you", by, thread=False)
-        return {"ok": True}, None
-    return board_act(bid, cid, press)[1]
+        return {"ok": True, "quest": quest}, None
+    return board_cleared(board_act(bid, cid, press))
+
+
+def board_cleared(did):
+    """What a press or a move of yours came to (board_act's answer): the
+    quest it cleared written down. What's wrong, or None."""
+    done, why = did
+    if done and done.get("quest"):
+        mission_log(done["quest"])
+    return why
 
 
 def board_comment_you(bid, cid, text):
@@ -17405,9 +17489,10 @@ def board_move_you(bid, cid, column, by, base=None):
             return None, "That board has no such column"
         if card_sha(c) != sha0 or (base and card_sha(c) != base):
             return None, "That card changed since you looked: look at it again"
+        quest = board_clear(b, c, column)
         board_move_to(b, c, column, "you", by)
-        return {"ok": True}, None
-    return board_act(bid, cid, move)[1]
+        return {"ok": True, "quest": quest}, None
+    return board_cleared(board_act(bid, cid, move))
 
 
 def board_edit_you(bid, cid, title, body, base):
@@ -30492,7 +30577,7 @@ CHAT_FORMAT = f"""amarchy shows the person your messages in a chat that looks an
 - A link for them to open goes in a link block; a date to keep, in an event block; a picture you made, in a file block.
 - When your turn ends, amarchy checks your messages: one over {CHAT_MESSAGE_MAX} words, a heading, or a block it can't draw is sent back to you to fix.
 - Never start a chat by yourself: each new one is one more thing on their plate, so it's theirs to ask for. Do the work here, in this chat. When it's big enough to need a chat of its own (code to write, something to build and ship), offer it, in a choices block or as one card on your board, and start it only once they say so (`amarchy new <project> --asked --prompt "<brief>"`; without --asked, or in a turn they didn't start, amarchy refuses), then tell them in a line with its session block. It's your mission: it shows on their home's Projects with your face, it asks them on its own card (never through you: tell it so in its brief), and you hear when it's done and when they complete it.
-- What they need to do or decide later (a post to review, a form to sign) goes on a board of yours, not in a message they'd scroll past: a card (`amarchy board card`; a board of its own for a stream of work, `amarchy board set`), or a one-off task (`amarchy task add`). Your board opens beside your chat each time they open it, its cards with their buttons, so they act on them there; the home only shows a dot on your row, never how many. So keep it short: only what truly needs them, one card for one thing, and take down what no longer does. Don't also tell them about it in a message. You get one notification until they open your chat or your board: whatever you write or put up after it waits there quietly, so make the first one count. What they comment on a card reaches you as their message, "About “<card>” (board <b>, card <k>): ...", and a task they write you there says its board and card: answer on the card, revising it (`amarchy board card <b> --key <k> ...`) or on its thread (`amarchy board comment <b> <k> "..."`), and help them get it done. Only they approve, edit as themselves or press its buttons: `amarchy board --help`."""
+- What they need to do or decide later (a post to review, a form to sign) goes on a board of yours, not in a message they'd scroll past: a card (`amarchy board card`; a board of its own for a stream of work, `amarchy board set`), or a one-off task (`amarchy task add`). Its cards are their **quests**, beside your chat: one main quest at a time with its buttons, worth XP when they deal with it; the home only shows a dot on your row, never how many. So give few and good ones: only what truly needs them, one card for one thing, its title what they do ("Pick the venue"), small enough for one sitting, and take down what no longer needs them. Don't also tell them about it in a message. You get one notification until they open your chat or your board: whatever you write or put up after it waits there quietly, so make the first one count. What they comment on a card reaches you as their message, "About “<card>” (board <b>, card <k>): ...", and a task they write you there says its board and card: answer on the card, revising it (`amarchy board card <b> --key <k> ...`) or on its thread (`amarchy board comment <b> <k> "..."`), and help them get it done. Only they approve, edit as themselves or press its buttons: `amarchy board --help`."""
 CHAT_VERSION = hashlib.sha1(CHAT_FORMAT.encode()).hexdigest()[:10]
 
 

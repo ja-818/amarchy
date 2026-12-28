@@ -147,8 +147,10 @@ here holds for both.
   wrote something the user hasn't opened, one each): their assistant and agents,
   each a row to text it, with a dot when it has something new (a message, a
   question, a card; never how many). An agent's chat opens
-  with its board beside it (the side panel's Board on a computer, Chat | Board on
-  the phone): that's the only place they see and work on its cards.
+  with its **quests** beside it (left of the chat on a computer; on the phone a
+  strip under its head, all of them behind Quests): its cards for them, one main
+  quest at a time and up to three side ones, each worth XP when they deal with it.
+  That's the only place they see and work on its cards, besides the board itself.
   **Projects** (how many chats are in Now): every other chat (an agent's mission too, its face on its
   card), each with its state in words and its project: At work (folded, on
   top), then two lists the user decides, Now (pinned ones on top) and For

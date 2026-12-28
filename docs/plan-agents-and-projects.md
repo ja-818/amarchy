@@ -39,11 +39,14 @@ boards inside the agent."
   number should be 2 … no more than 1 for an agent"): the dots under it.
   Projects counts the chats in Now ("all the tasks that are in Now across all
   the projects"), whatever project the list shows.
-- **The work is beside the agent's chat**: on a computer the side panel's
-  Board, open by itself each time you open an agent's chat; on the phone Board on its bar,
-  Chat | Board, and the chat opens on it when what's new is a card (a message
-  unread: on the conversation). Every card of yours on each of its boards, with its buttons;
-  Open for the whole board.
+- **The work is beside the agent's chat, as quests** (Julian, 2026-12-28: "I want to
+  see the chat and maybe to the left something like "Quests" and visible and it
+  should look gamified and cool, something that I want to click"): on a computer left of
+  the chat, there by themselves, away once you put them away; on the phone the chat
+  always opens on the conversation, the main quest on a strip under its head. One main
+  quest, three side ones at most, never how many more. XP for clearing one, more the
+  longer it waited; levels; the day's third opens a chest. Never a penalty, a timer or
+  a count that shames: the pile is what stopped Julian opening the app.
 - "Write a task" is gone: you text the agent.
 
 ## Projects
@@ -100,3 +103,5 @@ that was on top, but collapsed … do exactly that."
 7. 2026-12-28, later: 6 counted what was your move, every card and commitment
    ("you're misunderstanding me"). The numbers are now the agents that wrote to
    you, one each, and the chats in Now; no number on an agent's row.
+8. 2026-12-28, 12:40: the board beside an agent's chat, never looked at, is now
+   Quests, left of it (quests.js), and the phone's Chat | Board is gone.

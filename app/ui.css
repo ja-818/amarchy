@@ -746,13 +746,10 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
   color: var(--text); font-weight: 700; white-space: nowrap;
 }
 @media (hover: hover) { .ui-action:hover { border-color: var(--button-hover-border); } }
-/* On: what it shows is showing (an agent's Board beside its chat). */
+/* On: what it shows is showing (an agent's quests beside its chat). */
 .ui-action.on { border-color: var(--lit-on-border); box-shadow: inset 0 0 0 1px var(--lit-on-border); }
-/* An agent's Board on its chat's bar: its count beside it; on a phone, its icon and count. */
-.ui-action.head-board { gap: 6px; }
-@media (max-width: 719px) { .ui-action.head-board { padding: 0 8px; } }
-/* An agent's boards beside its chat (boards.js BoardPane): the side panel's
-   Board, the phone's Chat | Board. It scrolls on its own; its cards as anywhere. */
+/* An agent's quests beside its chat (quests.js QuestPane; its look:
+   quests.css). It scrolls on its own; its cards as anywhere. */
 .board-pane { overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
 .board-pane-in { display: flex; flex-direction: column; gap: var(--group-gap); padding: 12px var(--page-pad) 32px; }
 .board-pane-in > .tsec { margin-top: 0; }
@@ -1260,16 +1257,7 @@ body.desk .ui-slides-stage .ui-scroll { margin-inline: calc(-1 * (var(--control-
 .bpost-bar.bad .bpost-say { color: var(--danger); }
 .bpost-say { min-width: 0; overflow-wrap: anywhere; }
 
-/* ---- Tasks: each board's section (its lead's picture by its name), the
-   box to write a task. */
-.bsec-name { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
-.bsec-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bsec-none { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; width: 100%; box-sizing: border-box;
-             padding: 12px var(--card-pad-x); text-align: left; color: var(--text-muted); font: inherit; font-size: var(--caption);
-             background: none; border: 1px dashed var(--card-border); border-radius: var(--card-radius); cursor: pointer; }
-@media (hover: hover) { .bsec-none:hover { border-color: var(--card-hover-border); } }
-.bsec-counts { font-variant-numeric: tabular-nums; }
-.tbtn.bsec-more { align-self: flex-start; }
+/* ---- Tasks: the box to write one. */
 .bwrite-wrap { display: flex; flex-direction: column; gap: 4px; margin: 12px 0 2px; }
 .bwrite-wrap > .bbox { margin: 0; }
 .bwrite-under { display: flex; align-items: center; gap: 8px; }

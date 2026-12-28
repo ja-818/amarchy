@@ -68,9 +68,9 @@ One board says which one needs you and what for. You answer with a tap.
   provider bills you, never amarchy), sets it up with Claude Code and amarchy, puts it on your
   tailnet and on your board. Then Sign in to Claude there, from the app.
 - **Agents with a job.** A chat that never ends: your inbox, your X account, Monday's report.
-  It texts you like a coworker, and what it needs from you (a post to approve) is on a
-  board beside its chat while you text it, with the buttons: approve with a tap, comment on
-  a card and it revises it. Approving is yours alone. It notifies you once, then waits until
+  It texts you like a coworker, and what it needs from you (a post to approve) is a
+  **quest** beside its chat, one at a time, with its buttons: approve with a tap and earn XP,
+  comment and it revises it. Approving is yours alone. It notifies you once, then waits until
   you open it. Real work gets a mission when you say so: a chat that asks you on its own
   card, and that the agent hears back from when it's done.
   Each has a character it picks with you (Calcifer: a proud, grumpy fire demon under
@@ -147,7 +147,7 @@ More in the guide: [On Omarchy](docs/guide.md#on-omarchy).
 ## The app
 
 - **The home**: two tabs, your streak on the bar. **Agents**: your assistant and your
-  agents, each saying how much it has for you, a dot by one with something new (its board opens beside its chat). **Projects**: your
+  agents, a dot by one with something new (its quests are beside its chat). **Projects**: your
   chats in **At work** (folded, on top), **Now** (pinned on top) and **For later**, each
   with its name, its project and what it's doing ("Needs your answer", "Working",
   "Done", "Ready"); **All projects ▾** on the bar shows one project at a time. Each tab

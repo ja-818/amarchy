@@ -20,7 +20,9 @@ the change.
 | `uiMergedWords(merged)` | A chat's merge in words: "Merged ✓ 3:42 PM", "Merged ✓ ×3 · Fri 6:05 PM". | a merged chat's pill, its chat's strip |
 | `uiButton(label, act, primary, cls)` | An action on a card or a section (`quiet`: words only; `complete`: Complete mission, its ✓, outlined like the rest). | cards, sections |
 | `uiSection(kind, title, {count, fold, extra}, ...cards)` | A small head with a count and an action at its end, its cards; folded (kept as you left it) or not. Nothing in it: nothing drawn. | the home's Waiting on you, At work, Now and For later; search |
-| `BoardPane` (boards.js) | An agent's boards beside its chat: each board a `uiSection` (its count, Open), every card of yours there (`boardsCard`), your commitments due now for your assistant; `open(id)`, `close()`, drawn again where it changed (`boardPanesDraw`). | the side panel's Board (a computer), Chat \| Board (the phone) |
+| `BoardPane` (quests.js) | An agent's quests beside its chat: your level, the day's three and its chest, the main quest framed (a `boardsCard`, its buttons), up to three side quests, its boards; `open(id)`, `close()`, drawn again where it changed (`boardPanesDraw`). | left of an agent's chat (a computer), Quests in its place (the phone) |
+| `questStrip(s, open)`, `questButton(s, {on, toggle})` | The main quest on one line, its XP and your level; Quests on a chat's bar, a dot while there's one and they're not in sight. | under an agent's chat head (the phone), a chat's bar |
+| `questGain({id, gain, title, xp, from})` | A quest cleared: its XP flies to your level; a level up or the day's chest says so. Returns what takes it back, if it didn't reach the server. | a card's button, a commitment's Done |
 | `uiFolds(...folds)`, `uiFold(title, {open, toggle}, ...kids)` | What's long, folded under heads that each say their point, one box: a tap opens one (`toggle(open)` told; `fold.set(open)` opens or folds it). | A reply's sections |
 | `uiBrief(rows, {lead})` | What something comes to (`lead`), then a few rows, label by label (`{label, value, tone}`): tone `you` lit, `none` quiet. | A reply's Briefing |
 | `uiActions(items)` | What's yours to do, a line each (`{text, due, done}`), marked in the accent. | In a Briefing, an older reply's list of things to do |
@@ -86,7 +88,7 @@ A theme can set any of them in its `vars`, and every screen changes at once:
 | `--card-hover-border`, `--card-focus-border`, `--card-press-bg` | A card under the pointer and under the keys (its rule alone: `--lit-*`), pressed |
 | `--card-pad-x`, `--card-gap` | Inside a card, between cards |
 | `--avatar-list`, `--avatar-card`, `--avatar-head`, `--avatar-inline`, `--avatar-big` | Your assistant's or an agent's picture (`avatar`): its row on the home (64px), any other card of its (40px), over its chat (40px), in a button (32px), over its empty chat and in its sheet (128px) |
-| `--group-gap` | The gap between one list of cards and the next: the home's (At work, Now, For later) and an agent's boards beside its chat |
+| `--group-gap` | The gap between one list of cards and the next: the home's (At work, Now, For later) and an agent's quests beside its chat |
 | `--unseen` | A chat that answered and you haven't opened: its card's bar down the left edge (the accent: `--accent`), and the `new` pill's fill |
 | `--pill-radius`, `--pill-border-width`, `--pill-border-mix` | A pill's corners and rule (square as the buttons: `--button-radius`) (how much of its tone the rule has) |
 | `--fileref-bg`, `--fileref-hover-bg`, `--fileref-text`, `--fileref-line`, `--fileref-radius`, `--fileref-hit-bg` | An inline file link (`[name](file:///path#L10-L20)`): its borderless highlight, Nerd Font filetype logo (`--fileref-ic` set when a Nerd Font is active), line range color, and the highlight behind referenced lines in its file sheet |

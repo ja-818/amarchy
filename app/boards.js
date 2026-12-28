@@ -1,11 +1,10 @@
 // ---- your agents' boards
 //
 // A board is an agent's (bin/amarchy "boards"): its columns the agent's,
-// its cards what depends on you. They're beside the agent's chat (BoardPane,
-// below), open with it, and not on the home: a new one is a dot on its
-// agent's row. Your commitments (your
-// loops file, kept by your assistant) are a board of their own, your
-// assistant's. A board opens in the home's place
+// its cards what depends on you. Those are the agent's quests, beside its
+// chat (quests.js), and not on the home: a new one is a dot on its agent's
+// row. Your commitments (your loops file, kept by your assistant) are a
+// board of their own, your assistant's. A board opens in the home's place
 // (#/b/<board>, from its agent's chat or a notification): its columns side by
 // side where there's room, one at a time on a phone (their tabs, a swipe),
 // every card in them. Back is where you came from.
@@ -43,7 +42,7 @@ const boardsUI = {
   route: "",            // the address last gone to (boardsRouted: back from a board, or from a chat opened on it)
   pushed: false,        // the board's address is one this page put in the browser's history (its Back goes back)
   from: null,           // the chat it was opened from (its agent's, Board on its bar): Back goes there
-  fromBoard: null,      // ...from the phone's Chat | Board: Back is its board again
+  fromBoard: null,      // ...from the phone's quests: Back is those again
   version: 0,
 };
 
@@ -186,16 +185,6 @@ function boardsLoops(v = app.view) {
            columns: cols.map(([n, ls, yours]) => ({ name: n, yours: !!yours, count: ls.length, loops: ls })) };
 }
 
-// "9 more on Posts" (words, else that): the rest of what's yours on a
-// board, under its first card on the home; a tap opens the board (from: the
-// chat it's beside, Back goes there).
-function boardsMore(b, n, words = "", from = null) {
-  const node = h("button", { class: "tbtn quiet bsec-more", type: "button", onclick: () => (from ? boardsGo(b.key, from) : boardsOpen(b.key)) },
-    words || `${n} more on ${b.title}`, glyph("next"));
-  node.todayData = JSON.stringify(["more", b.key, n, words, b.title, from]);
-  return node;
-}
-
 // ---- a board, open: its columns and every card
 
 function boardsOpen(key, card = null) {
@@ -239,7 +228,7 @@ function boardsClose() {
     boardsUI.edit = null;
     boardsUI.ask = null;
   }
-  if (!from) boardsUI.fromBoard = null;      // (not back to a chat: its Chat | Board forgotten)
+  if (!from) boardsUI.fromBoard = null;      // (not back to a chat: its quests forgotten)
   if (back) { history.back(); return; }
   if (from) { go(`#/s/${encodeURIComponent(from)}`); return; }
   boardsUI.open = null;
@@ -698,9 +687,10 @@ async function boardsPress(b, c, i, words = "") {
   const keyed = !!card && !!document.activeElement.closest(`.tcard[data-card="${CSS.escape(c.id)}"]`);      // (by its id: it may have been drawn again meanwhile)
   if (keyed) document.activeElement.blur();
   if (askId) boardsBoxGone(askId);
+  const unquest = leaves ? boardsCleared(b, c) : () => {};      // (while it's still on screen: its XP flies off it)
   boardsRedraw();
   if (keyed && boardOn()) { const go = boardMark(); if (go) boardFocus(go); }
-  const back = () => { boardsUI.pending.delete(c.id); boardsRedraw(); };
+  const back = () => { boardsUI.pending.delete(c.id); unquest(); boardsRedraw(); };
   const said = [x.label, words].filter(Boolean).join(": ");
   todayUndo(`${said}${x.send ? `: sent to ${name}` : leaves ? ` → ${to}` : ""}`, () => {
     const own = (c.buttons || []).slice(0, i + 1).filter((x) => x.own).length - 1;
@@ -743,11 +733,19 @@ function boardsRenameBox(b, c) {
     }, cancel: close });
 }
 
+// A card of yours dealt with, off its column: a quest cleared (quests.js
+// questGain), its XP as the server counts it. Returns how to take it back.
+function boardsCleared(b, c) {
+  const card = [...document.querySelectorAll(`.tcard[data-card="${CSS.escape(c.id)}"]`)].find((el) => el.offsetParent);
+  return questGain({ id: `card:${b.key}:${c.id}`, gain: `quest:${b.id}:${c.id}:${c.column}:`, title: c.title || "A quest", xp: c.xp || 0, from: card });
+}
+
 function boardsMove(b, c, column) {
   const col = b.columns.find((x) => x.name === column);
+  const unquest = boardsCleared(b, c);
   boardsUI.pending.set(c.id, { from: c.column, at: Date.now() });
   boardsRedraw();
-  const back = () => { boardsUI.pending.delete(c.id); boardsRedraw(); };
+  const back = () => { boardsUI.pending.delete(c.id); unquest(); boardsRedraw(); };
   todayUndo(`${col && col.approval ? "Approved" : "Moved"}: ${c.title} → ${column}`, () => {
     api(machinePath(b.key, "/api/boards/move"), { board: b.id, card: c.id, column, base: c.sha256 }, { keepalive: true })
       .catch((e) => { back(); toast(e.message); });
@@ -755,9 +753,10 @@ function boardsMove(b, c, column) {
 }
 
 function boardsRemove(b, c) {
+  const again = questLeaves(`card:${b.key}:${c.id}`);      // (the main quest again, if you take it back)
   boardsUI.pending.set(c.id, { from: c.column, at: Date.now() });
   boardsRedraw();
-  const back = () => { boardsUI.pending.delete(c.id); boardsRedraw(); };
+  const back = () => { boardsUI.pending.delete(c.id); again(); boardsRedraw(); };
   todayUndo(`Taken down: ${c.title}`, () => {
     api(machinePath(b.key, "/api/boards/remove"), { board: b.id, card: c.id }, { keepalive: true })
       .catch((e) => { back(); toast(e.message); });
@@ -1057,8 +1056,8 @@ function boardsFound(v, words) {
 }
 
 // The boards a chat leads (your assistant's, an agent's), in its order:
-// beside its chat (BoardPane), on its row on the home (Board), on its bar
-// and in its menu.
+// their cards of yours its quests (quests.js), each whole from there and
+// from its menu.
 function boardsLedBy(s) {
   return boardsList().filter((b) => !b.legacy && chatKeyOf(b.machine || "", b.lead) === s.id && (!b.task || b.cards.length || b.yours));
 }
@@ -1068,8 +1067,8 @@ function boardsLedBy(s) {
 function boardsGo(key, from = null) {
   closeSheets();
   boardsUI.from = from;
-  // From the phone's Chat | Board: back to it there (app.js SessionView).
-  boardsUI.fromBoard = from && !app.desk && app.session && app.session.id === from && app.session.mode === "board" ? from : null;
+  // From the phone's quests: back to them there (app.js SessionView).
+  boardsUI.fromBoard = from && !app.desk && app.session && app.session.id === from && app.session.mode === "quests" ? from : null;
   go(`#/b/${encodeURIComponent(key)}`);
 }
 
@@ -1083,113 +1082,7 @@ function boardsOf(s) {
 // What's yours on a board now (your commitments: what's due, whom to chase).
 function boardsYoursOf(b) { return b.loops ? b.yours : boardsYours(b); }
 
-// Whether what's new in an agent's chat is a card for you, with nothing it
-// wrote unread: the phone, with no room for both, opens the chat on its
-// board then (app.js SessionView), and on the conversation otherwise. (A
-// computer has them side by side: desk.js.)
-function boardsNewCard(s) {
-  return !!s && isAgent(s) && !!s.news && !s.unread && s.status !== "waiting" && boardsLedBy(s).some((b) => boardsYoursOf(b));
-}
-
-// An agent's boards, from its bar: the one it has, open; of several, which
-// (a dropdown under the button), saying which has something for you.
-function boardsPick(s, anchor) {
-  const bs = boardsOf(s);
-  if (!bs.length) return;
-  if (bs.length === 1) return boardsGo(bs[0].key, s.id);
-  uiDropdown(anchor, bs.map((b) => ({ label: b.title, detail: boardsYoursOf(b) ? "something for you" : "", icon: "board",
-    act: () => boardsGo(b.key, s.id) })), { label: "Boards", key: `boards:${s.id}` });
-}
-
 // What scrolls where a card is: the board's page, or an agent's pane beside its chat.
 function boardsScroller(el) {
   return (el && el.closest(".board-pane")) || board.scroll;
-}
-
-// ---- an agent's boards beside its chat
-//
-// So you review what it needs from you while you text it: on a computer the
-// side panel's Board tab (desk.js, open by itself on an agent's chat that
-// has a board), on the phone Chat | Board (app.js SessionView), Board on its
-// bar on both. Each of its boards: every card of yours there, with its
-// buttons, Comment and Edit (its head opens its thread); your commitments
-// due now under your assistant's; Open for the whole board, in the home's
-// place (Back: this chat again). Drawn again as the list and what you do
-// change it (todayRedraw, refresh: boardPanesDraw), only what changed.
-
-const boardPanes = new Set();
-
-class BoardPane {
-  constructor() {
-    this.id = null;         // the chat whose boards it shows
-    this.key = null;        // what it last drew
-    this.box = h("div", { class: "board-pane-in" });
-    this.el = h("div", { class: "board-pane", role: "region", "aria-label": "Its board" }, this.box);
-    boardPanes.add(this);
-  }
-
-  open(id) {
-    if (id !== this.id) { this.key = null; this.el.scrollTop = 0; }
-    this.id = id;
-    this.draw();
-  }
-
-  close() {
-    this.id = null;
-    this.key = null;
-    this.box.replaceChildren();
-  }
-
-  draw() {
-    if (!this.id || !this.el.isConnected) return;
-    if (boardsTyping(this.box)) { this.key = null; return; }       // (a post's text being written: drawn once you're done)
-    const v = app.view, s = rowOf(this.id);
-    const bs = s ? boardsOf(s) : [];
-    for (const b of bs) if (!b.loops) boardsFetch(b);       // every card of yours, not the first three the list has
-    const key = JSON.stringify([this.id, todayUI.version, boardsKey(), (v && v.today) || null,
-      bs.map((b) => [b.key, b.rev, boardsYoursOf(b), (boardsUI.got.get(b.key) || {}).rev || 0, (boardsUI.failed.get(b.key) || {}).why || ""]),
-      s ? [s.assistant_name, s.picture, s.repo] : null]);
-    if (key === this.key) return;
-    this.key = key;
-    const nodes = s ? boardsPaneNodes(s, bs) : [h("p", { class: "today-note" }, "That chat is gone.")];
-    if (!todayPatch(this.box, nodes)) keepFocus(this.box, () => this.box.replaceChildren(...nodes));
-  }
-}
-
-// What a pane shows of a chat's boards.
-function boardsPaneNodes(s, bs) {
-  const v = app.view;
-  const name = s.assistant_name || "your agent";
-  if (!bs.length) return [h("p", { class: "today-note" }, `Nothing on ${name}'s boards yet. What ${name} needs from you goes there, and shows here.`)];
-  return bs.map((b) => {
-    const open = uiButton("Open", () => boardsGo(b.key, s.id), false, "quiet bpane-open");
-    open.title = `${b.title}, every column`;
-    if (b.loops) {
-      const now = b.columns[0].loops;
-      const rest = b.columns.slice(1).reduce((n, c) => n + c.count, 0);
-      const kids = now.map((l) => { const n = todayLoop(l, v); n.todayData = JSON.stringify([l, (v.today.sent || {})[l.key] || null, (v.today.assistant || {}).name]); return n; });
-      if (!kids.length) kids.push(h("p", { class: "today-note" }, "Nothing due now."));
-      if (rest) kids.push(boardsMore(b, rest, `${rest} more commitment${rest === 1 ? "" : "s"}`, s.id));
-      const node = uiSection(`pane-${b.key}`, b.title, { count: b.yours || null, extra: open }, kids);
-      node.dataset.board = b.key;
-      return node;
-    }
-    const whole = boardsWhole(b);
-    const mine = (whole || b).cards.filter((c) => boardsShown(c) && b.columns.some((x) => x.yours && x.name === c.column));
-    const kids = mine.map((c) => boardsCard(whole || b, c));
-    const more = boardsYours(b) - mine.length;
-    if (more > 0) kids.push(boardsMore(b, more, "", s.id));
-    if (!kids.length) {
-      const counts = (b.columns || []).filter((c) => c.count).map((c) => `${c.count} ${c.name.toLowerCase()}`).join(" · ");
-      kids.push(h("p", { class: "today-note" }, ["Nothing waits on you here", counts].filter(Boolean).join(" · ")));
-    }
-    const node = uiSection(`pane-${b.key}`, b.title, { count: boardsYours(b) || null, extra: open }, kids);
-    node.dataset.board = b.key;
-    return node;
-  });
-}
-
-// Every pane showing a chat's boards, drawn again where it changed.
-function boardPanesDraw() {
-  for (const p of boardPanes) p.draw();
 }

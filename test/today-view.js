@@ -1,9 +1,8 @@
 // The home, in a browser (docs/plan-agents-and-projects.md): two tabs,
 // Agents | Projects, one drawn at a time, with the chats and commitments of
 // a day; your score on the bar, by the search (on the phone the bar's
-// second row). No number says how much waits on you, anywhere on it: not
-// on the tabs, not on a row (a count makes you put it
-// off); on Projects, a chat that's your move is lit. Nothing over either tab
+// second row). A tab's number is the agents that wrote to you, one each, or
+// the chats in Now; none on a row (a count makes you put it off); on Projects, a chat that's your move is lit. Nothing over either tab
 // (no Needs you filter; which project Projects shows is on the bar:
 // test/project-filter-view.js). Opened at the home, #/today (the bare
 // address is New chat: test/open-new-chat.js). The tab is kept: over a chat
@@ -11,10 +10,10 @@
 // is Projects | Agents. Agents, no row over it: your agents' rows and
 // nothing else, your assistant's first (never to finish), with a dot when
 // there's something new, whatever how many. A tap on a row opens the chat
-// with its board, every time (beside it by itself in a computer's side
-// panel; on the phone Board on its bar, Chat | Board, a dot on it): what's yours to do is there, and only there. On it Done,
-// Follow up, Ask and New chat are told to him; "2 more commitments" opens
-// their board in the home's place (#/b/commitments), Back is his chat.
+// with its quests (left of it by themselves on a computer; on the phone the
+// main one on a strip, the rest behind Quests, a dot on it): what's yours to
+// do is there, and only there. On them Done, Follow up, Ask and New chat are
+// told to him; his board's name opens it in the home's place (#/b/commitments), Back is his chat.
 // Projects, as the Chats list always was: At work on top, folded, its head
 // saying what's working and running; Now, Complete all in its head with two done or
 // more; For later folded, its head saying when something in it needs you; no
@@ -172,10 +171,10 @@ const CHATS = [
 const RUNNING = "Run the full check, e2e and tour chain";
 
 const LOOPS = [
-  { key: "late1", kind: "due", what: "Fix the per-minute calc", who: "", due: iso(-1), nudge: "", since: "", chase: "", ref: "", line: "x" },
-  { key: "tom1", kind: "due", what: "Submit the fellowship", who: "", due: iso(1), nudge: "", since: "", chase: "", ref: "", line: "y" },
-  { key: "week1", kind: "due", what: "Demo to Felipe", who: "", due: iso(3), nudge: "", since: "", chase: "", ref: "", line: "z" },
-  { key: "wait1", kind: "waiting", what: "the valuation doc", who: "Felipe", due: "", nudge: "", since: iso(-4), chase: iso(0), ref: "", line: "w" },
+  { key: "late1", xp: 20, kind: "due", what: "Fix the per-minute calc", who: "", due: iso(-1), nudge: "", since: "", chase: "", ref: "", line: "x" },
+  { key: "tom1", xp: 10, kind: "due", what: "Submit the fellowship", who: "", due: iso(1), nudge: "", since: "", chase: "", ref: "", line: "y" },
+  { key: "week1", xp: 10, kind: "due", what: "Demo to Felipe", who: "", due: iso(3), nudge: "", since: "", chase: "", ref: "", line: "z" },
+  { key: "wait1", xp: 30, kind: "waiting", what: "the valuation doc", who: "Felipe", due: "", nudge: "", since: iso(-4), chase: iso(0), ref: "", line: "w" },
   // One a chat is at already: its line names it.
   { key: "chat1", kind: "due", what: "Try json-render (chat proj-quiet)", who: "", due: iso(2), nudge: "", since: "", chase: "", ref: "", chat: "proj-quiet", line: "v" },
 ];
@@ -218,6 +217,7 @@ async function page(browser, layout, port, { notices = false, chats = CHATS } = 
         const merges = window.__merges || [];
         v.missions = { today: merges, streak: 3 + (merges.length ? 1 : 0), best: 1, week: [0, 0, 0, 0, 2, 1, merges.length], total: 9 + merges.length, combo: 900, goal, fast: 120,
                        replies: { n: 2, fast: 1, streak: 1, best: 4 },
+                       quests: { xp: 60, total: 5, today: [], trio: 3, bonus: 25, levels: [{ at: 0, name: "Squire" }, { at: 50, name: "Squire" }, { at: 150, name: "Knight" }] },
                        badges: [{ key: "speedrun", name: "Speedrun", about: "Fast", at: 1700000000 }, { key: "night", name: "Night owl", about: "Late", at: window.__nightAt || null }] };
       }
       return v;
@@ -255,7 +255,7 @@ const menuPick = (p, label) => p.evaluate(async (label) => {
   return !!it;
 }, label);
 
-// A tap on a button of a commitment in sight (in Jaken's board beside his
+// A tap on a button of a commitment in sight (in Jaken's quests beside his
 // chat, or on #/b/commitments), by its words and the button's.
 const tapIn = (p, what, label) => p.evaluate(({ what, label }) => {
   const row = [...document.querySelectorAll(".tcard.k-due, .tcard.k-chase")].find((r) => r.offsetParent && r.innerText.includes(what));
@@ -264,22 +264,28 @@ const tapIn = (p, what, label) => p.evaluate(({ what, label }) => {
   return !!b;
 }, { what, label });
 
-// Jaken's chat open with his board beside it: a computer's side panel's
-// Board, the phone's Chat | Board; his commitments due now in it.
-const paneOpen = (p) => until(p, () => (app.desk ? desk.current === "me-jaken" && sideTab() === "board" : !!app.session && app.session.id === "me-jaken" && app.session.mode === "board")
-  && !![...document.querySelectorAll(".board-pane")].find((x) => x.offsetParent && x.querySelector('[data-board="commitments"]')));
+// Jaken's chat open with his quests: left of it on a computer, in its place
+// on the phone.
+const paneOpen = (p) => until(p, () => (app.desk ? desk.current === "me-jaken" && !!questsAt() : !!app.session && app.session.id === "me-jaken" && app.session.mode === "quests")
+  && !![...document.querySelectorAll(".board-pane")].find((x) => x.offsetParent && x.querySelector(".quest-main .tcard[data-loop-key], .quest-none")));
 
-// Jaken's chat from the home, his row tapped, and his board: beside it by
-// itself on a computer; on the phone his chat, and Board on its bar (a dot
-// on it when there's something for you there), tapped.
-const openJaken = async (p) => {
+// Jaken's chat from the home, his row tapped, and his quests: left of it by
+// themselves on a computer; on the phone his chat, and Quests on its bar (a
+// dot on it when he has one for you: any), tapped.
+const openJaken = async (p, any = true) => {
   await p.click(".board-today .tcard[data-id=me-jaken] .today-go");
   if (await p.evaluate(() => !app.desk)) {
-    if (!(await until(p, () => app.session && app.session.id === "me-jaken" && !!document.querySelector(".chat-head .head-board .ui-news")
-                               && !/\d/.test(document.querySelector(".chat-head .head-board").innerText)))) return false;
-    await p.click(".chat-head .head-board");
+    if (!(await until(p, (any) => app.session && app.session.id === "me-jaken" && !!document.querySelector(".chat-head .head-quests") && !!document.querySelector(".chat-head .head-quests .ui-news") === any
+                               && !/\d/.test(document.querySelector(".chat-head .head-quests").innerText), any))) return false;
+    await p.click(".chat-head .head-quests");
   }
   return paneOpen(p);
+};
+
+// One of his quests made the main one: its side quest, tapped.
+const mainQuest = async (p, what) => {
+  await p.evaluate((what) => { const b = [...document.querySelectorAll(".board-pane .quest-side")].find((x) => x.offsetParent && x.innerText.includes(what)); if (b) b.click(); }, what);
+  return until(p, (what) => [...document.querySelectorAll(".board-pane .quest-main")].some((x) => x.offsetParent && x.innerText.includes(what)), what);
 };
 
 // A tab of the home, Agents or Projects, drawn (boardTab: what a tap on it
@@ -619,7 +625,7 @@ async function steady(p, where) {
   // (On Projects: a question's card has its answers. On Agents a row has none.)
   await tab(p, "agents");
   check(where, await p.evaluate(() => [...document.querySelectorAll(".board-today .tcard")].every((x) => !cardInside(x).length)),
-        "Agents: a row has no button (a tap opens its chat, its board beside it)");
+        "Agents: a row has no button (a tap opens its chat, its quests beside it)");
   await tab(p, "projects");
   const inCard = await p.evaluate(() => { const c = [...document.querySelectorAll(".board-today .tcard")].find((x) => cardInside(x).length >= 2); c.querySelector(".today-go").focus(); return c.dataset.id || "#task"; });
   const at = () => p.evaluate(() => { const a = document.activeElement, c = a.closest(".tcard"); return [a.matches(".today-go") ? "head" : cardInside(c).indexOf(a), (c && c.dataset.id) || "#task"]; });
@@ -831,50 +837,53 @@ async function common(p, where) {
         `nothing left for you on Projects: no card lit, every list as it was; the 3 on Jaken's board as they were (${JSON.stringify(left)})`);
   await p.screenshot({ path: path.join(SHOTS, `${where}-nothing-needs-you.png`) });
 
-  // Agents: your assistant's commitments, worked on in his board beside his chat.
+  // Agents: your assistant's commitments, dealt with as his quests, beside his chat.
   await tab(p, "agents");
   // Your score before anything's done today: a 3-day streak at risk, 0 of your goal of 5; a stalled chat cools it.
   check(where, await until(p, (sel) => { const x = document.querySelector(`${sel}.risk.cool`); return x && /3/.test(x.innerText) && /0\/5/.test(x.innerText); }, SCORE),
         `the score on the bar: a 3-day streak at risk, 0/5, cooled by a stalled chat (${await p.evaluate((sel) => { const x = document.querySelector(sel); return x && x.className + " " + JSON.stringify(x.innerText) + " " + JSON.stringify(app.view.missions.goal); }, SCORE)})`);
   const before = await p.evaluate(() => todayCount(app.view));
-  // A tap on his row: his chat, his board with it (a computer's side
-  // panel, by itself; the phone's Chat | Board), Board lit on its bar, with every
-  // commitment due now and its buttons, and the rest a tap away.
-  check(where, await openJaken(p), `a tap on Jaken's row: his chat, his board ${where === "phone" ? "a tap away, a dot on its button, no number" : "beside it"}`);
-  const pane = await p.evaluate(() => {
-    const el = [...document.querySelectorAll(".board-pane")].find((x) => x.offsetParent), sec = el.querySelector('[data-board="commitments"]');
-    return { head: sec.querySelector(".tsec-title").textContent, count: (sec.querySelector(".tsec-count") || {}).textContent, open: !!sec.querySelector(".bpane-open"),
-             loops: [...sec.querySelectorAll(".tcard.k-due, .tcard.k-chase")].map((c) => [c.querySelector(".tcard-title").textContent, [...c.querySelectorAll(".tbtn")].map((b) => b.innerText.trim()).join("|"), c.innerText.replace(/\s+/g, " ")]),
-             more: (sec.querySelector(".bsec-more") || {}).textContent || "", lit: (document.querySelector(".head-board") || { classList: { contains: () => false } }).classList.contains("on"),
-             side: app.desk ? !!el.closest(".sidepanel") : !!el.closest(".view") };
+  // A tap on his row: his chat, his quests with it (left of it on a
+  // computer, by themselves; the phone's Quests on its bar): the commitment
+  // due first is the main quest, with its buttons; the others due now, side quests.
+  check(where, await openJaken(p), `a tap on Jaken's row: his chat, his quests ${where === "phone" ? "a tap away, a dot on their button, no number" : "left of it"}`);
+  const PANE = () => p.evaluate(() => {
+    const el = [...document.querySelectorAll(".board-pane")].find((x) => x.offsetParent), c = el.querySelector(".quest-main .tcard");
+    return { giver: el.querySelector(".quest-giver h2").textContent, level: (el.querySelector(".quest-player") || { getAttribute: () => "" }).getAttribute("aria-label"),
+             main: c && c.querySelector(".tcard-title").textContent, buttons: c && [...c.querySelectorAll(".tbtn")].map((b) => b.innerText.trim()).join("|"), text: c && c.innerText.replace(/\s+/g, " "),
+             xp: (el.querySelector(".quest-main .quest-tag") || {}).textContent, sides: [...el.querySelectorAll(".quest-side-title > span")].map((x) => x.textContent),
+             more: [...el.querySelectorAll(".quest-board")].map((x) => x.textContent.trim()), lit: document.querySelector(".head-quests").classList.contains("on"),
+             side: app.desk ? !!el.closest(".quest-panel") : !!el.closest(".view") };
   });
-  check(where, pane.head === "Commitments" && pane.count === "3" && pane.open && pane.lit && pane.side, `his Commitments there, 3, with Open; Board lit on his bar (${JSON.stringify(pane)})`);
-  check(where, JSON.stringify(pane.loops.map((l) => l[0])) === JSON.stringify(["the valuation doc", "Fix the per-minute calc", "Submit the fellowship"])
-        && /^Follow up\|Ask Jaken…\|New chat…\|Done$/.test(pane.loops[0][1]) && pane.loops.slice(1).every((l) => /^Ask Jaken…\|New chat…\|Done$/.test(l[1])),
-        `every commitment due now, its buttons on it: Follow up, Ask Jaken…, New chat…, Done (${JSON.stringify(pane.loops)})`);
-  check(where, /Felipe/.test(pane.loops[0][2]) && /yesterday|1 day/.test(pane.loops[1][2]), `whom to follow up, and a late one says how late (${pane.loops.map((l) => l[2]).join(" · ")})`);
-  check(where, /^2 more commitments/.test(pane.more.trim()), `the rest: 2 more commitments (${pane.more})`);
+  const pane = await PANE();
+  check(where, /has a quest for you/.test(pane.giver) && /^Level 2, Squire: 10 \/ 100 XP$/.test(pane.level) && pane.lit && pane.side, `Jaken has a quest for you, your level over it; Quests lit on his bar (${JSON.stringify(pane)})`);
+  check(where, pane.main === "Fix the per-minute calc" && /20 XP/.test(pane.xp) && /^Ask Jaken…\|New chat…\|Done$/.test(pane.buttons) && /yesterday|1 day/.test(pane.text),
+        `the late one is the main quest: how late, its XP, its buttons: Ask Jaken…, New chat…, Done (${pane.text})`);
+  check(where, JSON.stringify(pane.sides) === JSON.stringify(["the valuation doc", "Submit the fellowship"]), `the other two due now are side quests, the sooner first (${pane.sides})`);
+  check(where, JSON.stringify(pane.more) === JSON.stringify(["See the whole board"]), `and the rest a tap away (${pane.more})`);
   check(where, await p.evaluate(() => [...document.querySelectorAll(".board-pane .tcard.k-chase .tcard-meta, .board-pane .tcard.k-due .tcard-meta")].filter((m) => m.offsetParent)
     .every((m) => m.getBoundingClientRect().height < 2.6 * parseFloat(getComputedStyle(m).lineHeight || "16") || m.getBoundingClientRect().height < 48)),
         "a commitment's when and its buttons fit beside his chat: no word a line");
   await sleep(300);
   await p.screenshot({ path: path.join(SHOTS, `${where}-commitments-pane.png`) });
-  check(where, await tapIn(p, "per-minute", "Done"), "a loop's Done tapped, in his board");
-  check(where, await until(p, () => /Commitment kept/i.test((document.querySelector(".mission-kicker") || {}).innerText || "")), "a commitment done: COMMITMENT KEPT");
+  check(where, await tapIn(p, "per-minute", "Done"), "a quest's Done tapped");
+  check(where, await until(p, () => /\+20 XP/.test((document.querySelector(".quest-fly") || {}).textContent || "")), "a commitment done is a quest cleared: +20 XP off its card");
+  check(where, await until(p, () => /^Level 2, Squire: 30 \/ 100 XP$/.test([...document.querySelectorAll(".quest-player")].find((x) => x.offsetParent).getAttribute("aria-label"))), "and on your level");
   check(where, await p.evaluate((n) => todayCount(app.view) === n - 1 && ((board.switchEl.querySelector('[data-tab="agents"] .tab-count') || {}).textContent || "0") === String(homeTabCount(app.view, "agents")), before),
         `told your assistant: off your move at once; Agents' number is who wrote, not this (was ${before})`);
-  check(where, /Commitments don't count/.test(await text(p, ".mission-stats")) && !(await p.$(".mission-earned")), "it doesn't count: only merges do");
-  await p.evaluate(() => { const m = document.querySelector(".mission"); if (m) m.remove(); });
+  check(where, !(await p.$(".mission")) && await p.evaluate(() => missionsNow().n === 0), "your missions don't count it: only merges do");
   await sleep(300);
   const done = p.posts.find((x) => /today\/loop/.test(x.url) && x.body.action === "done");
   check(where, !!done && done.body.key === "late1", "Done goes to your assistant, by the loop's key");
-  check(where, await p.evaluate(() => { const el = [...document.querySelectorAll(".board-pane")].find((x) => x.offsetParent);
-    const c = el && [...el.querySelectorAll(".tcard.k-due")].find((x) => /per-minute/.test(x.innerText)); return !!c && /Sent to Jaken/.test(c.innerText); }), "the loop says it was sent, in his board");
+  const next = await PANE();
+  check(where, next.main === "the valuation doc" && next.sides.join() === "Submit the fellowship" && /^Follow up\|Ask Jaken…\|New chat…\|Done$/.test(next.buttons) && /Felipe/.test(next.text),
+        `gone from his quests, the next one in its place: whom to follow up, and Follow up on it (${JSON.stringify(next)})`);
   check(where, await tapIn(p, "valuation", "Follow up"), "Follow up tapped");
   await sleep(300);
   check(where, p.posts.some((x) => /today\/loop/.test(x.url) && x.body.action === "chase" && x.body.key === "wait1"), "the follow-up goes to your assistant");
+  check(where, await mainQuest(p, "Submit the fellowship"), "with that one his, the next is the main quest");
   check(where, await tapIn(p, "Submit the fellowship", "Ask Jaken…"), "Ask Jaken… tapped");
-  check(where, await until(p, () => [...document.querySelectorAll(".board-pane .tcard-ask")].some((x) => x.offsetParent)), "its box, in his board");
+  check(where, await until(p, () => [...document.querySelectorAll(".board-pane .tcard-ask")].some((x) => x.offsetParent)), "its box, in his quests");
   // (Its box isn't focused by the tap there: today.js todayLoop's ask() looks for it under .today only, the home's. Tapped, as you would.)
   await p.click(".board-pane .tcard-ask");
   await p.keyboard.type("Draft it for me tonight");
@@ -882,11 +891,13 @@ async function common(p, where) {
   await sleep(300);
   const asked = p.posts.find((x) => /today\/loop/.test(x.url) && x.body.action === "ask");
   check(where, !!asked && asked.body.key === "tom1" && asked.body.text === "Draft it for me tonight", `what to do goes to your assistant (${JSON.stringify(asked && asked.body)})`);
-  // Later this week: "2 more commitments", their board in the home's place (#/b/commitments).
-  await p.evaluate(() => [...document.querySelectorAll(".board-pane .bsec-more")].find((b) => b.offsetParent).click());
+  // All three dealt with: no quest left, and the whole board a tap away, in the home's place (#/b/commitments).
+  check(where, await until(p, () => /No quests/.test(([...document.querySelectorAll(".quest-none")].find((x) => x.offsetParent) || { textContent: "" }).textContent)), "all three dealt with: no quests, a fire to rest by");
+  await p.screenshot({ path: path.join(SHOTS, `${where}-no-quests.png`) });
+  await p.evaluate(() => [...document.querySelectorAll(".board-pane .quest-board")].find((b) => b.offsetParent).click());
   check(where, await until(p, () => boardsUI.open === "commitments" && here() === "#/b/commitments" && !!document.querySelector(".board-today .ui-kanban")
                                     && !!document.querySelector(".board-today").offsetParent && !document.querySelector(".today-home-agents")),
-        "2 more commitments: their board, in the home's place (#/b/commitments)");
+        "See the whole board: in the home's place (#/b/commitments)");
   check(where, /Kept by Jaken/.test(await text(p, ".ui-page-head")), "its head: kept by Jaken");
   await p.evaluate(() => boardsPickColumn(boardsLoops(), "This week"));
   check(where, await until(p, () => !!document.querySelector('.ui-kanban-col.on[data-col="This week"] .tcard.k-due')), "Commitments: This week");
@@ -899,13 +910,13 @@ async function common(p, where) {
   const started = p.posts.find((x) => /today\/loop/.test(x.url) && x.body.action === "session");
   check(where, !!started && started.body.key === "week1" && !started.body.text, `a new chat for it goes to your assistant (${JSON.stringify(started && started.body)})`);
   check(where, /Jaken starts a chat for it/.test(await text(p, ".today:not([hidden])")), "the loop says so");
-  // Back: where the board was opened from, his chat with his board beside it.
+  // Back: where the board was opened from, his chat with his quests.
   await p.evaluate(() => document.querySelector(".ui-page-back").click());
-  check(where, await paneOpen(p) && await p.evaluate(() => !boardsUI.open), `Back: his chat again, his board beside it (${await p.evaluate(() => [here(), boardsUI.open, app.desk ? sideTab() : app.session && app.session.mode].join(" "))})`);
-  // Open, in his board: the whole board again, at the column you were on.
-  await p.evaluate(() => [...document.querySelectorAll(".board-pane .bpane-open")].find((b) => b.offsetParent).click());
+  check(where, await paneOpen(p) && await p.evaluate(() => !boardsUI.open), `Back: his chat again, his quests with it (${await p.evaluate(() => [here(), boardsUI.open, app.desk ? questsAt() : app.session && app.session.mode].join(" "))})`);
+  // See the whole board: there again, at the column you were on.
+  await p.evaluate(() => [...document.querySelectorAll(".board-pane .quest-board")].find((b) => b.offsetParent).click());
   check(where, await until(p, () => boardsUI.open === "commitments" && here() === "#/b/commitments" && !!document.querySelector(".board-today").offsetParent
-                                    && !!document.querySelector('.ui-kanban-col.on[data-col="This week"] .tcard.k-due')), "Open: the whole board again, This week as you left it");
+                                    && !!document.querySelector('.ui-kanban-col.on[data-col="This week"] .tcard.k-due')), "the whole board again, This week as you left it");
   // A loop whose line names its chat: Open chat, no New chat.
   check(where, !(await tapIn(p, "Try json-render", "New chat…")), "a loop with its chat: no New chat…");
   check(where, await tapIn(p, "Try json-render", "Open chat"), "Open chat tapped");
@@ -915,10 +926,10 @@ async function common(p, where) {
   check(where, await until(p, () => boardsUI.open === "commitments" && !!document.querySelector(".board-today .ui-kanban")), "back from its chat: the board, where you were");
   // Back: where the board was opened from, his chat. (On the phone, Chat
   // only: the chat opened from the board in between took its way back to
-  // Chat | Board, app.js SessionView's boardsUI.fromBoard.)
+  // his quests, app.js SessionView's boardsUI.fromBoard.)
   await p.evaluate(() => document.querySelector(".ui-page-back").click());
   check(where, await until(p, () => !boardsUI.open && here() === "#/s/me-jaken" && (app.desk ? desk.current : app.session && app.session.id) === "me-jaken"),
-        `Back: his chat again (${await p.evaluate(() => [here(), boardsUI.open, app.desk ? sideTab() : app.session && app.session.mode].join(" "))})`);
+        `Back: his chat again (${await p.evaluate(() => [here(), boardsUI.open, app.desk ? questsAt() : app.session && app.session.mode].join(" "))})`);
   // His chat left: the home, on Agents still, where his board was opened;
   // with none of his commitments on it (Sent on his board until he ticks it off).
   await p.evaluate(() => (app.desk ? boardBack() : go("#/")));
@@ -927,28 +938,28 @@ async function common(p, where) {
   check(where, await p.evaluate(() => board.tab === "agents" && store.get("board-tab") === "agents" && !document.querySelector(".today-home-projects")), "on Agents still, where his board was opened");
   const after = await tabCounts(p, where, "his chat left");
   check(where, after.agents === before - 1 && after.all === before - 1, `the one you said is Done: off your move (${before} → ${after.all})`);
-  // Opened again: his board beside it again, by itself (every time, not the first only), that one Sent on it.
-  check(where, await openJaken(p), "his row tapped again: his board with his chat again");
-  check(where, await p.evaluate(() => { const c = [...document.querySelectorAll(".board-pane .tcard.k-due")].find((x) => x.offsetParent && /per-minute/.test(x.innerText)); return !c || /Sent to Jaken/.test(c.innerText); }), "the one you said is Done: Sent there still");
+  // Opened again: his quests with it again, by themselves (every time, not the first only), none left.
+  check(where, await openJaken(p, false), "his row tapped again: his quests with his chat again");
+  check(where, await p.evaluate(() => !!([...document.querySelectorAll(".quest-none")].find((x) => x.offsetParent))), "the ones you dealt with still gone");
   await p.evaluate(() => (app.desk ? boardBack() : go("#/")));
   await until(p, () => !(app.desk ? desk.current : app.session) && !!document.querySelector(".board-today .today-home-agents .tcard[data-id=me-jaken]"));
-  // On the phone, with no room for both, his chat opens on what's new: his
-  // board when it's a card for you, the conversation when he wrote, or when
-  // nothing's new (boards.js boardsNewCard).
+  // On the phone, with no room for both, his chat always opens on the
+  // conversation, whatever's new; his main quest on a strip under its head,
+  // the rest a tap away.
   if (where === "phone") {
-    const opens = async (o, mode) => {
+    const opens = async (o) => {
       await jaken(o);
       await p.click(".board-today .tcard[data-id=me-jaken] .today-go");
       const ok = await until(p, () => app.session && app.session.id === "me-jaken");
-      const is = await p.evaluate(() => app.session && app.session.mode);
+      const is = await p.evaluate(() => app.session && [app.session.mode, (document.querySelector(".quest-strip-title > span") || {}).textContent, !!document.querySelector(".head-quests .ui-news")].join("|"));
       await p.evaluate(() => go("#/"));
       await until(p, () => !app.session && !!document.querySelector(".board-today .today-home-agents .tcard[data-id=me-jaken]"));
-      return ok && is === mode;
+      return ok && is;
     };
-    await p.evaluate(() => { window.__led = boardsLedBy; boardsLedBy = (s) => (s.id === "me-jaken" ? [{ key: "posts", yours: 1, columns: [], cards: [], rev: 1 }] : window.__led(s)); });
-    check(where, await opens({ news: true, unread: 0 }, "board"), "a new card for you, nothing unread: his chat opens on his board");
-    check(where, await opens({ news: true, unread: 2 }, "chat"), "he wrote too: on the conversation");
-    check(where, await opens({}, "chat"), "nothing new: on the conversation, his board a tap away");
+    await p.evaluate(() => { window.__led = boardsLedBy; boardsLedBy = (s) => (s.id === "me-jaken" ? [{ key: "posts", id: "posts", yours: 1, rev: 1, at: 1,
+      columns: [{ name: "For you", yours: true, count: 1 }], cards: [{ id: "q1", title: "Pick a day", column: "For you", xp: 10, at: 1, updated: 1 }] }] : window.__led(s)); });
+    const is = [await opens({ news: true, unread: 0 }), await opens({ news: true, unread: 2 }), await opens({})];
+    check(where, is.every((x) => x === "chat|Pick a day|true"), `his chat opens on the conversation (a new card, his words, or neither), the main quest on its strip, a dot on Quests (${JSON.stringify(is)})`);
     await p.evaluate(() => { boardsLedBy = window.__led; });
   }
   // Your assistant ticked them off (its loops file, as the next list has
@@ -1458,12 +1469,16 @@ async function wide(browser, port) {
   await tab(p, "agents");
   await p.evaluate(() => todayOpen(row("proj-quiet")));
   check(where, await until(p, () => desk.current === "proj-quiet"), "another opened, from Agents");
+  // (Jaken wrote to you: what's next. Said here, not left to a chat answered
+  // before, off your move for two minutes: how long this took to get here.)
+  await p.evaluate(() => { window.__rows = { ...(window.__rows || {}), "me-jaken": { news: true } }; app.view = { ...app.view, sessions: app.view.sessions.map((x) => (x.id === "me-jaken" ? { ...x, news: true } : x)) }; todayRedraw(); });
   await p.evaluate(() => desk.chat.post("send", { text: "Go on" }));
   check(where, await until(p, () => !desk.current), "sent: back on the board");
   check(where, await until(p, () => { return board.tab === "agents" && !document.querySelector(".board-today .next") && !!document.activeElement.closest(".board-today .today-home-agents"); }, null, 2000),
         `on Agents: none lit as next, the keys on the board (${await nextLit()}, ${await p.evaluate(() => document.activeElement.className)})`);
   const told = await p.evaluate(() => (document.querySelector(".toast") || {}).innerText || "");
-  check(where, /^Sent\. (1 agent|[2-9]\d* agents) wrote to you$|^Sent\. (1 chat needs|[2-9]\d* chats need) you$/.test(told.trim()), `told what's next (${told})`);
+  check(where, told.trim() === "Sent. 1 agent wrote to you", `told what's next (${told})`);
+  await p.evaluate(() => { window.__rows = { ...window.__rows, "me-jaken": { news: false } }; app.view = { ...app.view, sessions: app.view.sessions.map((x) => (x.id === "me-jaken" ? { ...x, news: false } : x)) }; todayRedraw(); });
   // From Projects, a chat there finished and not seen: that one lit.
   await p.evaluate(() => { window.__rows = { ...(window.__rows || {}), "proj-done2": { unseen: true } }; app.view = { ...app.view, sessions: app.view.sessions.map((x) => (x.id === "proj-done2" ? { ...x, unseen: true } : x)) }; refresh(); });
   await tab(p, "projects");
@@ -1707,7 +1722,7 @@ if (require.main === module) (async () => {
   const home = homes.home("today-view");
   const port = await freePort();
   const server = await startServer(port, home);
-  const browser = await pw.chromium.launch({ executablePath: findChrome() });
+  const browser = await pw.chromium.launch({ executablePath: findChrome(), args: ["--disable-audio-output"] });
   try {
     for (const [layout, run] of [["phone", phone], ["wide", wide]]) {
       if (ONLY && ONLY !== layout) continue;
