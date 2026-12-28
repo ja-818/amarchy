@@ -61,13 +61,6 @@ body.desk .toast { top: 10px; right: 10px; left: auto; max-width: 420px; }
 }
 .side-wide .column { display: none; }
 
-/* An agent's quests, left of its chat (quests.js QuestPane): always there;
-   over the chat when the window has no room for both and you ask for them. */
-.quest-panel { display: none; flex: none; width: 340px; min-height: 0; border-right: var(--pane-border-width, 1px) solid var(--border-faint); background: var(--pane-bg); }
-.quests-on .quest-panel { display: flex; flex-direction: column; }
-.quests-over .quest-panel { position: absolute; inset: 0 auto 0 0; z-index: 5; max-width: calc(100% - 48px); background: var(--surface); box-shadow: var(--shadow-popup); }
-.quest-panel > .board-pane { flex: 1; }
-.quest-panel .board-pane-in { padding: 14px 14px 32px; }
 .column.dropping::after {
   content: ""; position: absolute; inset: 8px; pointer-events: none;
   border: 2px dashed var(--accent); border-radius: var(--radius-card);

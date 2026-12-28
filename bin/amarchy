@@ -257,9 +257,8 @@ tells you when it needs you or is done, under its name and picture, with a chime
                                         An agent has what your assistant has but your loops file: its
                                         place on the home's Agents tab, after your assistant; its own picture
                                         (its initial until you give it one) and chime; it always
-                                        tells you when it needs you or is done; boards (amarchy board), your cards on
-                                        them quests beside its chat (a dot on its row when there's something
-                                        new there or in its chat); the chats you ask it to start, its missions, wear its face (it
+                                        tells you when it needs you or is done; boards (amarchy board), what's
+                                        yours to do on them a line on the home's Todo; the chats you ask it to start, its missions, wear its face (it
                                         never starts one by itself); a chat like a messaging
                                         app's (bubbles, typing…), its Claude writing as someone
                                         you text; and it's never a
@@ -354,16 +353,16 @@ state, with Close for the done ones; docs/guide.md, "Today"):
 
 Boards: what depends on you, an agent's (a board's columns are its agent's: "For review", "Ready to post"...;
 its cards are what your assistant and your agents need of you, each a block the app draws, buttons, a thread
-you comment on). The home shows the first card of yours on each under its agent, with its buttons; the board
-opens from there and from the agent's chat (docs/guide.md, "Your agents' boards"). Your assistant and your
-agents keep them; another chat is refused:
+you comment on). What waits on you is on the home's Todo: a task is a line with Done and Work with <agent>
+(its chat, your "Let's work on: <task>" sent), a board of cards that go through steps is one line with how many
+wait, that opens it (docs/guide.md, "Todo"). Your assistant and your agents keep them; another chat is refused:
   amarchy board [list] [--json]         the boards: id, lead, name, each column's count
   amarchy board set <board> [--title <text>] [--lead <agent>] [--check <command> | --no-check]
                                         [--column <name> [--yours] [--approval] [--done]
                                          [--button <label>[=<message>] [--to <column>] [--asks <words>] [--quiet]]...]...
                                         make a board (yours: its lead), or change it. Columns given are all of
                                         them, in order (none, a new board's: To do, Doing, Done). --yours: its
-                                        cards wait on the user (Needs you counts them); --done: finished; --approval:
+                                        cards wait on the user (Todo has them); --done: finished; --approval:
                                         a card gets there only by the user's hand, never an agent's, and is
                                         approved then (who, when, the sha256 of its content, signed); any change
                                         to it drops that, and it goes back. A column's buttons are on each of its
@@ -386,9 +385,8 @@ agents keep them; another chat is refused:
                                         and drops its approval. A card's own buttons (up to 4) come after its
                                         column's; one without --to moves it to the board's done column. Refused
                                         over the user's edit unless --over-edit, over a change since --base
-  amarchy board move <board> <card> <column> [--cleared]
-                                        move a card (never into a column that needs the user's approval).
-                                        --cleared: the user told you they did it: their quest, its XP theirs
+  amarchy board move <board> <card> <column>
+                                        move a card (never into a column that needs the user's approval)
   amarchy board comment <board> <card> <text|->
                                         answer on a card's thread (what the user said there came to you as
                                         their message: "About “<card>” (board <board>, card <key>): ...")
@@ -405,19 +403,19 @@ agents keep them; another chat is refused:
   amarchy task add --title <text> [--note <text>] [--link [<label>=]<url>]...
                                         [--button <label>[=<message>]]... [--until <when>] [--key <key>]
                                         [--notify] [--agent <id>]
-                                        a task of the agent's (prints its id): a card on its own board, under it
-                                        (its id's), with its picture and name, its title, a note, links (up to
-                                        3: the page in a new tab; the task stays) and buttons (up to 4; none:
-                                        Done). Pressed, a button sends its message to the agent as you'd send
+                                        a task of the agent's (prints its id): a line on your Todo, with Done
+                                        and Work with <agent>; a tap opens it: its note and its links (up to 3:
+                                        the page in a new tab; the task stays). It's a card on the agent's own
+                                        board (its id's), where its buttons are too (up to 4; none: Done).
+                                        Pressed, a button sends its message to the agent as you'd send
                                         it (amarchy send: it wakes for it) and the task is done; with no message
                                         it sends "<label>: <title>". --until (2026-11-19T10:12-05:00, 10:12, 45m,
                                         2h, 1d): it goes by itself then. --key: the same agent's task with that
                                         key is changed in place, not added again. --notify: on your phones too
   amarchy task list [--agent <id>] [--json]
                                         the tasks open (id, agent, until, title), or one agent's
-  amarchy task done <id>... | --agent <id> [--cleared]
-                                        take tasks down (all of an agent's, with --agent): nothing is sent.
-                                        --cleared: the user told you they did it: their quest, its XP theirs
+  amarchy task done <id>... | --agent <id>
+                                        take tasks down (all of an agent's, with --agent): nothing is sent
 
 Terminals:
   amarchy terminals [on|off]            Show terminals: whether the app shows the sessions' terminals (the
@@ -5297,8 +5295,7 @@ def close(sid, force=False):
 
 def mission_log(rec):
     """A line of what you've done, at the end of MISSIONS: a mission (a chat
-    completed), a quest cleared (a card of an agent's dealt with, a
-    commitment kept: kind "quest", its xp), an all clear ("clear"), a
+    completed, or a task's Done: kind "task"), an all clear ("clear"), a
     question or permission answered ("reply": how long it waited)."""
     try:
         MISSIONS.parent.mkdir(parents=True, exist_ok=True)
@@ -5860,67 +5857,12 @@ def missions_lines():
         seen.add(r["rid"])
         origin = rid_parts(r["rid"])[0]
         if origin and origin != me and isinstance(r.get("id"), str) and r["id"] and ":" not in r["id"] \
-                and not r["id"].startswith(("task:", "quest:")):
+                and not r["id"].startswith(("task:", "quest:")):       # (quest: a few hours of 2026-12-28 wrote those)
             r["id"] = f"{origin}:{r['id']}"
         if r["at"] >= since:
             out.append(r)
     out.sort(key=lambda r: r["at"])
     return out
-
-
-# Quests: what your agents wait on you for (their cards in a column of
-# yours, your commitments), drawn as a game beside an agent's chat. Clearing
-# one is worth XP, and the longer it had waited the more; the third of a day
-# brings a bonus. Nothing ever takes XP away. Levels go by all of it.
-QUEST_XP, QUEST_XP_DAY, QUEST_XP_MAX = 10, 5, 50
-QUEST_TRIO, QUEST_BONUS = 3, 25
-QUEST_RANKS = ("Novice", "Squire", "Scout", "Ranger", "Knight", "Paladin", "Champion", "Hero", "Warlord", "Legend")
-QUEST_LEVELS = 60
-
-
-def quest_xp(waited):
-    """What a quest is worth, by how long it waited (seconds)."""
-    return min(QUEST_XP_MAX, QUEST_XP + QUEST_XP_DAY * max(0, int(waited // 86400)))
-
-
-def card_xp(b, c):
-    """What dealing with this card earns: nothing in a column that isn't
-    yours, or one it was already cleared from (yours back and forth)."""
-    if not (board_column(b, c.get("column")) or {}).get("yours") or c.get("column") in (c.get("cleared") or []):
-        return 0
-    return quest_xp(time.time() - (c.get("moved") or c.get("at") or time.time()))
-
-
-def loop_xp(loop):
-    """What keeping this commitment earns: more for each day past its date."""
-    day = loop.get("due") or loop.get("chase")
-    late = (datetime.date.today() - datetime.date.fromisoformat(day)).days if day else 0
-    return quest_xp(late * 86400)
-
-
-def quest_levels():
-    """Each level: the XP it starts at (50, 150, 300, 500... a little
-    further each time) and its name (every other level a new one)."""
-    return [{"at": 25 * n * (n - 1), "name": QUEST_RANKS[min((n - 1) // 2, len(QUEST_RANKS) - 1)]} for n in range(1, QUEST_LEVELS + 1)]
-
-
-def quests_score(rows, today):
-    """The quests' side of your score: all your XP (each quest counted once,
-    a day's third bringing its bonus), today's, and the levels."""
-    seen, per_day, xp, mine = set(), {}, 0, []
-    for r in rows:
-        qid = r.get("id")
-        if not isinstance(qid, str) or qid in seen:
-            continue
-        seen.add(qid)
-        n = r.get("xp")
-        n = max(0, min(QUEST_XP_MAX, n)) if isinstance(n, int) else QUEST_XP
-        d = datetime.date.fromtimestamp(r["at"])
-        per_day[d] = per_day.get(d, 0) + 1
-        xp += n + (QUEST_BONUS if per_day[d] == QUEST_TRIO else 0)
-        if d == today:
-            mine.append({"id": qid, "at": r["at"], "task": r.get("task") or "", "agent": r.get("agent") or "", "xp": n})
-    return {"xp": xp, "total": len(seen), "today": mine[-200:], "trio": QUEST_TRIO, "bonus": QUEST_BONUS, "levels": quest_levels()}
 
 
 def missions_view():
@@ -5931,8 +5873,7 @@ def missions_view():
     yesterday's while today has none yet), the best day before today, the
     last seven days, all of them; your daily goal; your replies today (how
     many, how many fast, the fast ones in a row); the badges (each, when
-    earned or null); the quests cleared (quests_score: they don't count as
-    merges). Read again when a file or the day changes."""
+    earned or null). Read again when a file or the day changes."""
     today = datetime.date.today()
     stamp = [today]
     for f in (MISSIONS, MISSION_GOAL, MISSION_BADGES, MISSIONS_RESET, SYNC_LEARNED):
@@ -5952,7 +5893,7 @@ def missions_view():
         return _missions["view"]
     goal = mission_goal()
     days, clears, goals, mine, ats, earned = {}, {}, {}, [], [], dict(mission_badges_kept())
-    day_repos, repos, per_chat, quests = {}, set(), {}, []
+    day_repos, repos, per_chat = {}, set(), {}
     replies = {"n": 0, "fast": 0, "streak": 0, "best": 0}
     run = prs = 0
     one = datetime.timedelta(days=1)
@@ -5978,9 +5919,6 @@ def missions_view():
             if d == today:
                 replies["n"] += 1
                 replies["fast"] += fast
-            continue
-        if kind == "quest":
-            quests.append(r)
             continue
         if kind != "merge":         # a chat completed, a task done: kept, not counted
             continue
@@ -6071,7 +6009,7 @@ def missions_view():
             "week": [days.get(today - datetime.timedelta(days=i), 0) for i in range(6, -1, -1)],
             "total": sum(days.values()), "combo": MISSION_COMBO, "goal": goal,
             "clear_streak": mission_days_in_a_row(clears, today), "replies": replies, "fast": MISSION_FAST,
-            "since": missions_since(), "quests": quests_score(quests, today),
+            "since": missions_since(),
             "badges": [{"key": k, "name": n, "about": a, "at": earned.get(k)} for k, n, a in BADGES]}
     _missions.update(stamp=stamp, view=view)
     return view
@@ -7795,7 +7733,6 @@ def session_view():
         # Moving to another machine (see "moving a chat"), or what stopped it.
         s["moving"], s["move_error"] = move_shown(s["id"])
     crew = team()
-    board_news = boards_news()
     for s in ss:
         # Yours (your assistant, an agent) or of one's project: under its
         # name and picture, and one of yours with its chime.
@@ -7822,10 +7759,10 @@ def session_view():
                 s["said_at"] = words["said_at"]
                 s["unread"] = unread(s, words)
                 # A dot on its row, and one on the Agents tab's number: it
-                # wrote, it notified you (a question alone too), or there's a
-                # card for you on its boards, since you last opened it.
-                # Whether, never how many.
-                s["news"] = bool(s["unread"]) or told(s["id"]) or board_news.get(s["id"], 0) > (seen_at(s["id"]) or 0)
+                # wrote, or notified you (a question alone too), since you
+                # last opened it. Whether, never how many; a card for you is
+                # a line on Todo, counted there.
+                s["news"] = bool(s["unread"]) or told(s["id"])
         s["told"] = told(s["id"])
     ranks = {a["id"]: i for i, a in enumerate(crew)}
     ss.sort(key=lambda s: session_order(s, ranks))
@@ -16648,15 +16585,15 @@ def loops_sent(open_keys=None):
 def today_view():
     """Today's part of the app's view, beside the sessions' (each has its
     own: today): your loops, where they're from, what your assistant was
-    told, your assistant, its boards and yours (boards_view: under each agent on the home), and
-    your agents' tasks as an older machine reads them (tasks_view)."""
+    told, your assistant, its boards and your agents' (boards_view: the home's
+    Todo), whether a card's notification waits for you to look there (told),
+    and your agents' tasks as an older machine reads them (tasks_view)."""
     loops, source, error = read_loops()
     crew = team()
     mine = next((a for a in crew if a["role"] == "main"), None)
-    return {"loops": [{**l, "xp": loop_xp(l)} for l in loops], "source": source, "error": error,
-            "sent": loops_sent({l["key"] for l in loops}),
+    return {"loops": loops, "source": source, "error": error, "sent": loops_sent({l["key"] for l in loops}),
             "assistant": {"id": mine["id"], "name": mine["name"]} if mine else None, "boards": boards_view(crew),
-            "tasks": tasks_view(crew)}
+            "told": told(TODO_TOLD), "tasks": tasks_view(crew)}
 
 
 LOOP_ASKS = {
@@ -16695,7 +16632,7 @@ def loop_tell(key, action, text=""):
     if r.returncode != 0:
         return gist(r.stderr) or f"{mine['name']} didn't take it"
     if action == "done":
-        mission_log({"kind": "quest", "id": f"quest:loop:{key}", "task": loop["what"], "agent": mine["id"], "xp": loop_xp(loop)})
+        mission_log({"kind": "task", "id": f"task:{key}", "task": loop["what"], "repo": ""})
     sent = loops_sent()
     sent[key] = {"action": action, "at": time.time()}
     try:
@@ -16881,17 +16818,6 @@ def boards_all():
     except OSError:
         return []
     return [b for b in (board_load(f) for f in files) if b]
-
-
-def boards_news():
-    """When the newest card of yours went up on each lead's boards: {its id: when}."""
-    now, newest = time.time(), {}
-    for b in boards_all():
-        yours = {c["name"] for c in b["columns"] if c.get("yours")}
-        for c in b["cards"]:
-            if c.get("column") in yours and card_open(b, c, now):
-                newest[b["lead"]] = max(newest.get(b["lead"], 0), c.get("at") or 0)
-    return newest
 
 
 def board_get(bid):
@@ -17245,7 +17171,7 @@ def card_view(b, c, crew, thread=None):
             "agent": agent, "agent_name": who.get(agent, agent), "by": c.get("by") or "", "at": c.get("at") or 0,
             "updated": c.get("updated") or 0, "until": c.get("until") or 0, "task": bool(c.get("task")),
             "approved": approval_of(b["id"], c), "sha256": card_sha(c), "answered": answered,
-            "edited": bool(c.get("edited")), "count": len(items), "xp": card_xp(b, c),
+            "edited": bool(c.get("edited")), "count": len(items),
             "thread": [{**x, "name": "You" if x.get("who") == "you" else who.get(x.get("who"), x.get("who"))}
                        for x in (items if thread is None else items[-thread:] if thread else [])]}
 
@@ -17258,7 +17184,8 @@ def card_order(b, c):
 def board_summary(b, crew, show=BOARD_SHOW):
     """A board as the home has it: its name, lead, columns (with how many
     cards each), how many are yours (in a column that waits on you), and the
-    first of those."""
+    first of those. told: a card's notification waits for you to look at Todo
+    (todo_seen)."""
     now = time.time()
     cards = sorted((c for c in b["cards"] if card_open(b, c, now)), key=lambda c: card_order(b, c))
     yours_cols = {c["name"] for c in b["columns"] if c.get("yours")}
@@ -17270,7 +17197,7 @@ def board_summary(b, crew, show=BOARD_SHOW):
             "columns": [{"name": x["name"], "yours": bool(x.get("yours")), "approval": bool(x.get("approval")),
                          "done": bool(x.get("done")), "count": sum(1 for c in cards if c.get("column") == x["name"])}
                         for x in b["columns"]],
-            "yours": len(yours), "cards": [card_view(b, c, crew, thread=3) for c in yours[:show]]}
+            "yours": len(yours), "told": told(TODO_TOLD), "cards": [card_view(b, c, crew, thread=3) for c in yours[:show]]}
 
 
 def boards_view(crew=None):
@@ -17295,14 +17222,13 @@ def board_whole(bid, crew=None):
     return {**board_summary(b, crew, show=0), "cards": [card_view(b, c, crew, thread=60) for c in cards]}
 
 
-def board_seen(lead):
-    """You're looking at a board of an agent's, open in the home's place (from
-    its notification, say): that notification is seen, and its row's dot too,
-    unless the agent also wrote what you haven't read (that's in its chat)."""
-    untell(lead)
-    s = session(lead)
-    if s and not unread(s, last_words(s, deep=True)):
-        mark_seen(lead)
+TODO_TOLD = "todo"      # the cards' one notification, kept as a chat's is (TOLD; no session's id has no project)
+
+
+def todo_seen():
+    """You're looking at Todo, or at a board: the notification a card sent is
+    seen, and the next one may go."""
+    untell(TODO_TOLD)
 
 
 def tasks_view(crew=None):
@@ -17370,22 +17296,9 @@ def board_move_to(b, c, to, who, by="", thread=True):
     c["column"] = to
     c["moved"] = time.time()
     c["done_at"] = time.time() if target.get("done") else None
-    if who != "you" and to in (c.get("cleared") or []):      # (its agent sends it back to you: a new quest)
-        c["cleared"] = [x for x in c["cleared"] if x != to]
     if thread:
         thread_add(c, who, "move", column=to, was=was, approved=True if target.get("approval") else None)
     board_log(b, c, who, "move", column=to, was=was)
-
-
-def board_clear(b, c, to):
-    """Your move of a card (before it's made): out of a column of yours, a
-    quest cleared, once for each column (until its agent sends it back
-    there). Its record (written down once the boards are saved), or None."""
-    was, xp = c.get("column"), card_xp(b, c)
-    if not xp or to == was:
-        return None
-    c["cleared"] = [*(c.get("cleared") or []), was]
-    return {"kind": "quest", "id": f"quest:{b['id']}:{c['id']}:{was}:{int(time.time())}", "task": c.get("title") or "", "agent": card_agent(b, c), "xp": xp}
 
 
 def board_you_check(bid, cid, action, column=None, text=None):
@@ -17436,27 +17349,10 @@ def board_press(bid, cid, n, words, by, base=None):
         thread_add(c, "you", "press", label=button["label"], text=words, column=to if to != c.get("column") else None,
                    approved=True if to and (board_column(b, to) or {}).get("approval") else None)
         board_log(b, c, "you", "press", label=button["label"], words=words, sent=text)
-        quest = board_clear(b, c, to) if to else None
         if to:
             board_move_to(b, c, to, "you", by, thread=False)
-        return {"ok": True, "quest": quest}, None
-    return board_cleared(board_act(bid, cid, press))
-
-
-def board_cleared(did):
-    """What a press or a move of yours came to (board_act's answer): the
-    quest it cleared written down. What's wrong, or None."""
-    done, why = did
-    if done and done.get("quest"):
-        mission_log(done["quest"])
-    return why
-
-
-def quests_told(quests):
-    """The quests you settled by telling their agent (its --cleared): written
-    down as if you'd pressed the button."""
-    for quest in filter(None, quests):
-        mission_log(quest)
+        return {"ok": True}, None
+    return board_act(bid, cid, press)[1]
 
 
 def board_comment_you(bid, cid, text):
@@ -17498,10 +17394,32 @@ def board_move_you(bid, cid, column, by, base=None):
             return None, "That board has no such column"
         if card_sha(c) != sha0 or (base and card_sha(c) != base):
             return None, "That card changed since you looked: look at it again"
-        quest = board_clear(b, c, column)
         board_move_to(b, c, column, "you", by)
-        return {"ok": True, "quest": quest}, None
-    return board_cleared(board_act(bid, cid, move))
+        return {"ok": True}, None
+    return board_act(bid, cid, move)[1]
+
+
+def board_done_you(bid, cid, by, base=None):
+    """You did what a card asks (Done, on its line on Todo): into its board's
+    done column, whatever buttons it has, and its agent's told so as your own
+    message. None, or what's wrong (then nothing happened)."""
+    def done(b, c, boards):
+        to = board_done_column(b)
+        if not to:
+            return None, "That board has nowhere for what's done: open it"
+        if c.get("column") == to:
+            return {"ok": True}, None
+        if base and card_sha(c) != base:
+            return None, "That card changed since you looked: look at it again"
+        text = f"Done: “{c.get('title') or 'a card'}” (board {b['id']}, card {card_ref(c)})"
+        why = board_tell(card_agent(b, c), text)
+        if why:
+            return None, why
+        thread_add(c, "you", "press", label="Done", text="", column=to)
+        board_log(b, c, "you", "press", label="Done", words="", sent=text)
+        board_move_to(b, c, to, "you", by, thread=False)
+        return {"ok": True}, None
+    return board_act(bid, cid, done)[1]
 
 
 def board_edit_you(bid, cid, title, body, base):
@@ -17607,19 +17525,20 @@ def cut_words(text, n):
 
 
 def board_notify(b, c, crew=None):
-    """A card on your phones, under its agent's name and picture; a tap
-    opens its board. It's its agent's one notification until you open it
-    (tell_once), as a message of its own is. None, or why it didn't go."""
+    """A card on your phones, under its agent's name and picture; a tap opens
+    Todo, where it's a line. One for all the cards until you look there
+    (TODO_TOLD), whoever puts them up: the rest wait on Todo. None, or why it
+    didn't go."""
     if not app_subscriptions():
         return "no phone or browser has turned on notifications yet (in the app: the gear, then Turn on notifications)"
     crew = team() if crew is None else crew
     who = next((a for a in crew if a["id"] == card_agent(b, c, crew)), None) or {"name": "Your agent", "role": "agent", "id": b["lead"]}
     title = c["title"] if c["title"].lower().startswith(who["name"].lower()) else f"{who['name']}: {c['title']}"
-    if not tell_once(who["id"]):
-        return (f"{who['name']} notified them already and they haven't opened it since: one notification each, until they do. "
-                "They'll see the card beside the chat")
-    n = push_told(who["id"], {"title": title[:200], "body": (c.get("note") or card_text(c))[:2000], "tag": f"assistant-{who['id']}",
-                              "url": f"/#/b/{urllib.parse.quote(b['id'])}", "icon": team_icon(who), "waiting": 1})
+    if not tell_once(TODO_TOLD):
+        return ("a card notified them already and they haven't looked at Todo since: one notification for all of them, until they do. "
+                "Yours is there, a line of its own")
+    n = push_told(TODO_TOLD, {"title": title[:200], "body": (c.get("note") or card_text(c))[:2000], "tag": "todo",
+                              "url": "/#/tasks", "icon": team_icon(who), "waiting": 1})
     return None if n else "no phone took it"
 
 
@@ -18070,6 +17989,7 @@ def board_small_cmd(sub, bid, args):
     if why:
         return fail(why)
     args = [a for i, a in enumerate(args) if a != "--agent" and (i == 0 or args[i - 1] != "--agent")]
+    args = [a for a in args if a != "--cleared"]        # (what agents were told to say for a few hours of 2026-12-28)
     if sub == "drop":
         if args:
             return fail("amarchy board drop <board> takes nothing more")
@@ -18088,18 +18008,14 @@ def board_small_cmd(sub, bid, args):
     if not args:
         print(usage("board"), file=sys.stderr)
         return 1
-    cleared = sub == "move" and "--cleared" in args          # (the user told their agent they did it)
-    if cleared:
-        args = [a for a in args if a != "--cleared"]
     if sub == "move" and len(args) != 2:
-        return fail("amarchy board move <board> <card> <column> [--cleared]")
+        return fail("amarchy board move <board> <card> <column>")
     if sub == "comment" and len(args) != 2:
         return fail("amarchy board comment <board> <card> <text|->")
     text = stdin_or(args[1]).strip() if sub == "comment" else ""
     if sub == "comment" and not 0 < len(text) <= BOARD_COMMENT:
         return fail(f"a comment is 1 to {BOARD_COMMENT} characters")
     refs = args if sub == "rm" else args[:1]
-    quests = []
 
     def act(boards):
         b = boards.get(bid)
@@ -18125,14 +18041,11 @@ def board_small_cmd(sub, bid, args):
             return None, f"{bid} has no column {args[1]!r} (its columns: {', '.join(x['name'] for x in b['columns'])})"
         if col.get("approval") and c.get("column") != col["name"]:
             return None, f"{col['name']!r} needs the user's approval: only they move a card there, in the app"
-        if cleared:
-            quests.append(board_clear(b, c, col["name"]))
         board_move_to(b, c, col["name"], who["id"])
         return [c["id"]], None
     ids, why = boards_change(act)
     if why:
         return fail(why)
-    quests_told(quests)
     for i in ids:
         print(f"{'removed' if sub == 'rm' else sub + 'd' if sub == 'move' else 'commented'}\t{i}")
     return 0
@@ -18265,7 +18178,7 @@ def cmd_task(args):
     sub, rest = (args[0], args[1:]) if args else ("", [])
     if sub == "add":
         return task_add_cmd(rest)
-    agent, as_json, cleared, ids = None, False, False, []
+    agent, as_json, ids = None, False, []
     it = iter(rest)
     for a in it:
         if a == "--agent":
@@ -18274,8 +18187,8 @@ def cmd_task(args):
                 return fail("--agent takes an agent's id (amarchy agents lists them)")
         elif a == "--json" and sub in ("list", "ls"):
             as_json = True
-        elif a == "--cleared" and sub == "done":          # (the user told their agent they did it)
-            cleared = True
+        elif a == "--cleared" and sub in ("done", "rm"):
+            pass                # (as board_small_cmd's)
         elif a.startswith("-") or sub not in ("done", "rm"):
             print(usage("task"), file=sys.stderr)
             return 1
@@ -18302,8 +18215,6 @@ def cmd_task(args):
         if ids and agent:
             return fail("done takes the tasks' ids, or --agent <id> for all of an agent's: not both")
 
-        quests = []
-
         def done(boards):
             gone = []
             for b in boards.values():
@@ -18311,14 +18222,11 @@ def cmd_task(args):
                     continue
                 for c in list(b["cards"]):
                     if c["id"] in ids or (agent and b["lead"] == agent and c.get("column") != board_done_column(b)):
-                        if cleared:
-                            quests.append(board_clear(b, c, board_done_column(b)))
                         b["cards"].remove(c)
                         board_log(b, c, b["lead"], "remove", text=card_text(c))
                         gone.append(c["id"])
             return gone
         gone = boards_change(done)
-        quests_told(quests)
         for tid in gone:
             print(f"done\t{tid}")
         missing = [tid for tid in ids if tid not in gone]
@@ -25200,12 +25108,8 @@ def app_handler(st, users, address):
             is Tailscale's (an approval's by)."""
             by = self.headers.get("Tailscale-User-Login", "") or ""
             bid, cid = data.get("board"), data.get("card")
-            if what == "seen":          # {board}: it's open on a screen of yours
-                b = board_get(bid)
-                if not b:
-                    return self.error(404, "That board is gone")
-                board_seen(b["lead"])
-                st.poke.set()
+            if what == "seen":          # Todo's open on a screen of yours, or a board
+                todo_seen()
                 return self.send(200, {"ok": True})
             if what == "add":           # a task you wrote: {board, text, column}
                 r, why = board_add_you(bid, data.get("text"), data.get("column"))
@@ -25214,6 +25118,8 @@ def app_handler(st, users, address):
                 why = board_comment_you(bid, cid, data.get("text"))
             elif what == "press":       # {board, card, button, words, base: the card's sha256 as you saw it}
                 why = board_press(bid, cid, data.get("button"), data.get("words"), by, str(data.get("base") or ""))
+            elif what == "done":        # {board, card, base}: Done, on its line on Todo
+                why = board_done_you(bid, cid, by, str(data.get("base") or ""))
             elif what == "move":        # {board, card, column, base}
                 why = board_move_you(bid, cid, data.get("column"), by, str(data.get("base") or ""))
             elif what == "edit":        # {board, card, title, body, base}
@@ -30600,7 +30506,7 @@ CHAT_FORMAT = f"""amarchy shows the person your messages in a chat that looks an
 - A link for them to open goes in a link block; a date to keep, in an event block; a picture you made, in a file block.
 - When your turn ends, amarchy checks your messages: one over {CHAT_MESSAGE_MAX} words, a heading, or a block it can't draw is sent back to you to fix.
 - Never start a chat by yourself: each new one is one more thing on their plate, so it's theirs to ask for. Do the work here, in this chat. When it's big enough to need a chat of its own (code to write, something to build and ship), offer it, in a choices block or as one card on your board, and start it only once they say so (`amarchy new <project> --asked --prompt "<brief>"`; without --asked, or in a turn they didn't start, amarchy refuses), then tell them in a line with its session block. It's your mission: it shows on their home's Projects with your face, it asks them on its own card (never through you: tell it so in its brief), and you hear when it's done and when they complete it.
-- What they need to do or decide later (a post to review, a form to sign) goes on a board of yours, not in a message they'd scroll past: a card (`amarchy board card`; a board of its own for a stream of work, `amarchy board set`), or a one-off task (`amarchy task add`). Its cards are their **quests**, beside your chat: one main quest at a time with its buttons, worth XP when they deal with it; the home only shows a dot on your row, never how many. So give few and good ones: only what truly needs them, one card for one thing, its title what they do ("Pick the venue"), small enough for one sitting, and take down what no longer needs them. When they tell you they did one (here, not with its button), clear it for them at once with `--cleared` (`amarchy board move <b> <k> <its done column> --cleared`, `amarchy task done <id> --cleared`): its XP is theirs all the same; never for one they didn't do. Don't also tell them about it in a message. You get one notification until they open your chat or your board: whatever you write or put up after it waits there quietly, so make the first one count. What they comment on a card reaches you as their message, "About “<card>” (board <b>, card <k>): ...", and a task they write you there says its board and card: answer on the card, revising it (`amarchy board card <b> --key <k> ...`) or on its thread (`amarchy board comment <b> <k> "..."`), and help them get it done. Only they approve, edit as themselves or press its buttons: `amarchy board --help`."""
+- What they need to do or decide later (a form to sign, a venue to pick) is a line on their **Todo**, the home's third tab, not a message they'd scroll past: a one-off task (`amarchy task add`), or a card on a board of its own for a stream of work (`amarchy board set`, `amarchy board card`; a whole stream is one line there). Each line has two buttons, the same on all: **Done**, and **Work with <your name>**, which opens your chat and sends you "Let's work on: <title>". So give few and good ones: only what truly needs them, one line for one thing, its title what they do ("Pick the venue"), small enough for one sitting, and take down what no longer needs them. It needs no buttons of its own. When "Let's work on: ..." comes, start on it with them at once: the first step, the smallest one, with what you've already prepared, until it's done. When they say in the chat that they did one, take it off for them (`amarchy task done <id>`, or `amarchy board move <b> <k> <its done column>`). Don't also tell them about a line in a message. You get one notification until they open your chat, and the cards one between all until they look at Todo: whatever you write or put up after it waits there quietly, so make the first one count. What they comment on a card reaches you as their message, "About “<card>” (board <b>, card <k>): ...", and a task they write you there says its board and card: answer on the card, revising it (`amarchy board card <b> --key <k> ...`) or on its thread (`amarchy board comment <b> <k> "..."`), and help them get it done. Only they approve, edit as themselves or press its buttons: `amarchy board --help`."""
 CHAT_VERSION = hashlib.sha1(CHAT_FORMAT.encode()).hexdigest()[:10]
 
 

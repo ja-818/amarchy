@@ -559,13 +559,11 @@ async function copyText(text) {
 }
 
 // ---- the layout: a chat opened from the board, and beside it the side
-// panel: its Terminal, Changes and Details. An agent's has its quests on the
-// other side, always there (quests.js)
+// panel: its Terminal, Changes and Details
 
 const MIN_CHAT = 440;       // the chat no narrower than this beside the side panel
 const SIDE_MIN = 340;       // the side panel's narrowest
 const SIDE_START = 560;     // and its width until you drag its edge
-const QUEST_W = 340;        // an agent's quests, left of its chat
 const SIDE_TABS = [["term", "Terminal", "Ctrl+Alt+T"], ["changes", "Changes", ""], ["details", "Details", ""]];
 
 // Whether the terminals show (Settings → Show terminals, the host's, on
@@ -577,8 +575,9 @@ function showTerminals() {
 
 // The side panel's tab open now, or null: the one you left open (or closed),
 // else the terminal if terminals show (as the terminal beside Claude was).
-// An agent's chat is the chat and its quests: the panel's closed each time
-// you open it, and what you open there is for that visit (desk.agentSide).
+// An agent's chat is only the chat, as a messaging app's: the panel's closed
+// each time you open it, and what you open there is for that visit
+// (desk.agentSide).
 function sideTab() {
   const t = deskAgent() ? desk.agentSide || "none" : desk.sideTab === null ? (showTerminals() ? "term" : "none") : desk.sideTab;
   if (t === "none" || (t === "term" && !showTerminals())) return null;
@@ -596,40 +595,10 @@ function sideTabs() {
   return SIDE_TABS.filter(([k]) => k !== "term" || showTerminals());
 }
 
-// Whether an agent's quests fit beside its chat, with the side panel if it's open.
-function questsFit() {
-  const tab = sideTab();
-  return !(tab && desk.sideWide) && window.innerWidth >= MIN_CHAT + QUEST_W + (tab ? SIDE_MIN : 0);
-}
-
-// Where an agent's quests are: "beside" its chat (its left; always, unless
-// you hid them, kept in this browser), "over" it (no room, and you asked
-// for them, this visit), or "" (away; not an agent's).
-function questsAt() {
-  if (!deskAgent()) return "";
-  if (questsFit()) return store.get("desk-quests") === "off" ? "" : "beside";
-  return desk.questsOver ? "over" : "";
-}
-
-// Quests, on the chat's bar: shown or put away.
-function questsToggle() {
-  const on = !!questsAt();
-  if (questsFit()) store.set("desk-quests", on ? "off" : "on");
-  else {
-    desk.questsOver = !on;
-    if (!on && desk.sideWide) desk.sideWide = false;
-  }
-  deskLayout();
-  if (on && !desk.quests.contains(document.activeElement)) toChat();
-}
-
 function deskStart() {
   document.body.classList.add("desk");
   desk.sideTab = store.get("desk-side") || null;
   desk.agentSide = null;       // an agent's chat's, this visit: closed unless you open one
-  desk.questsOver = false;     // its quests over the chat, this visit (no room beside it)
-  desk.questPane = new QuestPane();
-  desk.quests = h("aside", { class: "quest-panel" }, desk.questPane.el);
   desk.sideWidth = parseInt(store.get("desk-side-width"), 10) || SIDE_START;
   if (desk.sideTab === null || desk.sideTab === "term") preloadXterm();
   desk.terminal = makeTerminal();
@@ -641,14 +610,11 @@ function deskStart() {
   desk.side = buildSide();
   // The board (tasks.js), and over it the chat you open: the whole window,
   // its Terminal, Changes and Details beside it.
-  desk.el = h("div", { class: "desk-root" }, boardBuild(), h("div", { class: "stage" }, desk.quests, desk.column, desk.side.el));
+  desk.el = h("div", { class: "desk-root" }, boardBuild(), h("div", { class: "stage" }, desk.column, desk.side.el));
   root.replaceChildren(desk.el);
   // Where the keyboard is: the chat, the side panel, or a terminal in it
   // (its TermPane says so itself, paneFocused).
   desk.column.addEventListener("focusin", () => { desk.focus = "chat"; desk.focusPane = null; deskPanes(); });
-  desk.quests.addEventListener("focusin", () => { desk.focus = "side"; desk.focusPane = null; deskPanes(); });
-  // Quests over the chat: a click on the chat puts them away.
-  desk.chatSlot.addEventListener("pointerdown", () => { if (questsAt() === "over") { desk.questsOver = false; deskLayout(); } });
   desk.side.el.addEventListener("focusin", (e) => {
     if (!e.target.closest(".term-box")) { desk.focus = "side"; desk.focusPane = null; deskPanes(); }
   });
@@ -671,8 +637,8 @@ function deskStart() {
   deskRoute();
 }
 
-// The widths: the side panel (if open) as wide as you dragged it, an agent's
-// quests theirs, the chat the rest. Short of room, a panel goes over the chat.
+// The widths: the side panel (if open) as wide as you dragged it, the chat
+// the rest. Short of room, the panel goes over the chat.
 function deskLayout() {
   if (!desk.el) return;
   const tab = desk.current ? sideTab() : null;
@@ -683,23 +649,19 @@ function deskLayout() {
   desk.el.classList.toggle("side-over", over);
   desk.el.classList.toggle("side-wide", wide);
   desk.el.style.setProperty("--side", `${side}px`);
-  const quests = questsAt();
-  desk.el.classList.toggle("quests-on", !!quests);
-  desk.el.classList.toggle("quests-over", quests === "over");
   desk.shows = deskShows();
-  if (!quests) desk.questPane.close();
-  else if (desk.questPane.id !== desk.current) desk.questPane.open(desk.current);
   renderSide();
   deskHead();
   requestAnimationFrame(() => { desk.terminal.fit(); if (desk.chat) { desk.chat.grownFor = null; desk.chat.grow(); } });      // (its width changed: measured again)
 }
 
-// What the layout follows besides the window: an agent's quests, the terminals shown.
-function deskShows() { return `${showTerminals()} ${questsAt()}`; }
+// What the layout follows besides the window: the terminals shown, and
+// whether the chat's an agent's (its panel its own, sideTab).
+function deskShows() { return `${showTerminals()} ${deskAgent()}`; }
 
 // The side panel's width (0: closed), and whether it goes over the chat.
 function sideRoom(tab, wide) {
-  const W = window.innerWidth, room = W - MIN_CHAT - (questsAt() === "beside" ? QUEST_W : 0);
+  const W = window.innerWidth, room = W - MIN_CHAT;
   if (!tab) return { side: 0, over: false };
   if (wide) return { side: W, over: false };
   if (room >= SIDE_MIN) return { side: Math.max(SIDE_MIN, Math.min(desk.sideWidth, room)), over: false };
@@ -755,7 +717,7 @@ function show(id) {
   if (changed && id && !desk.current && !wasArch) board.from = board.scroll.scrollTop;      // where the board was
   if (changed && desk.chat) letGoOf(desk.chat.el);
   if (changed) leftNow();
-  if (desk.current !== id) { desk.agentSide = null; desk.questsOver = false; }     // an agent's chat opens as the chat and its quests
+  if (desk.current !== id) desk.agentSide = null;     // an agent's chat opens as the chat alone
   desk.current = id;
   desk.archived = null;
   desk.archivedItem = null;
@@ -795,7 +757,6 @@ function showArchived(id) {
   leftNow();
   desk.current = null;
   desk.agentSide = null;
-  desk.questsOver = false;
   desk.archived = id;
   desk.archivedItem = typeof archiveFind === "function" ? archiveFind(id) : null;
   desk.el.classList.toggle("chat-open", true);
@@ -885,9 +846,7 @@ function deskHead() {
   // The chat's head (ui.js), as the phone's; its side panel's tabs in ⋯.
   uiSwap(desk.head, uiChatHead(s, {
     backTitle: "Back to the board (Ctrl+Alt+←)", back: () => boardBack(), rename: () => renameSession(),
-    complete: () => closeCurrent(), more: () => sessionMenu(row(desk.current) || s),
-    // An agent's quests, on its left (quests.js): hides them, or shows them again.
-    quests: { on: !!questsAt(), toggle: () => questsToggle() } }));
+    complete: () => closeCurrent(), more: () => sessionMenu(row(desk.current) || s) }));
 }
 
 const SIDE_ICONS = { term: "run", changes: "diff", details: "info" };
@@ -967,7 +926,6 @@ function sideToggle(tab, keep) {
   if (now === "term" && next !== "term") releaseClassic();      // Claude's classic terminal: back to the chat
   if (next === "term" && !showTerminals()) desk.revealed = true;
   if (deskAgent()) {
-    desk.questsOver = false;
     desk.agentSide = next || "none";
   } else {
     desk.sideTab = next || "none";
@@ -1575,7 +1533,7 @@ function deskList() {
   chime(v);
   // (The window's title is the home's count: manage.js markWaiting.)
   // Show terminals turned on or off: the panel and the header follow.
-  // So does a chat that's an agent's now, or no more (its quests).
+  // So does a chat that's an agent's now, or no more.
   if (deskShows() !== desk.shows) deskLayout(); else deskHead();
 }
 
@@ -1614,7 +1572,7 @@ function chime(v) {
 // has it: Omarchy only Ctrl+Alt+Del and Tab, a browser lets a page have it,
 // a Mac too (Option alone types é and ñ, and jumps words), a box and a
 // terminal type nothing with it. The arrows move: ← back, → into the chat
-// lit, ↑ ↓ the home's Agents or Projects. H and L are ← and →, as vim's; J
+// lit, ↑ ↓ the home's tabs. H and L are ← and →, as vim's; J
 // and K are ↑ and ↓. (Not from chat to chat: the board's order changes as
 // they work, so where that would land is anyone's guess.) The rest each do one thing; what else there
 // is to do is in the menu (M), and / (or ?) shows them all. Never Space: Alt+Space (and Right Alt)
@@ -1624,9 +1582,9 @@ function chime(v) {
 
 const APP_KEYS = {
   ArrowLeft: () => keysBack(), ArrowRight: () => keysInto(),
-  ArrowUp: () => keysPart("agents"), ArrowDown: () => keysPart("projects"),
+  ArrowUp: () => keysPart(-1), ArrowDown: () => keysPart(1),
   KeyH: () => keysBack(), KeyL: () => keysInto(),
-  KeyJ: () => keysPart("agents"), KeyK: () => keysPart("projects"),
+  KeyJ: () => keysPart(-1), KeyK: () => keysPart(1),
   Enter: () => boardNew(), NumpadEnter: () => boardNew(),
   KeyM: () => deskMenu(),
   KeyW: () => closeCurrent(),
@@ -1908,9 +1866,12 @@ window.addEventListener("blur", () => {
   if (desk.talkDown !== null && desk.talkDown !== undefined) talkLetGo(Infinity);
 });
 
-// Ctrl+Alt+↑ / ↓ (J / K): the home's Agents / Projects, the keys on its
-// first card (from a chat or a board: the home first).
-function keysPart(part) {
+// Ctrl+Alt+↑ / ↓ (J / K): the home's tab before / after, the keys on its
+// first card. From a chat or a board, the home first: Agents (↑) or Projects (↓).
+function keysPart(by) {
+  const on = !openId() && !boardsUI.open && !board.composing && !board.query;
+  const at = on ? BOARD_TABS.indexOf(board.tab) + by : by < 0 ? 0 : 1;
+  const part = BOARD_TABS[Math.min(Math.max(at, 0), BOARD_TABS.length - 1)];
   if (openId() && !app.desk) { go("#/"); return setTimeout(() => boardPart(part)); }
   boardPart(part);
 }
@@ -2159,7 +2120,6 @@ function viewItems() {
   const tab = sideTab(), on = (x) => (x ? "on" : "");
   return [
     { label: "The chat", act: () => toChat() },
-    ...(deskAgent() ? [{ label: "Quests", detail: on(questsAt()), act: () => questsToggle() }] : []),
     ...(showTerminals() ? [
       { label: "Terminal", detail: on(tab === "term"), key: "Ctrl+Alt+T", act: () => toTerminal("term") },
       { label: `${agentWord(row(desk.current))}'s classic terminal`, detail: asAgent("Claude Code's own, same conversation", row(desk.current)),
@@ -2221,13 +2181,13 @@ function showKeys() {
     h("div", { class: "keys-table" }, ...keys.map(([k, what]) => h("div", { class: "keys-row" }, h("kbd", {}, k), h("span", {}, what))))];
   sheet(sheetHead("Keys", "Ctrl+Alt does, Esc stops"),
     ...part("Anywhere, even typing", [["Ctrl+Alt+← / →", "Back to the board / into the chat lit"],
-      ["Ctrl+Alt+↑ / ↓", "The home's Agents / Projects"], ["Ctrl+Alt+H / L", "← / →, as vim's"], ["Ctrl+Alt+J / K", "↑ / ↓, as vim's"], ["Ctrl+Alt+↵", "New chat"], ["Ctrl+Alt+M", "The menu: everything else, any chat by name"],
+      ["Ctrl+Alt+↑ / ↓", "The home's tab before / after: Agents, Projects, Todo"], ["Ctrl+Alt+H / L", "← / →, as vim's"], ["Ctrl+Alt+J / K", "↑ / ↓, as vim's"], ["Ctrl+Alt+↵", "New chat"], ["Ctrl+Alt+M", "The menu: everything else, any chat by name"],
       ["Ctrl+Alt+W", "Complete the chat's mission, with Undo"], ["Ctrl+Alt+T", "Its terminal; again, back to the chat"],
       ["Ctrl+Alt+O", "Open its preview"], ["Ctrl twice  or  Ctrl+Alt+D", "Dictate: hold the second, or tap it and Ctrl again"], ["Ctrl+Alt+/", "These keys"]]),
     ...part("Stop", [["Esc", "Stop Claude, as in Claude Code (on its question: no). In a new chat, nothing to stop: back to Agents, your words kept."]]),
     ...part("On the board", [["j / k  or  ↓ / ↑", "Next / previous card"], ["g / G  or  Home / End", "First / last card"],
       ["l / h  or  → / ←", "Along a card's buttons / back out"], ["Enter", "Open the chat; on a button, press it"],
-      ["1 – 4", "Pick that answer on the card"], ["Tab", "Agents / Projects"], ["/", "Search"],
+      ["1 – 4", "Pick that answer on the card"], ["Tab", "The next tab: Agents, Projects, Todo"], ["/", "Search"],
       ["Tab  in a new chat", "Your projects: type one's name, Enter"], ["Enter  in a new chat", "Start it (Shift+Enter, a new line)"]]),
     ...part("In a chat: it opens in the box", [["Enter / Shift+Enter", "Send / a new line"],
       ["↑  with nothing above it", "Up onto the messages"], ["Page Up / Down", "Scroll the messages, still writing"],

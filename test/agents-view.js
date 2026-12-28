@@ -91,7 +91,7 @@ const home = async (p) => {
   await tab(p, "projects");
   const projects = await p.evaluate(() => [...document.querySelectorAll(".board-today .today-home-projects .tcard[data-id]")].map((c) => c.dataset.id));
   await tab(p, "agents");
-  return { ...agents, projects, first: first.tabs.join() === "agents,projects" && first.on === "agents" && first.shown };
+  return { ...agents, projects, first: first.tabs.join() === "agents,projects,todo" && first.on === "agents" && first.shown };
 };
 // An agent's row on the Agents tab.
 const ROW = (id) => `.board-today .today-home-agents .home-agents .tcard[data-id="${id}"]`;

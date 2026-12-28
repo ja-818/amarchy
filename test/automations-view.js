@@ -143,7 +143,9 @@ async function run(browser, port, layout, home) {
   await page.locator(".auto-row").first().waitFor({ timeout: 8000 });
   const rows = await page.locator(".auto-row").evaluateAll((els) => els.map((e) => e.dataset.id));
   const real = sh("systemctl", "--user", "list-timers", "--all", "--no-legend", "--plain").split("\n")
-    .map((l) => (l.match(/(\S+\.timer)/) || [])[1]).filter(Boolean);
+    .map((l) => (l.match(/(\S+\.timer)/) || [])[1]).filter(Boolean)
+    // A one-shot timer that has run and gone stays in systemd's list with no unit behind it: nothing to show.
+    .filter((t) => !/not-found/.test(sh("systemctl", "--user", "show", "-p", "LoadState", t)));
   const nested = await page.evaluate(() => autoState.list.filter((a) => a.parent).map((a) => a.id));
   const missing = real.filter((t) => !rows.includes(t) && !nested.includes(t) && !/^systemd-/.test(t));
   check(layout, !missing.length, `every timer is listed, or under the one that armed it (missing: ${missing.join(", ") || "none"}; ${rows.length} rows, ${nested.length} under others)`);

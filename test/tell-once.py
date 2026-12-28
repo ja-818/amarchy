@@ -1,10 +1,10 @@
 # One notification a chat, until you open it (tell_once), without a browser:
-# whatever it writes, asks or puts on its board meanwhile, by any way there is
-# (the app's own, a card's --notify, amarchy notify), you get the first only;
-# opening it (or answering it from the notification, or looking at its board)
-# lets the next one go; --urgent always does; one no phone took doesn't count.
-# The badge is a mark, never a number. The dot on an agent's row: a card put
-# up for you, or a message, since you last looked.
+# whatever it writes or asks meanwhile, by any way there is (the app's own,
+# amarchy notify), you get the first only; opening it (or answering it from the
+# notification) lets the next one go; --urgent always does; one no phone took
+# doesn't count. The cards agents put up (a card's --notify) are one
+# notification among them all, until you look at Todo. The badge is a mark,
+# never a number. The dot on an agent's row: a message since you last looked.
 #
 #   python3 test/tell-once.py         exits 0 when every check passed
 
@@ -91,21 +91,27 @@ am.mark_seen("proj-a"); moment("proj-a", "working", "idle")
 check(len(went()) == 1, "opened, then it finishes: told again")
 am.mark_seen("proj-a")
 
-# ---- an agent: its message, its cards and its own notify are one
+# ---- an agent: its message and its own notify are one; every card you have, from
+# whoever, is one more, until you look at Todo
 moment("saul-saul", "working", "idle"); sent = went()
 check(len(sent) == 1 and sent[0]["title"] == "Saul" and sent[0]["url"] == "/#/s/saul-saul", f"Saul wrote: one ({sent})")
 for i in range(3):
     rc, out, err = run("task", "add", "--title", f"Post {i}", "--notify", me="saul-saul")
-check(went() == [] and rc == 0 and "haven't opened it since" in err, f"three cards more: none, each up on his board, and he's told why ({err.strip()[:80]})")
+sent = went()
+check(len(sent) == 1 and sent[0]["title"] == "Saul: Post 0" and sent[0]["url"] == "/#/tasks" and sent[0]["tag"] == "todo", f"three cards: the first only, a tap opens Todo ({sent})")
+check(rc == 0 and "haven't looked at Todo since" in err, f"the others each a line there all the same, and he's told why ({err.strip()[:80]})")
 rc, out, err = run("notify", "Look at this", me="saul-saul")
 check(rc == 1 and went() == [] and "not sent" in err and "--urgent" in err, f"amarchy notify: not sent, said so ({err.strip()[:80]})")
 rc, out, err = run("notify", "The server's down", "--urgent", me="saul-saul"); sent = went()
 check(rc == 0 and len(sent) == 1 and sent[0].get("urgent") and sent[0]["waiting"] == 1, f"--urgent: always ({sent})")
-am.board_seen("saul-saul")
+check(am.today_view()["told"], "the app knows one went")
+am.todo_seen()
+check(not am.today_view()["told"], "Todo looked at: known too")
 rc, out, err = run("task", "add", "--title", "Post 4", "--notify", me="saul-saul"); sent = went()
-check(len(sent) == 1 and sent[0]["url"] == "/#/b/saul-saul" and sent[0]["tag"] == "assistant-saul-saul",
-      f"his board looked at: his next card tells you, in the place of the one before ({sent})")
-am.mark_seen("saul-saul")
+check(len(sent) == 1 and sent[0]["url"] == "/#/tasks" and sent[0]["tag"] == "todo",
+      f"then the next card tells you, in the place of the one before ({sent})")
+check(am.told("saul-saul"), "looking at Todo isn't opening his chat: his message still waits")
+am.todo_seen(); am.mark_seen("saul-saul")
 
 # ---- on a screen: nothing new; off it: at once (a page says when it leaves the chat)
 st = object.__new__(am.AppState)
@@ -153,9 +159,7 @@ row = lambda: next(r for r in am.session_view() if r["id"] == "saul-saul")
 check(not row().get("news") and not row().get("told"), "nothing new since you looked: no dot")
 time.sleep(1.1)
 run("task", "add", "--title", "Post 5", me="saul-saul")
-check(row().get("news") and not row().get("told") and went() == [], "a card put up quietly: its row's dot, no notification")
-am.board_seen("saul-saul")
-check(not row().get("news"), "his board looked at: gone")
+check(not row().get("news") and not row().get("told") and went() == [], "a card put up quietly: a line on Todo, no dot on his row, no notification")
 am.mark_seen("saul-saul"); went()
 moment("saul-saul", "working", "waiting", said="")
 check(len(went()) == 1 and row().get("news"), "he asks you something, not a word with it: told once, his row's dot (and one on Agents)")

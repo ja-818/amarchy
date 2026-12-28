@@ -1,13 +1,12 @@
 // ---- your agents' boards
 //
 // A board is an agent's (bin/amarchy "boards"): its columns the agent's,
-// its cards what depends on you. Those are the agent's quests, beside its
-// chat (quests.js), and not on the home: a new one is a dot on its agent's
-// row. Your commitments (your loops file, kept by your assistant) are a
-// board of their own, your assistant's. A board opens in the home's place
-// (#/b/<board>, from its agent's chat or a notification): its columns side by
-// side where there's room, one at a time on a phone (their tabs, a swipe),
-// every card in them. Back is where you came from.
+// its cards what depends on you. Those are lines on the home's Todo
+// (todo.js). Your commitments (your loops file, kept by your assistant) are
+// a board of their own, your assistant's. A board opens in the home's place
+// (#/b/<board>, from its line on Todo or its agent's menu): its columns side
+// by side where there's room, one at a time on a phone (their tabs, a
+// swipe), every card in them. Back is where you came from.
 //
 // A card: its title, its block (an xpost as X shows it; any block a reply
 // draws: chat.js blockParts), its note, its links, its thread (what you
@@ -27,7 +26,6 @@ const boardsUI = {
   got: new Map(),       // key -> {rev, board}: a board whole, as its server last said (/api/boards/<id>)
   loading: new Map(),   // key -> its fetch under way
   failed: new Map(),    // key -> {why, rev, at}: it couldn't be read (asked again when it changes, or in a while)
-  seeing: false,        // telling its server you're looking at it (boardsSeen)
   col: new Map(),       // key -> the column a narrow screen shows
   edit: null,           // {key, card, title, body}: the card you edit (not a post: its box, boardsEditor), as you've written it so far
   posts: new Map(),     // "<board key>|<card id>" -> a post's text edited in place (boardsPostText): {state, field, was, base, ...}
@@ -42,7 +40,6 @@ const boardsUI = {
   route: "",            // the address last gone to (boardsRouted: back from a board, or from a chat opened on it)
   pushed: false,        // the board's address is one this page put in the browser's history (its Back goes back)
   from: null,           // the chat it was opened from (its agent's, Board on its bar): Back goes there
-  fromBoard: null,      // ...from the phone's quests: Back is those again
   version: 0,
 };
 
@@ -123,21 +120,6 @@ function boardsFetch(b) {
     .finally(() => { boardsUI.loading.delete(b.key); todayRedraw(false); }));      // (the board's rev is in its key: drawn; the home's cards kept)
   return had ? had.board : null;
 }
-
-// The board open in the home's place, on your screen now: its agent's
-// notification and its row's dot are seen (what it wrote isn't: that's in its
-// chat). Said once, and again only if it didn't get there.
-function boardsSeen() {
-  if (!boardsUI.open || boardsUI.seeing || document.visibilityState !== "visible") return;
-  const b = boardsFind(boardsUI.open);
-  if (!b || b.loops || b.legacy || ![...document.querySelectorAll(".board-today .ui-kanban")].some((n) => n.offsetParent)) return;
-  const lead = boardsLeadRow(b);
-  if (!lead.told && (!lead.news || lead.unread)) return;
-  boardsUI.seeing = true;
-  api(machinePath(b.key, "/api/boards/seen"), { board: b.id }).catch(() => {})
-    .finally(() => setTimeout(() => { boardsUI.seeing = false; }, 3000));
-}
-document.addEventListener("visibilitychange", () => boardsSeen());
 
 // What you just did is drawn (and the board read again, as it is now).
 function boardsRedraw() {
@@ -228,7 +210,6 @@ function boardsClose() {
     boardsUI.edit = null;
     boardsUI.ask = null;
   }
-  if (!from) boardsUI.fromBoard = null;      // (not back to a chat: its quests forgotten)
   if (back) { history.back(); return; }
   if (from) { go(`#/s/${encodeURIComponent(from)}`); return; }
   boardsUI.open = null;
@@ -250,7 +231,6 @@ function boardsClose() {
 // Off the board open, at once, back to the home (a tab tapped, a search):
 // its address the home's again, where it was opened from let go.
 function boardsLeave() {
-  boardsUI.fromBoard = null;
   if (!boardsUI.open) return;
   boardsUI.open = null;
   boardsUI.edit = null;
@@ -562,7 +542,7 @@ function boardsBoxGone(id) {
 function boardsFocusBox(id) {
   requestAnimationFrame(() => {
     const box = boardsUI.boxes.get(id);
-    if (box && box.isConnected) { box.field.focus({ preventScroll: true }); uiReveal(box, { scroller: boardsScroller(box) }); }
+    if (box && box.isConnected) { box.field.focus({ preventScroll: true }); uiReveal(box, { scroller: board.scroll }); }
   });
 }
 
@@ -687,10 +667,9 @@ async function boardsPress(b, c, i, words = "") {
   const keyed = !!card && !!document.activeElement.closest(`.tcard[data-card="${CSS.escape(c.id)}"]`);      // (by its id: it may have been drawn again meanwhile)
   if (keyed) document.activeElement.blur();
   if (askId) boardsBoxGone(askId);
-  const unquest = leaves ? boardsCleared(b, c) : () => {};      // (while it's still on screen: its XP flies off it)
   boardsRedraw();
   if (keyed && boardOn()) { const go = boardMark(); if (go) boardFocus(go); }
-  const back = () => { boardsUI.pending.delete(c.id); unquest(); boardsRedraw(); };
+  const back = () => { boardsUI.pending.delete(c.id); boardsRedraw(); };
   const said = [x.label, words].filter(Boolean).join(": ");
   todayUndo(`${said}${x.send ? `: sent to ${name}` : leaves ? ` → ${to}` : ""}`, () => {
     const own = (c.buttons || []).slice(0, i + 1).filter((x) => x.own).length - 1;
@@ -733,19 +712,11 @@ function boardsRenameBox(b, c) {
     }, cancel: close });
 }
 
-// A card of yours dealt with, off its column: a quest cleared (quests.js
-// questGain), its XP as the server counts it. Returns how to take it back.
-function boardsCleared(b, c) {
-  const card = [...document.querySelectorAll(`.tcard[data-card="${CSS.escape(c.id)}"]`)].find((el) => el.offsetParent);
-  return questGain({ id: `card:${b.key}:${c.id}`, gain: `quest:${b.id}:${c.id}:${c.column}:`, title: c.title || "A quest", xp: c.xp || 0, from: card });
-}
-
 function boardsMove(b, c, column) {
   const col = b.columns.find((x) => x.name === column);
-  const unquest = boardsCleared(b, c);
   boardsUI.pending.set(c.id, { from: c.column, at: Date.now() });
   boardsRedraw();
-  const back = () => { boardsUI.pending.delete(c.id); unquest(); boardsRedraw(); };
+  const back = () => { boardsUI.pending.delete(c.id); boardsRedraw(); };
   todayUndo(`${col && col.approval ? "Approved" : "Moved"}: ${c.title} → ${column}`, () => {
     api(machinePath(b.key, "/api/boards/move"), { board: b.id, card: c.id, column, base: c.sha256 }, { keepalive: true })
       .catch((e) => { back(); toast(e.message); });
@@ -753,10 +724,9 @@ function boardsMove(b, c, column) {
 }
 
 function boardsRemove(b, c) {
-  const again = questLeaves(`card:${b.key}:${c.id}`);      // (the main quest again, if you take it back)
   boardsUI.pending.set(c.id, { from: c.column, at: Date.now() });
   boardsRedraw();
-  const back = () => { boardsUI.pending.delete(c.id); again(); boardsRedraw(); };
+  const back = () => { boardsUI.pending.delete(c.id); boardsRedraw(); };
   todayUndo(`Taken down: ${c.title}`, () => {
     api(machinePath(b.key, "/api/boards/remove"), { board: b.id, card: c.id }, { keepalive: true })
       .catch((e) => { back(); toast(e.message); });
@@ -771,7 +741,7 @@ function boardsEditOpen(b, c) {
   boardsRedraw();
   requestAnimationFrame(() => {
     const f = [...document.querySelectorAll(`.tcard[data-card="${CSS.escape(c.id)}"] .bedit-text`)].find((x) => x.offsetParent);
-    if (f) { f.focus({ preventScroll: true }); uiFitField(f, { max: Math.round(window.innerHeight * 0.6), extra: 2 }); uiReveal(f, { scroller: boardsScroller(f) }); }
+    if (f) { f.focus({ preventScroll: true }); uiFitField(f, { max: Math.round(window.innerHeight * 0.6), extra: 2 }); uiReveal(f, { scroller: board.scroll }); }
   });
 }
 
@@ -946,7 +916,7 @@ function boardsPostFocusField(e, at) {
   const n = at === null || at === undefined ? f.value.length : Math.max(0, Math.min(at, f.value.length));
   try { f.setSelectionRange(n, n); } catch (err) { /* not a box that has one */ }
   // (Tapped: it's where you tapped, in sight. The pencil: its end brought into sight.)
-  if (at === null || at === undefined) uiReveal(f, { scroller: boardsScroller(f) });
+  if (at === null || at === undefined) uiReveal(f, { scroller: board.scroll });
 }
 
 // The pencil on a post's card: its text, the caret at its end.
@@ -1056,8 +1026,7 @@ function boardsFound(v, words) {
 }
 
 // The boards a chat leads (your assistant's, an agent's), in its order:
-// their cards of yours its quests (quests.js), each whole from there and
-// from its menu.
+// each whole from its menu.
 function boardsLedBy(s) {
   return boardsList().filter((b) => !b.legacy && chatKeyOf(b.machine || "", b.lead) === s.id && (!b.task || b.cards.length || b.yours));
 }
@@ -1067,8 +1036,6 @@ function boardsLedBy(s) {
 function boardsGo(key, from = null) {
   closeSheets();
   boardsUI.from = from;
-  // From the phone's quests: back to them there (app.js SessionView).
-  boardsUI.fromBoard = from && !app.desk && app.session && app.session.id === from && app.session.mode === "quests" ? from : null;
   go(`#/b/${encodeURIComponent(key)}`);
 }
 
@@ -1082,7 +1049,3 @@ function boardsOf(s) {
 // What's yours on a board now (your commitments: what's due, whom to chase).
 function boardsYoursOf(b) { return b.loops ? b.yours : boardsYours(b); }
 
-// What scrolls where a card is: the board's page, or an agent's pane beside its chat.
-function boardsScroller(el) {
-  return (el && el.closest(".board-pane")) || board.scroll;
-}

@@ -297,6 +297,24 @@ nid = am.card_find(am.board_get("nope"), "n1")["id"]
 check(am.board_press("nope", nid, 0, "", "j") == "amarchy: it said no" and am.card_find(am.board_get("nope"), "n1")["column"] == "To do",
       "its agent didn't take it: said why, nothing moved")
 
+# Done, on its line on Todo: whatever buttons the card has, into its board's
+# done column, its agent told as your own message. Not the card as it was when
+# you looked, its agent not taking it, a board with nowhere for it: nothing.
+check(am.board_done_you("nope", nid, "j") == "amarchy: it said no" and am.card_find(am.board_get("nope"), "n1")["column"] == "To do",
+      "Done, its agent didn't take it: said why, nothing moved")
+run("board", "set", "calls", "--title", "Calls", me=F)
+run("board", "card", "calls", "--key", "ana", "--title", "Call Ana", "--button", "Called=I called {key}", me=F)
+k = am.card_find(am.board_get("calls"), "ana")
+sent.clear()
+check(am.board_done_you("calls", k["id"], "j", "0" * 64) == "That card changed since you looked: look at it again" and not sent, "Done on a card as it was: refused, nothing sent")
+check(am.board_done_you("calls", k["id"], "j", am.card_sha(k)) is None and len(sent) == 1 and sent[-1][1:3] == ("fireship-fireship", "Done: “Call Ana” (board calls, card ana)"),
+      f"Done: its agent told ({sent[-1:]})")
+k = am.card_find(am.board_get("calls"), "ana")
+check(k["column"] == "Done" and k["thread"][-1]["kind"] == "press" and k["thread"][-1]["label"] == "Done", "in its done column, on its thread")
+check(am.board_done_you("calls", k["id"], "j") is None and len(sent) == 1, "Done twice: once")
+check(am.board_done_you("calls", "zzzzzz", "j"), "a card there isn't: said")
+run("board", "drop", "calls", me=F)
+
 # A task you write: a card of yours, its board's lead told.
 sent.clear()
 r, why = am.board_add_you("jaken-jaken", "Renew the car insurance\nIt ends Dec 1")

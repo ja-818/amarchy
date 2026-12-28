@@ -24,12 +24,13 @@ One board says which one needs you and what for. You answer with a tap.
 
 ## What you get
 
-- **A board that says who needs you.** Two tabs, **Agents** and **Projects**, each with
-  one number: the agents that wrote to you, the chats you have in Now. Projects has **At work** (folded, on top), then **Now** and **For
+- **A board that says who needs you.** Three tabs, each with one number: **Agents** (the
+  ones that wrote to you), **Projects** (the chats you have in Now) and **Todo** (what you
+  have to do). Projects has **At work** (folded, on top), then **Now** and **For
   later** in the order you decide, what waits on you lit on its card; **All projects ▾**
-  by the search shows one project's chats only. Agents has all
-  your agents, a tap to text one, a dot by who has something new. A chat's question shows on its card: answer it
-  there, without opening the chat.
+  by the search shows one project's chats only. Agents has all your agents, a tap to text
+  one, a dot by who wrote. Todo is a line each, **Done** or **Work with <agent>**. A chat's
+  question shows on its card: answer it there, without opening the chat.
 - **New chat, a screen of its own.** The app opens on it, as ChatGPT does: say what you want,
   pick the project, the machine, the model and the effort under the box, and `Enter`.
 - **Briefings, not walls of text.** Every reply opens with what happened, what was checked and
@@ -69,8 +70,8 @@ One board says which one needs you and what for. You answer with a tap.
   tailnet and on your board. Then Sign in to Claude there, from the app.
 - **Agents with a job.** A chat that never ends: your inbox, your X account, Monday's report.
   It texts you like a coworker, and what it needs from you (a post to approve) is a
-  **quest** beside its chat, one at a time, with its buttons: approve with a tap and earn XP,
-  comment and it revises it. Approving is yours alone. It notifies you once, then waits until
+  line on your **Todo**: Done, or Work with it, and its chat opens on just that. Its board has
+  them all: approve with a tap, comment and it revises it. Approving is yours alone. It notifies you once, then waits until
   you open it. Real work gets a mission when you say so: a chat that asks you on its own
   card, and that the agent hears back from when it's done.
   Each has a character it picks with you (Calcifer: a proud, grumpy fire demon under
@@ -146,12 +147,13 @@ More in the guide: [On Omarchy](docs/guide.md#on-omarchy).
 
 ## The app
 
-- **The home**: two tabs, your streak on the bar. **Agents**: your assistant and your
-  agents, a dot by one with something new (its quests are beside its chat). **Projects**: your
+- **The home**: three tabs, your streak on the bar. **Agents**: your assistant and your
+  agents, a dot by one that wrote to you. **Projects**: your
   chats in **At work** (folded, on top), **Now** (pinned on top) and **For later**, each
   with its name, its project and what it's doing ("Needs your answer", "Working",
-  "Done", "Ready"); **All projects ▾** on the bar shows one project at a time. Each tab
-  counts what waits on you there.
+  "Done", "Ready"); **All projects ▾** on the bar shows one project at a time.
+  **Todo**: what your agents need from you and your commitments due, a line each, with Done and
+  Work with <agent>. Each tab has one number: the agents that wrote, the chats in Now, what's to do.
 - **New chat**: a screen of its own, what the app opens on: "What do you want to do?", the
   box, and under it the project, where it runs, the model and the effort.
 - **The chat**: what you said, what Claude says, the steps it took (folded into one line you

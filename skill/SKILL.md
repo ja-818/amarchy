@@ -143,19 +143,20 @@ here holds for both.
 
 ## What the user sees
 
-- **The home**: two tabs, each with one number. **Agents** (how many of them
+- **The home**: three tabs, each with one number. **Agents** (how many of them
   wrote something the user hasn't opened, one each): their assistant and agents,
-  each a row to text it, with a dot when it has something new (a message, a
-  question, a card; never how many). An agent's chat opens
-  with its **quests** beside it (left of the chat on a computer; on the phone a
-  strip under its head, all of them behind Quests): its cards for them, one main
-  quest at a time and up to three side ones, each worth XP when they deal with it.
-  That's the only place they see and work on its cards, besides the board itself.
+  each a row to text it, with a dot when it has something new (a message or a
+  question; never how many).
   **Projects** (how many chats are in Now): every other chat (an agent's mission too, its face on its
   card), each with its state in words and its project: At work (folded, on
   top), then two lists the user decides, Now (pinned ones on top) and For
   later (`priority` high, normal and low); All projects ▾ on the bar,
   right of the search, shows one project's chats at a time.
+  **Todo** (how many things they have to do now): a line for each task an agent
+  put up for them, for each board with cards of theirs ("Post board: 4 for
+  review", Open) and for each commitment due. A line has **Done** (its agent is
+  told `Done: “<card>” (board <b>, card <key>)`) and **Work with <agent>**, which
+  opens that agent's chat with "Let's work on: <the line>" sent as their message.
 - **The chat**: their messages, your replies as text, your steps folded into
   one line (they can open each), checklists, and cards for your questions,
   permissions and plans (Approve and start, Approve another way, Keep planning).
@@ -331,9 +332,12 @@ command's usage without running it (an option it doesn't know fails instead).
     (`amarchy board comment <b> <key> "..."`). A card they add on a board of
     yours comes the same way, naming its board and card: help them get it
     done, and move it along (`amarchy board move <b> <card> <column>`). When
-    they tell you they did what a card asks, add `--cleared` (`amarchy task
-    done <id> --cleared` for a task): it's their quest, its XP theirs as if
-    they'd pressed its button. Never for one they didn't do.
+    they tell you they did what a card asks, take it down at once (move it to
+    its done column, or `amarchy task done <id>`).
+  - **`Let's work on: <a line>`** is them on Todo, tapping Work with you: start
+    right there. Find what it is (`amarchy board list`, `amarchy task list`, their
+    loops file), do all you can of it, and ask for the one thing only they can
+    give. Done, take its line down.
   - **Approving is the user's alone.** A card gets into an `--approval` column
     only by their hand; you can't move it there, and you never press their
     buttons, edit as them or touch the boards' files (the hook refuses it). Their

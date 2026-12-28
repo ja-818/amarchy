@@ -520,7 +520,7 @@ function tourSlides() {
         feat(TOUR_FLAME, 3, "It's dopamine, but it ships.",
              "Every merge counts: streaks, combos, 40 badges, confetti."),
         feat(TOUR_KEYBOARD, 3, "Omarchy hands: welcome home.",
-             "**Ctrl+Alt** and a key, from anywhere, as Super on Omarchy: **↵** a new chat, **←** / **→** (or **h** / **l**) back and in, **↑** / **↓** (or **j** / **k**) Agents or Projects, **M** the menu, **/** every key. **Ctrl** twice dictates. **Esc** stops Claude, as in Claude Code. **j** / **k** go card to card."),
+             "**Ctrl+Alt** and a key, from anywhere, as Super on Omarchy: **↵** a new chat, **←** / **→** (or **h** / **l**) back and in, **↑** / **↓** (or **j** / **k**) Agents, Projects or Todo, **M** the menu, **/** every key. **Ctrl** twice dictates. **Esc** stops Claude, as in Claude Code. **j** / **k** go card to card."),
         feat(TOUR_PHONE, 3, "Thumbs are keys too.",
              "On the phone, hold a card for its menu, and swipe a sheet down to close it."),
       ],
@@ -543,7 +543,7 @@ function tourSlides() {
       art: () => [art(tourBranches(), { scale: 4 }), art(tourBot("A"), { scale: 6, cls: "bob" })],
       body: [
         "**A project** is a repo. Each chat in it is one job: it works on its own branch, you ship it, the chat's done. Next.",
-        "**An agent** is a chat that never ends. Give it a name, a face and a job (your inbox, your X account, Monday's report). It texts you like a coworker who never logs off, and gives you what it needs as quests beside its chat, one at a time, worth XP.",
+        "**An agent** is a chat that never ends. Give it a name, a face and a job (your inbox, your X account, Monday's report). It texts you like a coworker who never logs off, and what it needs from you is a line on your **Todo**: Done, or Work with it, in a tap.",
       ],
       actions: () => [uiButton("New project…", tourNewProject), uiButton("New agent…", () => { closeSheets(); newAgentSheet(); })],
     },

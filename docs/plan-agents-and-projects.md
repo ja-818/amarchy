@@ -8,20 +8,21 @@ the agents it belongs to, and the home's tabs became Agents and Projects.
 
 ## The rule
 
-**What needs you sits on the card of whoever needs it.** No inbox of its own:
-an agent's posts to review sit under the agent, a chat's question on its card.
+**A chat's question is on its card; what you have to do is a line on Todo.** (Until
+2026-12-28 there was no list of its own: an agent's cards were under or beside it.)
 
-## The home: two tabs, Agents | Projects
+## The home: three tabs, Agents | Projects | Todo
 
 Julian, 2026-12-02, after a day on one screen: "I do want to have one tab for
 agents and one for projects."
 
-- The bar: the Ⓐ, **Agents | Projects** (each with one number, below),
+- The bar: the Ⓐ, **Agents | Projects | Todo** (each with one number, below),
   the search, New chat. The same on the phone and a computer.
 - Your score (the streak, today's merges) on the bar, by the search: no row of
   its own. On Projects, Needs you under the bar. Agents' number is
-  how many agents wrote to you; Projects', how many chats are in Now.
-- Tab switches; Ctrl+Alt+↑ / ↓ are Agents / Projects. The app opens on the tab
+  how many agents wrote to you; Projects', how many chats are in Now; Todo's, how
+  many things there are to do now.
+- Tab goes round them; Ctrl+Alt+↑ / ↓ up and down. The app opens on the tab
   you were on (Chats from before is Projects, Tasks is Agents).
 
 ## Agents
@@ -33,21 +34,30 @@ boards inside the agent."
 - **Every agent on top**, your assistant first, then the others in the order
   you made them: picture, name, last message, typing…; asking you something, the
   question and its buttons right there; a dot when it has something new for you
-  (a message, a question, a card), never how many.
+  (a message, a question), never how many.
 - **One number a tab** (Julian, 2026-12-28): Agents counts the agents with
   something you haven't opened, one each ("if you and calcifer wrote to me, the
   number should be 2 … no more than 1 for an agent"): the dots under it.
   Projects counts the chats in Now ("all the tasks that are in Now across all
   the projects"), whatever project the list shows.
-- **The work is beside the agent's chat, as quests** (Julian, 2026-12-28: "I want to
-  see the chat and maybe to the left something like "Quests" and visible and it
-  should look gamified and cool, something that I want to click"): on a computer left of
-  the chat, there by themselves, away once you put them away; on the phone the chat
-  always opens on the conversation, the main quest on a strip under its head. One main
-  quest, three side ones at most, never how many more. XP for clearing one, more the
-  longer it waited; levels; the day's third opens a chest. Never a penalty, a timer or
-  a count that shames: the pile is what stopped Julian opening the app.
+- **The work is on Todo** (Julian, 2026-12-28), and an agent's chat is only the
+  conversation.
 - "Write a task" is gone: you text the agent.
+
+## Todo
+
+Julian, 2026-12-28: "another tab that is "Todo". I want it to be easy to clear and
+work … Maybe a simple "Done" or "Work with <agent name>", I click in that and it
+opens your chat with a message "let's work on <task>"!"
+
+- **A line each**: an agent's one-off task, a board with cards of yours (one line,
+  "Post board: 4 for review", Open), a commitment that's due. No card has a look or
+  buttons of its own here.
+- **Two buttons**: Done (Undo, then its agent's told) and Work with <agent> (its chat,
+  "Let's work on: …" sent). A tap on the line reads all of it.
+- **The number is what's for now.** Later, Waiting on others and Someday are under it,
+  folded, never counted.
+- **One notification** for every card, until you look at Todo.
 
 ## Projects
 
@@ -104,4 +114,11 @@ that was on top, but collapsed … do exactly that."
    ("you're misunderstanding me"). The numbers are now the agents that wrote to
    you, one each, and the chats in Now; no number on an agent's row.
 8. 2026-12-28, 12:40: the board beside an agent's chat, never looked at, is now
-   Quests, left of it (quests.js), and the phone's Chat | Board is gone.
+   Quests, left of it, and the phone's Chat | Board is gone.
+9. 2026-12-28, 15:31: Quests are gone ("I didn't liked the quests stuff", "maybe
+   we're overengineering it by allowing it to have their own UI"), and what there is
+   to do is the third tab, **Todo**: a line each, Done or Work with the agent. A tab
+   of tasks was tried before and never opened (the top of this page). What's
+   different: a line has no look of its own, one tap turns it into a conversation, and
+   an agent's board is one line however many cards wait. If it goes unopened again,
+   the answer is fewer lines, not another place.

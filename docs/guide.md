@@ -52,8 +52,8 @@ them: a dozen Claude Codes on a computer that never sleeps, from your pocket), h
 private over Tailscale), how to make it an app from Safari (on an iPhone and on a
 Mac), then its features, a few to a slide, each a joke and what it does (chats in
 parallel, each in its worktree; napping chats; briefings with buttons; dictation;
-notifications; Ship it; previews; a terminal per chat; Agents | Projects;
-what an agent needs from you under its name; secrets; streaks and badges; the keys), then making it yours: a theme, and
+notifications; Ship it; previews; a terminal per chat; Agents | Projects | Todo;
+what your agents need from you, a line each; secrets; streaks and badges; the keys), then making it yours: a theme, and
 agents next to projects, with **New project…** and **New agent…**. Eleven slides
 with pixel art in your theme's own colors; nothing on installing it. It opens by itself the first time an empty
 amarchy (no project, no chat yet) is opened on a device, over the welcome; any time
@@ -90,18 +90,17 @@ priority:
 - **Ready**: it's idle; nothing is waiting for you.
 - **Asleep**: its Claude isn't running, to free its memory (see [Sleep](#sleep)).
 
-Start everything at once, then say what you're on. The home has two tabs, the same on
+Start everything at once, then say what you're on. The home has three tabs, the same on
 the phone and on a computer, each with one number: on **Agents**, how many of your agents
 wrote to you (one each, however much they wrote); on **Projects**, how many chats are in
-**Now**, across all your projects.
+**Now**, across all your projects; on **Todo**, how many things you have to do now.
 
 - **Agents**: every agent of yours on top, your assistant first, as a messaging
   app lists its chats (its picture, its last message; what it asks you, with the
   answers right there), so you write to any of them in a tap. A **dot** on one
-  says it has something new: a message, a question, or a card on its board. The dots add
-  up to the tab's number; open its chat and both go. What it needs you to do is a quest, beside its chat
-  (your commitments too, your assistant's). See [Your agents](#your-agents) and
-  [Quests](#quests).
+  says it has something new: a message or a question. The dots add up to the tab's
+  number; open its chat and both go. What it needs you to do is on Todo. See
+  [Your agents](#your-agents).
 - **Projects**: your chats, in lists you decide, every card naming its project. A
   chat an agent started (its mission) is here too, its agent's face on its card.
   - **At work**: on top, folded, every chat Claude is working on. Once it stops, a chat is back in its place in Now or For later. A chat goes
@@ -122,10 +121,14 @@ wrote to you (one each, however much they wrote); on **Projects**, how many chat
     name lit on the bar. The tab still counts Now in every project. **New chat** from there starts in that project; **All
     projects** shows every one again. This device keeps your pick.
 
+- **Todo**: what you have to do, a line each: what your agents need from you, and your
+  commitments due. **Done**, or **Work with <agent>**: its chat opens with "Let's work on:
+  …" sent. See [Todo](#todo).
+
 Your score (the streak, today's merges) is on the bar, by the search. The app's icon
 has a mark when something notified you that you haven't opened, or an agent wrote, never
 how many: the numbers are the tabs'. `Tab` goes from one tab to the other,
-and `Ctrl+Alt+↑` / `↓` are Agents and Projects; the board is on the one you were on
+and `Ctrl+Alt+↑` / `↓` go through them; the board is on the one you were on
 (the first time, Agents; Projects when you have no agent yet). Hold a
 card (a right click on a computer) to pin it or put it for later. Every chat
 still notifies you, wherever it is.
@@ -428,9 +431,8 @@ host's chats without anything else installed.
   opened yet are lit as yours. A done chat's
   **Review** opens the link its last reply gave, **Complete mission** closes it,
   with Undo; **Complete all**, on Now's head, closes every done one.
-- **An agent's chat** has its **[Quests](#quests)** at its left: what it needs from
-  you, one at a time, so you deal with it while you text it. **Quests** on its bar
-  puts them away and brings them back; away, they stay away until you want them.
+- **An agent's chat** is the conversation and nothing else: what it needs you to do is
+  a line on **[Todo](#todo)**.
 - **Missions count once they're merged.** amarchy looks at every open chat each
   minute: its branch merged into its project's main (a merge commit naming the
   branch, or a fast-forward: amarchy's own "ship it"), or a GitHub pull request
@@ -485,7 +487,7 @@ host's chats without anything else installed.
   `g` / `G` (or `Home` / `End`) to the first and last, `Enter` opens, `l` (or `→`)
   goes into the card and along its buttons, `h` (or `←`) back and out of it,
   `Enter` presses the button you're on, `1`-`9` pick the card's answer (as on
-  Claude's own menu), `Tab` is the other tab, Agents or Projects (`Shift+Tab` too), `/` the search.
+  Claude's own menu), `Tab` is the next tab: Agents, Projects, Todo (`Shift+Tab` the one before), `/` the search.
   A plain key never does more: what does something is `Ctrl+Alt` and a key, on
   the card lit (see [Keys](#keys)).
 - **New chat** is a screen of its own, in the middle of the window: **What do you
@@ -522,8 +524,8 @@ host's chats without anything else installed.
   the keys on the card you opened (what you were writing stays); so is sending
   it something, the next thing that's your move lit. `Ctrl+Alt+→` goes back
   into it. The browser's Back is the board too, a reload stays on the chat, and
-  a link to a chat opens it. `Ctrl+Alt+↑` / `↓` (or `J` / `K`) are the board's
-  Agents and Projects tabs (from a chat too), and `Ctrl+Alt+M` opens any chat by its name
+  a link to a chat opens it. `Ctrl+Alt+↑` / `↓` (or `J` / `K`) go through the board's
+  tabs, Agents, Projects and Todo (from a chat too), and `Ctrl+Alt+M` opens any chat by its name
   (not the chat before or after: the board's order changes as they work). Dictating, the
   keys go to the box: `Enter` stops it, the next `Enter` sends.
 - **Over the chat**, one row of boxes of one height, neutral: **‹** (Back), its
@@ -604,7 +606,7 @@ Four rules, the same in every layout:
   box or a terminal, as Super does on Omarchy (its keys copy Omarchy's where
   there's a twin: `↵` a new thing, `W` close; `M` is the menu, `/` the keys).
   The arrows move, and so do `h` and `l` (back and in, as vim's `←` and `→`);
-  `j` and `k` are `↑` and `↓` (the board's Agents and Projects tabs).
+  `j` and `k` are `↑` and `↓` (the board's tabs: Agents, Projects, Todo).
   Never `Space`: `Alt+Space` and Right Alt are Omarchy's dictation, and a desktop
   can take `Ctrl+Alt+Space` for it too.
   `Ctrl+Alt` because nothing else has it: Omarchy only `Ctrl+Alt+Del` and `Tab`,
@@ -1585,7 +1587,7 @@ each tab with its number (the agents that wrote to you; the chats in Now):
   one and the answer goes to the chat; **Other…** opens it to say more), a
   permission's **Allow** and **Deny**, a secret to give (**Answer** opens the chat
   at its card), a chat that's blocked: on Projects, lit as yours. What an agent
-  needs from you is a quest beside its chat ([Quests](#quests)): a dot on its row says when one is new. The people to
+  needs from you is a line on [Todo](#todo). The people to
   chase today and your commitments due by tomorrow (late ones in red) are your
   assistant's, on its board, with their buttons (**Follow up**: it drafts the
   message).
@@ -1777,8 +1779,8 @@ assistant's); it has [boards of its own](#your-agents-boards) instead:
 - **Its place**: on top of the home's **Agents**, right under your assistant, in
   the order you made them, whatever it does (asking you, it stays there, with the
   answers on its row). Its row is a conversation's, as your assistant's is (its
-  picture, its name, its last message, when, a dot when something's new). Its cards
-  for you are quests, beside its chat.
+  picture, its name, its last message, when, a dot when something's new). What it
+  needs you to do is on [Todo](#todo).
 - **Its missions**: a chat it starts because you asked for one (`amarchy new --asked`
   from its chat, or from a mission of its) is its mission, and so is any chat in its own folder. It
   shows on Projects with your other chats, its agent's face on its card. It asks you
@@ -1894,53 +1896,53 @@ sections, the steps, the buttons).
   something to build) says so, and starts it when you say yes (`amarchy new --asked`):
   its mission, which has the working view. amarchy refuses it otherwise, and always in
   a turn a timer, a script or another chat started. What you need to do later goes on
-  its board: a quest, beside its chat.
-- **One notification, until you open it**: whatever it writes, asks or puts on its
-  board meanwhile waits in its chat; the next one comes after you open it (or answer
+  your [Todo](#todo), a line with Done and Work with it.
+- **One notification, until you open it**: whatever it writes or asks meanwhile waits
+  in its chat; the next one comes after you open it (or answer
   from the notification). So does every other chat of yours. Only what an agent marks
   urgent (`amarchy notify --urgent`) goes anyway. Its row has a dot meanwhile, and the
   app's icon a mark: never how many. What comes while its chat is on your screen you've
   seen already; from the moment you leave it, what comes is new.
 
-## Quests
+## Todo
 
-What an agent needs you to do, as a game beside its chat: a card of yours on one of
-its boards, and under your assistant the commitments due now. The agent gives you
-**one main quest**, with its buttons, Comment and Edit; up to three **side quests**
-under it (tap one to make it the main one); the rest is on its board, a tap away, and
-never counted here.
+What you have to do, on the home's third tab, a line each: what your agents put up
+for you, and your commitments that are due (your loops file, your assistant's). The
+tab's number is how many there are now.
 
-- **On a computer** they're at the left of the chat, there by themselves. **Quests** on
-  its bar puts them away (and it's remembered); a dot on it says there's one.
-- **On the phone** the chat opens on the conversation, its main quest on a strip under
-  its head. Tap it, or **Quests**, for all of them; again for the conversation.
-- **Clearing one earns XP**: a button or a move that takes it off your side, a
-  commitment's Done. 10 XP, and 5 more for each day it waited, up to 50: the one you've
-  been putting off is worth the most. Asked back by its agent, it's a new quest.
-- **Or just say you did it**, in the chat: its agent clears the card for you, and the XP is
-  yours all the same.
-- **XP makes your level**, one across all your agents: Novice, Squire, Scout, Ranger…
-- **Three in a day open the chest**: 25 XP more. After it, the rest can wait.
-- **Nothing is ever taken away**: no timers, no streak to lose, no day that counts
-  against you. It has nothing to do with your missions' score, which is merges only.
+- **A line** has whose it is (its picture), what it is and when it's due, and two
+  buttons. **Done**: it goes, with **Undo** for a few seconds, and its agent is told
+  you did it. **Work with <agent>**: that agent's chat opens and your message is sent
+  in it, "Let's work on: <the line>", so it starts helping you there and then. The
+  line stays until it's done.
+- **Tap a line** to read all of it: its note, its links, its board.
+- **A board of cards that go through steps** (posts to review, leads to call) is one
+  line, however many wait ("Post board: 4 for review"), with **Open**: the board.
+- **What's due comes first**, then the one that's been there longest. The first has
+  its **Work with** lit: start there.
+- Under it, folded: **Later** (your commitments with a day further on), **Waiting on
+  others** (who owes you something; the day to chase them comes, it's a line on top)
+  and **Someday**. The number never counts those.
+- **One notification for all of it**: a card your agent marks for your phone notifies
+  you once, whoever put it up, and opens Todo; the next one goes after you've looked
+  there. An agent's row and number are only for what it wrote to you.
+- You can just tell the agent you did it, too: it takes the line down.
 
 ## Your agents' boards
 
 A board is an agent's, of what depends on you. Your assistant and every agent of
 yours keep them (an agent's posts to review, a lead to call, a form to sign), and you
-answer beside the agent's chat, on the phone as on a computer: press a card's buttons,
+work through them there, on the phone as on a computer: press a card's buttons,
 **comment** on it (the agent answers by revising the card), **edit** it in place,
 move it, or add a card for the agent to help you get done.
 
-- **On the home**, only a dot on its agent's row when a card of yours is new: the
-  cards themselves wait in its chat. To give an agent something to do, text it.
-- **Beside its agent's chat**: each card of yours is a [quest](#quests), with its
-  buttons, Comment and Edit. Review its posts while you tell it what to change.
-- **A board, open** (`#/b/<board>`): from a card's notification, from its name under an agent's quests, or from the agent's menu. Its columns side by side on a computer, one at a time on the
+- **On the home**, a board with cards of yours is one line on [Todo](#todo), with how
+  many wait and **Open**; a one-off task of an agent's is a line of its own. To give an
+  agent something to do, text it.
+- **A board, open** (`#/b/<board>`): from its line on Todo, or from its agent's menu. Its columns side by side on a computer, one at a time on the
   phone (their tabs, or a swipe sideways), every card, a box to add one in a column
   of yours, and **Message <agent>** to open its chat. **Back** or `Ctrl+Alt+←` is
-  where you opened it from: the home, or the agent's chat (with its
-  quests, as you left them).
+  where you opened it from: Todo, or the agent's chat.
 - **A card**: its title, its block as a reply draws it (a post as X shows it, with
   **Copy text**, **Copy image** and **Save video**; an email, a list, any block), its
   note, its links, its thread (what you said, what the agent answered, what was done),
@@ -1994,7 +1996,6 @@ amarchy board card posts --key fs-12 --title "Agents: stop babysitting" \
   --xpost - --handle ja818_ --media ~/x/fs-12.png --note "Slot: Tue 9:00" < post.txt
 amarchy board comment posts fs-12 "Led with the hook, cut it to two lines"
 amarchy board move posts fs-12 Posted          # never into a column that needs approval
-amarchy board move posts fs-12 Posted --cleared   # you told it you did it: your quest, its XP yours
 amarchy board show posts [--card fs-12] --json # cards, threads, approvals {by, at, sha256}
 amarchy board approved posts fs-12 --text post.txt   # exit 0 only if you approved exactly that
 amarchy board log posts --json                 # every edit (before, after), press, reason, comment
@@ -2363,13 +2364,13 @@ amarchy board set <board> [--title <text>] [--check <command>] [--column <name> 
                   [--button <label>[=<message>] [--to <column>] [--asks <words>] [--quiet]]...]...
 amarchy board card <board> [--key <key>] [--title <text>] [--column <name>] [--xpost <text|->]
                   [--block <kind> --body <text|->] [--note <text|->] [--link ...] [--button ...]   a card; prints its id
-amarchy board move <board> <card> <column> [--cleared] | comment <board> <card> <text|->
+amarchy board move <board> <card> <column> | comment <board> <card> <text|->
 amarchy board show <board> [--card <card>] [--json] | approved <board> <card> [--text <file|->] | log [<board>]
 amarchy board rm <board> <card>... | drop <board>
 amarchy task add --title <text> [--note <text>] [--link [<label>=]<url>]... [--button <label>[=<message>]]...
                  [--until <when>] [--key <key>] [--notify] [--agent <id>]   a task on the agent's board; prints its id
 amarchy task list [--agent <id>] [--json]   what's open
-amarchy task done <id>... | --agent <id> [--cleared]   take tasks down (nothing is sent); --cleared: you did it, its XP is yours
+amarchy task done <id>... | --agent <id>   take tasks down (nothing is sent)
 
 Automations:
 amarchy automations [--json]          what runs by itself (systemd user timers): what, when, next, last

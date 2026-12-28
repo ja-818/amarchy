@@ -1,18 +1,13 @@
 // ---- Today: the home, what to do now, without reading a chat
 //
 // The app's home, the same on the phone and on a computer (the board:
-// tasks.js), two tabs (docs/plan-agents-and-projects.md):
+// tasks.js), three tabs (docs/plan-agents-and-projects.md):
 //
 // - Agents: your assistant and your agents, as a messaging app lists its
-//   chats, each with what it needs from you under it: what it asks you,
-//   the cards of yours on its boards (boards.js), your commitments due
-//   now (your assistant's), the missions it started. One with nothing of
-//   that is its face, in a row at the end.
-// - Projects: every other chat, under its project, in your order; For
-//   later folded at the end.
-//
-// What needs you sits on the card of whoever needs it, never on a tab of
-// its own: each tab counts what's your move in it.
+//   chats, a dot on one that wrote to you.
+// - Projects: every other chat, Now and For later, with what it asks you.
+// - Todo: what you have to do, a line each (todo.js): the cards your
+//   agents put up for you, and your commitments due.
 //
 // At work: a chat working, or one whose turn ended while something it
 // started still runs ("Running · the e2e tests": a test run, a helper; its
@@ -168,16 +163,17 @@ function todayTasks(v) {
   return typeof boardsCount === "function" ? boardsCount(v) : 0;
 }
 
-// ---- the home: Agents | Projects (docs/plan-agents-and-projects.md)
+// ---- the home: Agents | Projects | Todo (docs/plan-agents-and-projects.md)
 //
-// Who there is to talk to, and what you're on. Agents is your agents' rows,
-// a dot on one that has something new; what an agent needs from you (its
-// cards, your commitments) is on its board, in its chat. Projects is every
-// other chat. Each tab has one number (homeTabCount): Agents, how many
-// agents wrote to you, one each however much they wrote, so it's the dots
-// under it; Projects, how many chats are in Now, every project's. Never how
-// many messages, cards or commitments: opening an agent takes one off, and
-// so does completing a chat, or putting it for later.
+// Who there is to talk to, what you're on, and what you have to do. Agents
+// is your agents' rows, a dot on one that wrote to you. Projects is every
+// other chat. Todo is what your agents need from you and your commitments
+// due, a line each (todo.js). Each tab has one number (homeTabCount):
+// Agents, how many agents wrote to you, one each however much they wrote,
+// so it's the dots under it; Projects, how many chats are in Now, every
+// project's; Todo, its lines for now. Never how many messages: opening an
+// agent takes one off, completing a chat or putting it for later too, and
+// Done on a line.
 
 // The agent whose mission a chat is (its key), while that agent is on the
 // board: the one that started it, or whose folder it's in (bin/amarchy
@@ -242,12 +238,13 @@ function todayMergedAll(s) {
   return !!(s.merged && !s.merged.since && !isAgent(s));
 }
 
-// The number on a tab of the home. Agents: the agents with something you
-// haven't opened (the server's news: it wrote, asked, or put up a card), one
-// each: the dots on their rows. Projects: the chats in Now, whatever project
-// the list is showing.
+// The number on a tab of the home. Agents: the agents that wrote or asked you
+// something you haven't opened (the server's news), one each: the dots on
+// their rows. Projects: the chats in Now, whatever project the list is
+// showing. Todo: its lines for now (todo.js).
 function homeTabCount(v, tab) {
   if (!v) return 0;
+  if (tab === "todo") return todoNow(v).length;
   const ss = homeChats(v);
   if (tab === "agents") return ss.filter((s) => isAgent(s) && s.news).length;
   return homeLists(ss.filter((s) => !isAgent(s)), todayParts(v)).now.length;
@@ -587,9 +584,6 @@ function todayLoop(l, v) {
   const act = async (action, text) => {
     todayUI.told.set(l.key, action);
     todayUI.asking.delete(l.key);
-    // One done is a quest cleared: its XP (quests.js); back as it was if it doesn't reach your assistant.
-    const card = [...document.querySelectorAll(`.tcard[data-loop-key="${CSS.escape(l.key)}"]`)].find((x) => x.offsetParent);
-    const unquest = action === "done" ? questGain({ id: `loop:${l.key}`, gain: `quest:loop:${l.key}`, title: l.what, xp: l.xp || 0, from: card }) : questLeaves(`loop:${l.key}`);
     todayRedraw();
     try {
       await api("/api/today/loop", { key: l.key, action, text });
@@ -598,7 +592,6 @@ function todayLoop(l, v) {
           : action === "session" ? `${name} starts a chat for it` : `Sent to ${name}`);
     } catch (e) {
       todayUI.told.delete(l.key);
-      unquest();
       todayRedraw();
       toast(e.message);
     }
@@ -875,7 +868,7 @@ function missionMoment({ cls = "", mark = "check", kicker, title, earned = [], e
 // Only merges count (they're on your score as they happen): a merged chat
 // completed is a mission complete, its moment with your day's merges; one
 // closed without a merge, only a quiet one saying it doesn't count. (A
-// commitment kept is a quest: quests.js.)
+// commitment kept is a line off Todo: todo.js.)
 function missionComplete(ss, title) {
   const m = missionsNow();
   const rows = ss.map((s) => rowOf(s.id) || s);
@@ -1248,7 +1241,7 @@ function homeArchivedSection(v, onProject = "") {
   }, kids);
 }
 
-// The home, as nodes (todayFill): the tab, Agents or Projects (only); a
+// The home, as nodes (todayFill): the tab, Agents, Projects or Todo (only); a
 // board open (#/b/<board>), that board in its place. board: each chat a
 // ticket (tasks.js).
 function todayNodes({ board = false, only = "agents" } = {}) {
@@ -1272,20 +1265,19 @@ function todayNodes({ board = false, only = "agents" } = {}) {
       : tk(todayChat, p.fresh.includes(s) ? "fresh" : p.done.includes(s) ? "done" : p.working.includes(s) ? "working" : "ready", opts)(s)),
     chats: homeChats(v),
   };
-  const projects = only === "projects";
   // (Your score is on the bar, by the tabs and their counts: tasks.js modeButtons.)
   const nodes = [];
   // Notifications don't reach this device (app.js pushNotice): said above it all.
   if (typeof pushNotice === "function") nodes.push(pushNotice());
-  nodes.push(h("div", { class: "home" }, projects ? homeProjectsPart(home) : homeAgentsPart(home)));
+  nodes.push(h("div", { class: "home" }, only === "projects" ? homeProjectsPart(home) : only === "todo" ? homeTodoPart(home) : homeAgentsPart(home)));
   return nodes.filter(Boolean);
 }
 
 // Agents: every agent of yours on top (your assistant first, then the
 // others in the order you made them), each its row (its picture, its last
 // message, a dot for something new, what it asks you with its answers), so
-// you write to it in a tap. What waits on you is on its board, beside its
-// chat: nothing of it here.
+// you write to it in a tap. What it needs you to do is a line on Todo:
+// nothing of it here.
 function homeAgentsPart(home) {
   const { p, tk } = home;
   const crew = [p.main, ...p.agents].filter(Boolean);
@@ -1473,7 +1465,7 @@ function todayFill(box, force, top = null) {
   // A post's text being written on a card here (boards.js): drawn once you're done, not under you.
   if (onBoard && !force && typeof boardsTyping === "function" && boardsTyping(box)) return;
   // The page it shows: the home, or a board open in its place (#/b/<board>).
-  const tab = typeof board !== "undefined" && board.tab === "projects" ? "projects" : "agents";
+  const tab = typeof board !== "undefined" ? board.tab : "agents";
   const page = typeof boardsUI !== "undefined" && boardsUI.open ? `b:${boardsUI.open}` : tab;
   const key = `${page}|${todayKey(app.view)}`;
   if (!force && box.dataset.key === key) return;
@@ -1538,8 +1530,6 @@ function todayRedraw(changed = true) {
   if (changed) todayUI.version++;
   for (const box of document.querySelectorAll(".today")) todayFill(box);
   if (typeof modeButtons === "function") modeButtons();      // the tabs' counts
-  if (typeof boardPanesDraw === "function") boardPanesDraw();      // an agent's quests beside its chat (quests.js)
-  if (typeof boardsSeen === "function") boardsSeen();      // a board open in the home's place: seen (boards.js)
   if (typeof chatHeadRedraw === "function") chatHeadRedraw();      // its Board's dot, on the open chat's bar (app.js)
   if (typeof markWaiting === "function") markWaiting();      // the page's title, the icon's badge (manage.js)
 }

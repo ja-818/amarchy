@@ -17,7 +17,7 @@
 //   point (a reply's sections): a tap opens one, the rest stay heads.
 // - uiBrief: what something comes to, and a few rows label by label (a
 //   reply's briefing). uiActions: what's yours to do, a line each.
-// - uiTabs: one of a few (the home's Agents | Projects, a board's columns on a phone), each with what's your move.
+// - uiTabs: one of a few (the home's Agents | Projects | Todo, a board's columns on a phone), each with what's your move.
 // - uiFilterPick: shows only one of several (a project), picked in a
 //   dropdown under it; it names the one picked, lit, else all of them.
 // - uiSearch: the search box.
@@ -63,7 +63,7 @@
 //   Glassy, else nothing (the wallpaper sharp behind it).
 //
 // The two bars (the board's, an open chat's) are one bar (.ui-bar), as
-// Omarchy's: where you are on the left (the Ⓐ and Agents | Projects; Back),
+// Omarchy's: where you are on the left (the Ⓐ and Agents | Projects | Todo; Back),
 // what you look at in the middle (the search; the chat's name), and on the
 // right icons in slots of one size, no box, and one outlined action.
 //
@@ -943,13 +943,12 @@ function asAgent(text, s) {
 // one height, neutral: Back (‹); its project (or your assistant's
 // picture) and its name (a tap: rename); where it stands (its tone a dot);
 // ⋯ (its menu: the Terminal, Changes and Details, its name, its
-// priority…); its Preview (in a tab); an agent's Quests (quests: {on,
-// toggle()}: quests.js, its panel beside the chat, lit while it shows);
-// Complete, last. Returns the children, for the head to hold.
+// priority…); its Preview (in a tab); Complete, last. Returns the children,
+// for the head to hold.
 // Your assistant's or an agent's: its picture and name, what it's up to
 // under the name (uiPresence: typing…), as a messaging app's head has them,
 // and no state box.
-function uiChatHead(s, { back, rename, complete, more, backTitle = "Back", quests = null, archived = false, revive = null, reviving = false } = {}) {
+function uiChatHead(s, { back, rename, complete, more, backTitle = "Back", archived = false, revive = null, reviving = false } = {}) {
   if (archived) {
     return [
       h("button", { class: "control ui-action board-back", type: "button", title: backTitle, "aria-label": "Back", onclick: back }, glyph("back")),
@@ -980,7 +979,6 @@ function uiChatHead(s, { back, rename, complete, more, backTitle = "Back", quest
       h("button", { class: "control ui-action more", type: "button", title: "This chat: its terminal, changes, details…", "aria-label": "This chat",
                     "aria-haspopup": "menu", onclick: more }, glyph("more")),
       uiPreview(s, { head: true }),
-      main && quests ? questButton(s, quests) : null,
       main || !complete ? null : h("button", { class: "control ui-action complete", type: "button", title: "Complete mission: it reached its goal, close it (Ctrl+Alt+W)",
                                                "aria-label": "Complete mission", onclick: complete }, glyph("check"), h("span", { class: "label" }, "Complete"))),
   ];

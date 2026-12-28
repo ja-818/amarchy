@@ -1044,10 +1044,7 @@ function refresh() {
   uiPreviewSettle();     // a preview started from here answers, or stopped (ui.js)
   if (app.desk) { deskList(); boardRefresh(); }
   else if (!app.session) renderHome();
-  else {
-    uiWhenStill(`head-${app.session.id}`, () => { if (app.session) app.session.renderHeader(); });      // its preview, as the list has it
-    if (typeof boardPanesDraw === "function") boardPanesDraw();      // an agent's quests, in its chat's place (quests.js)
-  }
+  else uiWhenStill(`head-${app.session.id}`, () => { if (app.session) app.session.renderHeader(); });      // its preview, as the list has it
   // Its machine went off, or came back (machines): its chat says so, and
   // what waited for it there (sent now, or still waiting).
   const open = (app.session && app.session.chat) || (app.desk && typeof desk !== "undefined" && desk.chat);
@@ -1297,12 +1294,6 @@ class SessionView {
     this.mode = "chat";
     this.build();
     this.open();
-    // Back from its whole board, opened from its quests: its quests again
-    // (another chat opened on the way keeps it for when you're back).
-    if (typeof boardsUI !== "undefined" && boardsUI.fromBoard === id) {
-      boardsUI.fromBoard = null;
-      this.setMode("quests");
-    }
     this.seen = setInterval(() => this.markSeen(), 10000);
     this.markSeen();
   }
@@ -1336,9 +1327,7 @@ class SessionView {
       onUnsent: () => todayUnsent(this.id),     // it didn't go: its card asks again
     });
     // (The terminals open from the menu, ⋯: the chat keeps the whole screen.)
-    // (An agent's main quest, a line under the head: quests.js questStrip.)
-    this.strip = h("div", { class: "quest-strip-slot", hidden: true });
-    this.el = h("div", { class: "view" }, bar, this.strip, this.chat.el);
+    this.el = h("div", { class: "view" }, bar, this.chat.el);
     root.replaceChildren(this.el);
     this.renderHeader();
   }
@@ -1357,16 +1346,6 @@ class SessionView {
   // What restyleTerminals() wears the look again on.
   get pane() { return this._terminal || null; }
 
-  // An agent's quests, in the chat's place (quests.js QuestPane): made the first time they show.
-  get quests() {
-    if (!this._quests) {
-      this._quests = new QuestPane();
-      this._quests.el.hidden = true;
-      this.el.append(this._quests.el);
-    }
-    return this._quests;
-  }
-
   open() {
     this.chat.open();
     // On a computer, the keys in its box (or its card), to write; on a
@@ -1378,7 +1357,6 @@ class SessionView {
     this.chat.close();
     this.closed = true;
     if (this._terminal) this._terminal.close();
-    if (this._quests) { this._quests.close(); questPanes.delete(this._quests); }
     clearInterval(this.seen);
     if (onScreen.id === this.id) leftNow();
   }
@@ -1388,7 +1366,6 @@ class SessionView {
     this.chat.reopen();
     this.closed = false;
     if (this.mode === "terminal") this.terminal.open(this.id);
-    if (this.mode === "quests") { questPanes.add(this.quests); this.quests.open(this.id); }
     this.seen = setInterval(() => this.markSeen(), 10000);
     this.markSeen();
   }
@@ -1398,7 +1375,7 @@ class SessionView {
   }
 
   // Over the chat: its head (ui.js uiChatHead), as a computer's. Back: from a
-  // terminal or an agent's quests to the chat, from the chat to the board.
+  // terminal to the chat, from the chat to the board.
   renderHeader() {
     // Its previews as the list has them: one started from its button says so
     // ahead of the server (ui.js uiPreviewStart), and of the chat's own word.
@@ -1409,28 +1386,19 @@ class SessionView {
       back: () => { if (this.mode !== "chat") this.setMode("chat"); else go("#/"); },
       rename: () => { if (this.row) renameSheet(this.row); },
       complete: this.row ? () => todayComplete(this.row) : null,
-      more: () => this.menu(),
-      // An agent's quests in the chat's place; again, the chat.
-      quests: { on: this.mode === "quests", toggle: () => this.setMode(this.mode === "quests" ? "chat" : "quests") } }));
-    const strip = this.mode === "chat" ? questStrip(r, () => this.setMode("quests")) : null;
-    this.strip.hidden = !strip;
-    uiSwap(this.strip, strip ? [strip] : []);
+      more: () => this.menu() }));
   }
 
-  // The conversation, the session's terminals (the project's, or Claude's
-  // classic one: terminal.js, its keys under it), or an agent's quests
-  // (quests.js QuestPane: every card of yours, their buttons).
+  // The conversation, or the session's terminals (the project's, or
+  // Claude's classic one: terminal.js, its keys under it).
   setMode(mode, which) {
     const was = this.mode;
-    if (mode === "quests" && !isAgent(rowOf(this.id) || this.row || {})) mode = "chat";
     this.mode = mode;
     this.el.classList.toggle("terminal", mode === "terminal");
     const term = mode === "terminal";
     if (!term && this._terminal) this._terminal.close();
     this.chat.el.hidden = mode !== "chat";
     if (this._terminal) this._terminal.el.hidden = !term;
-    if (mode === "quests") { this.quests.el.hidden = false; this.quests.open(this.id); }
-    else if (this._quests) { this._quests.el.hidden = true; this._quests.close(); }
     if (was !== mode) { uiWhole(); this.renderHeader(); }
     if (term) {
       const t = this.terminal;

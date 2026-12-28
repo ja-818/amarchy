@@ -1,29 +1,29 @@
 // ---- the board: the home, a computer's whole window and the phone's screen
 //
-// The home (today.js), two tabs: Agents (your assistant and your agents,
-// each with the cards it needs you for and its missions under it) and
-// Projects (every other chat under its project), every chat a card: its
-// state, its goal and what it last said, with what it asks you as buttons. Opened (a
+// The home (today.js), three tabs: Agents (your assistant and your agents),
+// Projects (every other chat), every chat a card: its state, its goal and
+// what it last said, with what it asks you as buttons; and Todo (todo.js),
+// what you have to do, a line each. A chat opened (a
 // click, Enter), the chat takes the window (desk.js show): answer, approve,
 // write, its Terminal, Changes and Details beside it. Back (the button) is
 // the board again, where you were; and so is sending it something: it
 // works on that, and the next that's your move is lit, Enter to open it.
 //
 // The bar: the Ⓐ (the Amarchy menu: Automations, the look, Settings,
-// Keys), Agents | Projects (each with what's your move there), the search,
+// Keys), Agents | Projects | Todo (each with its number), the search,
 // on Projects which project (All projects ▾: today.js projectsPickButton),
 // your score (the streak, today's merges: a tap, your missions), New chat.
 //
 // Everything has its key (? shows them): j / k (or the arrows) from card
 // to card, l / h into a card along its buttons and back out, Enter opens
-// (or presses), 1-4 picks an answer, Tab Agents or Projects, / searches.
+// (or presses), 1-4 picks an answer, Tab the next tab, / searches.
 
-const BOARD_TABS = ["agents", "projects"];      // the home's tabs, Tab from one to the other
+const BOARD_TABS = ["agents", "projects", "todo"];      // the home's tabs, Tab from one to the next
 const board = {
   el: null, box: null, head: null, slot: null, scroll: null,
   composing: false,  // the New chat screen up (#/new) in the home's place
   waitFor: null,     // a chat its address asks for that the list hasn't yet: opened once it has
-  tab: "agents",     // Agents or Projects: the one you were on (boardBuild)
+  tab: "agents",     // the tab you were on (boardBuild)
   query: "",         // what the search box has: the board shows what it finds instead of the home
   found: null,       // the server's answer for it: {q, results}
   from: null,        // where the board was scrolled when a chat opened
@@ -42,12 +42,12 @@ function boardBuild() {
   board.tab = BOARD_TABS.includes(was) ? was : "agents";
   board.tabPicked = BOARD_TABS.includes(was);
   if (board.tabPicked) store.set("board-tab", board.tab);
-  board.switchEl = h("div", { class: "seg ui-tabs board-switch", role: "tablist", "aria-label": "Agents or projects" });
+  board.switchEl = h("div", { class: "seg ui-tabs board-switch", role: "tablist", "aria-label": "Agents, projects or todo" });
   board.scoreEl = h("span", { class: "board-score" });
   // Right of the search, on Projects: one project's chats only (today.js projectsPickButton).
   board.filterEl = h("span", { class: "board-filter", hidden: true });
   // The bar (ui.css .ui-bar), as an open chat's: where you are (the Ⓐ, its
-  // menu: Automations, the look, Settings, Keys…; Agents | Projects), what
+  // menu: Automations, the look, Settings, Keys…; Agents | Projects | Todo), what
   // you look for (the search), and the one thing to start.
   board.head = h("header", { class: "board-head" },
     h("div", { class: "board-head-in ui-bar" },
@@ -78,6 +78,7 @@ function boardBuild() {
   // that's gone, and j / k stopped working until the app was opened again.
   board.box.addEventListener("click", (e) => {
     if (document.querySelector(".sheet-back, .picker-back, .ui-dropdown")) return;      // what it opened has the keys now (a sheet, the tour)
+    if (document.activeElement.matches("textarea, input") && board.box.contains(document.activeElement)) return;      // ...or a box to write in, in place (a post's pencil)
     const b = e.target.closest("button, a[href], summary");
     const go = b && board.box.contains(b) ? b : (e.target.closest(".tcard") || {}).querySelector?.(":scope > .today-go");
     if (go && document.activeElement !== go && go.isConnected && shown(go)) go.focus({ preventScroll: true });
@@ -258,8 +259,12 @@ function boardKeys(e) {
   }
   if (k === "l" || k === "ArrowRight") return inside.length ? into(inside[Math.min(on + 1, inside.length - 1)]) : e.preventDefault();
   if (k === "h" || k === "ArrowLeft") return on >= 0 ? into(on === 0 ? stops[at] : inside[on - 1]) : e.preventDefault();
-  // Tab: the other tab, Agents or Projects (Shift+Tab too).
-  if (k === "Tab") { e.preventDefault(); return boardTab(board.tab === "agents" ? "projects" : "agents"); }
+  // Tab: the next tab, Agents, Projects, Todo (Shift+Tab: the one before).
+  if (k === "Tab") {
+    e.preventDefault();
+    const n = BOARD_TABS.length;
+    return boardTab(BOARD_TABS[(BOARD_TABS.indexOf(board.tab) + (e.shiftKey ? n - 1 : 1)) % n]);
+  }
   if (k === "j" || k === "ArrowDown") to(at < 0 ? 0 : at + 1);
   else if (k === "k" || k === "ArrowUp") to(at < 0 ? 0 : at - 1);
   else if (k === "g" || k === "Home") to(0);
@@ -273,11 +278,12 @@ function boardKeys(e) {
   }
 }
 
-// The board's tabs, Agents and Projects, each with what's your move there;
+// The board's tabs, Agents, Projects and Todo, each with its number (homeTabCount);
 // your score on the bar by them (today.js missionScore). On the New chat
 // screen neither is lit, New chat is (a tab, the board again on it).
 function modeButtons() {
   if (!app.view || !board.switchEl) return;
+  if (typeof todoSeen === "function") todoSeen();      // Todo on your screen: its cards' notification seen (todo.js)
   if (board.scoreEl && typeof missionScore === "function") uiSwap(board.scoreEl, [missionScore()]);
   if (board.filterEl && typeof projectsPickButton === "function") {
     const pick = projectsPickButton();
@@ -286,7 +292,8 @@ function modeButtons() {
     if (!pick && uiDropdownOpen("home-project")) uiDropdownClose();
   }
   uiTabs([{ key: "agents", label: "Agents", count: homeTabCount(app.view, "agents"), title: "Agents (Tab)" },
-          { key: "projects", label: "Projects", count: homeTabCount(app.view, "projects"), title: "Projects (Tab)" }],
+          { key: "projects", label: "Projects", count: homeTabCount(app.view, "projects"), title: "Projects (Tab)" },
+          { key: "todo", label: "Todo", count: homeTabCount(app.view, "todo"), title: "Todo (Tab)" }],
     boardNewShown() ? null : board.tab, boardTab, board.switchEl);
   if (board.newBtn) {
     board.newBtn.classList.toggle("on", boardNewShown());
@@ -294,7 +301,7 @@ function modeButtons() {
   }
 }
 
-// Agents or Projects on the board, kept for the next time (from a chat, a
+// A tab of the board, kept for the next time (from a chat, a
 // board open, a search: the home, on that tab).
 function boardTab(tab) {
   if (!BOARD_TABS.includes(tab)) tab = "agents";
@@ -329,12 +336,12 @@ function boardPart(tab) {
 // The tab the board shows.
 function boardPartOf() { return board.tab; }
 
-// #/tasks (an old notification, a link from before): the home, on Agents
-// (what Tasks had is under them now), its address the board's again.
+// #/tasks (a card's notification, a link): the home on Todo, its address
+// the board's again.
 function boardTasks() {
   if (standalone) routed.hash = "#/today";
   else history.replaceState(null, "", `${location.pathname}${location.search}#/today`);
-  boardPart("agents");      // (the keys there too, off the tab they were on)
+  boardPart("todo");      // (the keys there too, off the tab they were on)
 }
 
 // An empty amarchy: no project and no chat yet (the board is the welcome).
@@ -384,7 +391,6 @@ function boardRefresh(force) {
     if (keys && (!document.activeElement || document.activeElement === document.body || document.activeElement === board.scroll)) boardRefocus();
   }
   modeButtons();
-  if (typeof boardPanesDraw === "function") boardPanesDraw();      // an agent's quests beside its chat (quests.js)
 }
 
 // A ticket: the home's card, as it is; yours: it's your move (boardNextYours).
@@ -470,7 +476,7 @@ function boardSentToast() {
 // (app.js newChat), as ChatGPT's: the box, and under it the project it
 // starts in, where, the model and the effort, each a tap to change. The
 // app opens on it (app.js start), and comes back to it after a while away.
-// Agents or Projects on the bar (or Ctrl+Alt+←) is the board again, and Esc
+// A tab on the bar (or Ctrl+Alt+←) is the board again, and Esc
 // the board on Agents (boardKeys), what you wrote kept in the box;
 // started, the board on Projects, its card at work there.
 function boardNew() {
