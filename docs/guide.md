@@ -212,7 +212,9 @@ A chat is a conversation, and it works the same on the phone and in a browser.
   choice. A plan reads as a document, with **Approve and start** (in the mode Claude
   planned from, named), **Approve another way** (accept edits without asking, ask
   before each change, Auto) and **Keep planning…** with what to change. Anything
-  else Claude asks shows with its choices as they are.
+  else Claude asks shows with its choices as they are. With an agent of yours
+  around, a permission goes to it first
+  ([Permissions your agents answer](#permissions-your-agents-answer)).
 - **The box you type in** takes more than words:
   - **+** adds **Photos** (or **A picture** on a computer), **Take a photo** (on a
     phone) or **A file**. Pasting a picture into the box, or dropping pictures and
@@ -1445,7 +1447,8 @@ amarchy alerts all         # when one needs you and when one is done
 amarchy alerts assistant   # nothing but your assistant and your agents
 ```
 
-With `needs-you`, a chat that asks a question or a permission notifies you; one
+With `needs-you`, a chat that asks a question or a permission notifies you (a
+permission, once none of [your agents](#permissions-your-agents-answer) answered it); one
 that's done doesn't, and is marked done in the list (the filled check) until you
 open it. **Settings → Tell me** in the app is the same setting.
 
@@ -1585,7 +1588,8 @@ each tab with its number (the agents that wrote to you; the chats in Now):
 
 - **What's your move** is on its card, with its buttons: what a chat asks you (tap
   one and the answer goes to the chat; **Other…** opens it to say more), a
-  permission's **Allow** and **Deny**, a secret to give (**Answer** opens the chat
+  permission's **Allow** and **Deny** (while one of [your agents](#permissions-your-agents-answer)
+  looks at it, the card says so and isn't your move), a secret to give (**Answer** opens the chat
   at its card), a chat that's blocked: on Projects, lit as yours. What an agent
   needs from you is a line on [Todo](#todo). The people to
   chase today and your commitments due by tomorrow (late ones in red) are your
@@ -1906,6 +1910,39 @@ sections, the steps, the buttons).
   urgent (`amarchy notify --urgent`) goes anyway. Its row has a dot meanwhile, and the
   app's icon a mark: never how many. What comes while its chat is on your screen you've
   seen already; from the moment you leave it, what comes is new.
+
+## Permissions your agents answer
+
+A chat that stops at a permission doesn't wait for you when the answer is plain:
+one of your agents looks at it first. It's the one whose mission the chat is, else
+your assistant, else another agent of that machine; never the chat itself, nor an
+agent that's waiting on you too. It gets the whole request, why it stopped and what the
+chat is working on, and it:
+
+- **allows** it;
+- **changes** the command and allows that one: it runs instead, and the chat's
+  Claude is told what changed and why;
+- **doesn't allow** it, with what to do instead;
+- **leaves it to you**, with a line on the card that says what it does.
+
+The limits it's given: allow only what touches nothing but that chat's own files or test
+copies, once it checked that it does. Yours, always: production, money, sending
+anything to people, and deleting what can't be rebuilt. And when it isn't sure.
+
+While it looks, the chat isn't your move: its card says **Jaken checks it**, it
+doesn't count on Projects and nothing notifies you. It has 5 minutes; then the
+permission is yours, as any other. You can answer first at any time, on the same card,
+and with the chat open on your screen it's you it asks. What an agent answered stays in the
+chat where it happened, with who and why. Questions and plans are always yours.
+
+```sh
+amarchy permission              # what your chats wait for, and who looks at it
+amarchy permission <id>         # the whole request
+amarchy permission agents off   # each goes straight to you (on: your agents first, the default)
+```
+
+Only you turn it on or off: from a chat, it's refused. It's a rule your agents
+follow, not a wall: they run as you on that machine, as every chat does.
 
 ## Todo
 
@@ -2403,7 +2440,7 @@ Engine (for the chat engine's own use and for debugging):
 amarchy agent engine <id> [chat|terminal] [--force]   which engine a session's Claude runs on
 amarchy agent state|watch <id>        its live state (JSON) / everything Claude says, as it comes
 amarchy agent send <id> <text|-> [--next|--now|--later]
-amarchy agent answer <id> <request> allow|always|deny [why]
+amarchy agent answer <id> <request> allow|always|deny [why]     (your agents use amarchy permission)
 amarchy agent interrupt <id> [--all]  Stop (--all: and drop what's queued)
 amarchy agent mode|model <id> <value> switch the permission mode or the model
 ```

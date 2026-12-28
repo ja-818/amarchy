@@ -343,6 +343,7 @@
 .card.permission .card-text { font-size: var(--title); }
 .card .question { font-size: var(--title); font-weight: 700; line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; }
 .card-note { font-size: var(--caption); color: var(--text-muted); }
+.card-review { color: var(--text); overflow-wrap: anywhere; }
 .card-details summary { cursor: pointer; color: var(--link); font-weight: 700; font-size: var(--caption); min-height: 28px; }
 .card-details pre { margin: 4px 0 0; white-space: pre-wrap; word-break: break-word; max-height: 30vh; overflow: auto; }
 .card .diff-lines { max-height: 34vh; }

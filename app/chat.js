@@ -736,6 +736,17 @@ function alwaysWords(label) {
   return t ? t.charAt(0).toUpperCase() + t.slice(1) : "Always allow";
 }
 
+// What one of your agents says of a permission (the row's review: it looks
+// first, bin/amarchy "permissions your agents answer"): that it's on it, or
+// the line it left you with the answer.
+function reviewWords(row, id) {
+  const r = row && row.review;
+  if (!r || r.request_id !== id) return "";
+  if (r.state === "looking") return `${r.name} is checking it for you. You can answer first.`;
+  if (r.state === "passed") return `${r.name} leaves it to you: ${r.words}`;
+  return `${r.name} didn't get to it: it's yours.`;
+}
+
 // The card's model for a request of the chat engine's (live.pending).
 // count: how many requests wait (several tool calls at once ask one after
 // the other), at: which this is.
@@ -766,6 +777,7 @@ function requestCard(chat, p, at = 0, count = 1) {
   const w = permissionWords(p.tool, p.input, p.description);
   w.title = asAgent(w.title, chat.row);
   return { kind: "permission", id: p.request_id, tool: p.tool, input: p.input, ...w, reason: reasonWords(p.reason),
+           review: reviewWords(chat.row, p.request_id),
            diff: stepDiff(p.tool, p.input, null), at, count,
            always: alwaysChoices(p.suggestions).map((c) => ({ label: c.label, pick: () => post({ choice: "always", suggestions: c.picks }) })),
            allow: () => post({ choice: "allow" }),
@@ -3802,7 +3814,7 @@ class Chat {
     this.renderBackground();
     this.drawPills();
     this.renderDone();      // (its own key: merged a moment ago, done, at work again)
-    if (key === this.cardKey) { this.sendButtons(); return; }
+    if (key === this.cardKey) { this.reviewNote(now); this.sendButtons(); return; }
     this.cardKey = key;
     const kids = [content ? this.bgEl : null, content ? this.doneEl : null, ...this.view.above].filter(Boolean);
     if (off) kids.push(h("div", { class: "dock-note machine-off", role: "status" }, glyph("machine", "machine"),
@@ -4315,6 +4327,7 @@ class Chat {
       card.append(more);
     }
     if (m.reason) card.append(h("div", { class: "card-note" }, m.reason));
+    card.append(h("div", { class: "card-note card-review", role: "status", hidden: !m.review }, m.review || ""));
     const no = this.writeField(card, `Tell ${this.who()} why, or what to do instead (optional)`, "Don't allow", (why) => m.deny(why));
     no.box.querySelector(".cta").classList.replace("primary", "danger");
     const actions = h("div", { class: "card-actions stack" });
@@ -4327,6 +4340,15 @@ class Chat {
     actions.append(h("button", { class: "cta opt", type: "button", onclick: () => { actions.hidden = true; no.open(); } }, "Don't allow…"));
     card.append(actions, no.box);
     return card;
+  }
+
+  // What your agent says of the permission that's up, said in its place on
+  // the card: drawn whole again, it would lose what you're writing in it.
+  reviewNote(now) {
+    const el = now && now.card && now.card.kind === "permission" ? this.dock.querySelector(".card.permission .card-review") : null;
+    if (!el || el.textContent === (now.card.review || "")) return;
+    el.textContent = now.card.review || "";
+    el.hidden = !now.card.review;
   }
 
   // A plan to approve: the plan as a document, Approve and start (in the

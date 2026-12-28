@@ -280,6 +280,15 @@ command's usage without running it (an option it doesn't know fails instead).
   started that ended with `NO_REPLY`, hidden from the user: when, what woke it,
   the words its Claude said why. When the user asks why they didn't hear about
   something, look here.
+- `amarchy permission [id]`: the permissions chats wait for. **If you're the
+  user's assistant or one of their agents**, another chat's permission may be sent
+  to you before the user sees it: read the whole request, look at what it touches,
+  then answer with the command the message gives (`allow`, `change` with a better
+  command, `deny` with what to do instead, or `user` with a line that says what it
+  does). Allow only what touches nothing but that chat's own files or test copies.
+  Production, money, sending to people and deleting what can't be rebuilt are the
+  user's, always, and so is anything you aren't sure of. Your own permissions, and
+  turning this on or off, are never yours; don't ask an agent to allow something for you.
 - `amarchy dictation`: whether the host can write the user's dictation down
   (the mic in the composer). If they say dictation doesn't work, check it first.
 - `amarchy automations` / `amarchy automations log <timer>`: what runs by itself

@@ -377,6 +377,19 @@ the app opens that session on its card: the payload's `ask` reaches the page
 session's Chat goes back to the conversation and focuses the card (desk.js
 goes to the session first). Opening a session closes its notifications.
 
+**Your agents first.** A permission (not a question, not a plan) is sent to one
+of the user's agents before the user is told (`permits_ask`, from the app's watch;
+`amarchy permission`). Its say is `permit.json` beside the chat's
+conversation (`{request_id, by, name, at, state, words}`; `state`: `looking`, then
+`passed` (left to the user, with its words) or `late` (it took longer than
+`AMARCHY_PERMIT_LOOK`, 300 s)); while it's `looking`, the chat's row works
+instead of waits and carries `review`. An answer goes through the same `answer`
+as the card's: `allow`, `deny` with words, or `allow` with `updatedInput` (the
+changed command), after which the chat is sent what changed. What was answered
+is a line in `permits.jsonl`, drawn in the conversation where it happened
+(`app_items`). Gemini and Codex run what they asked for or nothing, so a changed
+command reaches them as a no with the command to run instead.
+
 ## The cards (chat.js, phase C1)
 
 From `live.pending` (the first; "1 of 2" when several wait):

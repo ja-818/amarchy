@@ -9,8 +9,8 @@
 //   Esc: Claude at work, a stop (from the box, a message, nowhere in it; on
 //   its question too, a no); Claude done, nothing at all (not back, not out
 //   of the box). Ctrl+Alt+← (H) back to the board, → (L) into the chat again,
-//   ↑ ↓ (J K) the home's Agents and Projects tabs, the keys on its first card
-//   (Tab too, on the board: the other tab), M the menu (a chat by its name as
+//   ↑ ↓ (J K) the home's Agents, Projects and Todo tabs, the keys on its first card
+//   (Tab too, on the board: the next tab), M the menu (a chat by its name as
 //   you type), T its terminal and back, / the keys. Plain letters on the
 //   board do nothing but move.
 //
@@ -254,8 +254,12 @@ async function run(browser, layout, port) {
   await p.keyboard.press("Control+Alt+ArrowDown");
   check(as, await keysIn("projects"), `Ctrl+Alt+↓ from a chat: the home, its Projects tab, the keys there (${await partNow()})`);
   await p.keyboard.press("Control+Alt+ArrowDown");
+  check(as, await until(p, () => boardPartOf() === "todo"), `again: Todo (${await partNow()})`);
+  await p.keyboard.press("Control+Alt+ArrowDown");
   await sleep(200);
-  check(as, (await partNow()) === "projects", "again: Projects still (the last tab)");
+  check(as, (await partNow()) === "todo", "again: Todo still (the last tab)");
+  await p.keyboard.press("Control+Alt+ArrowUp");
+  check(as, await keysIn("projects"), `Ctrl+Alt+↑: Projects (${await partNow()})`);
   await p.keyboard.press("Control+Alt+ArrowUp");
   check(as, await keysIn("agents"), `Ctrl+Alt+↑: the Agents tab, on Jaken (${await partNow()})`);
   check(as, await p.evaluate(() => document.activeElement.closest('.tcard[data-id="me-jaken"]') && !document.querySelector(".today-home-projects")), "Jaken's card, Projects not drawn");
@@ -267,6 +271,8 @@ async function run(browser, layout, port) {
   check(as, await keysIn("agents"), "Ctrl+Alt+J: Agents");
   await p.keyboard.press("Tab");
   check(as, await keysIn("projects"), `Tab on the board: Projects (${await partNow()})`);
+  await p.keyboard.press("Tab");
+  check(as, await until(p, () => boardPartOf() === "todo"), `Tab again: Todo (${await partNow()})`);
   await p.keyboard.press("Tab");
   check(as, await keysIn("agents"), `Tab again: Agents (${await partNow()})`);
   await p.keyboard.press("Tab");
@@ -320,7 +326,7 @@ async function run(browser, layout, port) {
 
   // Ctrl+Alt+/: the keys, the same on both.
   await p.keyboard.press("Control+Alt+Slash");
-  check(as, await until(p, () => /Ctrl\+Alt\+M\b/.test((document.querySelector(".sheet") || {}).innerText || "") && /H \/ L/.test(document.querySelector(".sheet").innerText) && /J \/ K/.test(document.querySelector(".sheet").innerText) && /Ctrl\+Alt\+↑ \/ ↓[\s\S]*Agents \/ Projects/.test(document.querySelector(".sheet").innerText) && /Ctrl twice\s+or\s+Ctrl\+Alt\+D[\s\S]*Dictate/.test(document.querySelector(".sheet").innerText)), "Ctrl+Alt+/: the keys, H / L, J / K, ↑ / ↓ the home's Agents / Projects and Ctrl twice (dictate) in them");
+  check(as, await until(p, () => /Ctrl\+Alt\+M\b/.test((document.querySelector(".sheet") || {}).innerText || "") && /H \/ L/.test(document.querySelector(".sheet").innerText) && /J \/ K/.test(document.querySelector(".sheet").innerText) && /Ctrl\+Alt\+↑ \/ ↓[\s\S]*Agents, Projects, Todo/.test(document.querySelector(".sheet").innerText) && /Ctrl twice\s+or\s+Ctrl\+Alt\+D[\s\S]*Dictate/.test(document.querySelector(".sheet").innerText)), "Ctrl+Alt+/: the keys, H / L, J / K, ↑ / ↓ the home's tabs and Ctrl twice (dictate) in them");
   await sleep(500);
   await shot("keys");
   await p.keyboard.press("Escape");

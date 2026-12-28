@@ -806,11 +806,18 @@ function statusWords(s) {
   return STATUS[doneOf(s)] || "";
 }
 
+// One of your agents looks at the permission it stopped at, before you
+// (the row's review): in words, or "". short: a pill's, beside a name that needs the room.
+function reviewing(s, short) {
+  return s && s.status === "working" && s.review && s.review.state === "looking" ? `${s.review.name} checks ${short ? "it" : "its permission"}` : "";
+}
+
 // The list's: what it's doing too, while it works ("Working · reading app.js"),
 // or what runs while it waits on that ("Running · the e2e tests").
 function statusLine(s) {
   const words = statusWords(s);
   if (statusTone(s) === "running") return s.running ? `${words} · ${s.running}` : words;
+  if (reviewing(s)) return `${words} · ${reviewing(s)}`;
   const d = s.doing;
   if (statusTone(s) !== "working" || !d || !d.tool || typeof stepWords !== "function" || HIDDEN_TOOLS.has(d.tool)) return words;
   const now = stepWords(d.tool, d.input || {}).now;

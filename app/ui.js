@@ -403,6 +403,7 @@ function uiPresence(s) {
     || (s.status !== "working" && (t.asks || []).length && !(typeof todayIsAnswered === "function" && todayIsAnswered(s)));
   if (asks) return { text: (s.secret_asks || []).length ? "asks you for a secret" : s.signin ? "asks you to sign in"
     : s.permission ? "asks your permission" : "asks you something", tone: "ask" };
+  if (reviewing(s)) return { text: reviewing(s), tone: "accent" };
   if (s.status === "working" || (s.waking && !s.sleeping)) return { text: "typing…", tone: "accent" };
   if (s.status === "running") return { text: "busy", tone: "accent" };
   return null;

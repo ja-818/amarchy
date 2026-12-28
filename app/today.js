@@ -461,6 +461,7 @@ function todayStatePill(s) {
   if (uiMoving(s)) return uiMovePill(s);      // moving to another machine: nothing else until it's there
   if (s.status === "waiting" || (s.secret_asks || []).length || (s.status !== "working" && (t.asks || []).length && !todayIsAnswered(s)))
     return uiPill(s.signin ? "Sign in" : s.permission ? "Permission" : "Asks you", "ask");
+  if (reviewing(s)) return uiPill(reviewing(s, true), "working", { title: `${reviewing(s)}, before you` });
   if (s.status === "working") return uiPill("Working", "working");
   if (s.status === "running") return todayRunningPill(s);
   if (s.interrupted) return todayInterruptedPill(s);
@@ -691,7 +692,7 @@ function todayChat(s, kind, { chip = true, lead = null } = {}) {
     : merged ? uiPill(uiMergedWords(merged), "done")
     : kind === "fresh" && finished ? uiPill("Done · not merged", "done")
     : kind === "done" ? uiPill("Done · not merged", "done") : kind === "stale" || stalled ? uiPill(`Stalled ${quiet}d`, "warn")
-    : kind === "working" || s.status === "working" ? uiPill("Working", "working")
+    : kind === "working" || s.status === "working" ? (reviewing(s) ? todayStatePill(s) : uiPill("Working", "working"))
     : main ? uiPill(statusWords(s), "quiet") : t.at ? uiPill(autoPast(t.at), "quiet") : null;
   const said = (boardOn() || kind === "fresh") && !main && s.said ? s.said : "";
   // Done: Review (where to see what it made, from its reply) and Complete.
@@ -1426,7 +1427,7 @@ function todayKey(v) {
 // keeps it, but for what it shows that changed).
 function todayRowKey(s) {
   return JSON.stringify([s.id, s.task, s.status, s.running, s.setup, s.sleeping, s.waking, s.unseen, s.interrupted, s.cut, s.asks,
-    { ...s.today, at: Math.floor(((s.today || {}).at || 0) / 60) }, s.merged, s.permission, (s.secret_asks || []).length, s.assistant,
+    { ...s.today, at: Math.floor(((s.today || {}).at || 0) / 60) }, s.merged, s.permission, s.review, (s.secret_asks || []).length, s.assistant,
     s.assistant_name, s.picture, s.priority, s.repo, boardOn() || isAgent(s) ? s.said : "", isAgent(s) ? [!!s.news, uiChatTime(s.said_at)] : null,
     uiPreviews(s).map((p) => [p.url, p.label, uiPreviewOf(p), uiPreviewAsking(s, p)]),
     // Its machine: shown with two or more, off or not, its label.
