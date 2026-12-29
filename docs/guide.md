@@ -1915,8 +1915,9 @@ sections, the steps, the buttons).
 
 A chat that stops at a permission doesn't wait for you when the answer is plain:
 one of your agents looks at it first. It's the one whose mission the chat is, else
-your assistant, else another agent of that machine; never the chat itself, nor an
-agent that's waiting on you too. It gets the whole request, why it stopped and what the
+the chat that manages its project for you (below), else
+your assistant, else another agent of that machine; never the chat itself, nor one
+that's waiting on you too. It gets the whole request, why it stopped and what the
 chat is working on, and it:
 
 - **allows** it;
@@ -1938,8 +1939,16 @@ chat where it happened, with who and why. Questions and plans are always yours.
 ```sh
 amarchy permission              # what your chats wait for, and who looks at it
 amarchy permission <id>         # the whole request
+amarchy permission manager houston-os houston-2-planner "Houston manager"   # that chat answers a project's first
+amarchy permission manager houston-os off                                    # nobody in particular again
 amarchy permission agents off   # each goes straight to you (on: your agents first, the default)
 ```
+
+**A project's manager**: when one chat runs a project's others for you (it plans, starts
+them and merges), tell your assistant that it's the manager, or run the command above.
+That project's permissions then go to it first, with the same limits, and it
+answers that project's only; never your agents' own. While it waits on you, or once it's
+closed, they go to your agents as before.
 
 Only you turn it on or off: from a chat, it's refused. It's a rule your agents
 follow, not a wall: they run as you on that machine, as every chat does.

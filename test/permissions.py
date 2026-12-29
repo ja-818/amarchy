@@ -267,6 +267,54 @@ am.agent_call = real
 check(rc == 1 and "anymore" in err and "tu-req-aaaa9999" not in am.permits_read("proj-a") and "tu-req-aaaa7777" in am.permits_read("proj-a"),
       f"you answered first: said, and not kept as its ({err.strip()})")
 
+# ---- a project's manager: a chat that runs the others, asked first for that project's
+mk("other-plan", "other", title="MAIN PLANNER"); mk("jaken-side", "jaken")
+for d in ("proj", "jaken"):
+    (am.WORK / d / ".git").mkdir(parents=True, exist_ok=True)
+LIVE.clear(); [f.unlink() for f in am.STATUS.iterdir()]
+def first(sid):
+    r = rows()
+    a = am.permit_reviewer(r[sid], list(r.values()))
+    return a and a["id"]
+MANAGE = ("permission", "manager", "proj", "other-plan", "The planner")
+rc, out, err = run(*MANAGE, me="other-plan")
+check(rc == 1 and not am.permit_managers() and "assistant" in err, f"a chat can't make itself one: refused ({err.strip()})")
+rc, out, err = run(*MANAGE, me="gilfoyle-gilfoyle")
+check(rc == 1 and not am.permit_managers(), "nor an agent that isn't your assistant")
+for bad in (("proj",), ("nope", "other-plan"), ("proj", "nope-x"), ("proj", "off", "x")):
+    rc, out, err = run("permission", "manager", *bad)
+    check(rc == 1 and not am.permit_managers(), f"manager {' '.join(bad)}: refused ({err.strip()[:50]!r})")
+rc, out, err = run(*MANAGE, me="jaken-jaken")
+check(rc == 0 and am.permit_managers()["proj"]["name"] == "The planner", f"your assistant sets it ({out.strip()} {err.strip()})")
+rc, out, err = run("permission", "manager")
+check(rc == 0 and out.split() == ["proj", "other-plan", "The", "planner"], f"shown ({out.strip()!r})")
+check(first("proj-a") == "other-plan", "its project's chats: it looks first")
+check(first("proj-b") == "gilfoyle-gilfoyle", "an agent's own mission: still that agent")
+check(first("other-plan") == "jaken-jaken" and first("jaken-side") == "jaken-jaken", "itself, and other projects: your assistant")
+run("permission", "manager", "jaken", "other-plan")
+check(first("jaken-side") == "jaken-jaken" and first("jaken-jaken") == "gilfoyle-gilfoyle", "an agent's own project, and its own permission: never a manager's")
+ask("jaken-jaken", "req-bbbb0001"); CALLS.clear()
+rc, out, err = run("permission", "jaken-jaken", "req-bbbb0001", "allow", "fine", me="other-plan")
+check(rc == 1 and not answers(), f"and it can't answer one ({err.strip()[:60]})")
+run("permission", "manager", "jaken", "off")
+LIVE.clear(); (am.STATUS / "jaken-jaken").unlink()
+ask("proj-a", "req-bbbb0002"); CALLS.clear()
+rc, out, err = run("permission", "proj-a", "req-bbbb0002", "allow", "its own copy", me="other-plan")
+check(rc == 0 and answers() and am.permits_read("proj-a")["tu-req-bbbb0002"]["name"] == "The planner", f"it answers its project's ({err.strip()})")
+ask("jaken-side", "req-bbbb0003"); CALLS.clear()
+rc, out, err = run("permission", "jaken-side", "req-bbbb0003", "allow", "x", me="other-plan")
+check(rc == 1 and not answers(), "not another project's")
+ask("proj-a", "req-bbbb0004"); CALLS.clear()
+rc, out, err = run("permission", "proj-a", "req-bbbb0004", "deny", "Keep it", me="other-plan")
+check(rc == 0 and "The planner" in am.permit_note(am.permits_read("proj-a")["tu-req-bbbb0004"]), "or doesn't allow it, by name")
+LIVE.clear(); [f.unlink() for f in am.STATUS.iterdir()]
+ask("other-plan", "req-bbbb0005")
+check(first("proj-a") == "jaken-jaken", "waiting on you itself: your assistant looks")
+LIVE.clear(); [f.unlink() for f in am.STATUS.iterdir()]
+(am.SESSIONS / "other-plan.json").unlink(missing_ok=True)
+check(first("proj-a") == "jaken-jaken" and not am.permit_managers(), "closed: your assistant again")
+LIVE.clear()
+
 # ---- the turn: one a timer started, that only your agents answered, asked you nothing
 agent = am.Agent({"id": "proj-b", "path": home, "repo": "proj"})
 agent.changed = lambda *a, **k: None

@@ -378,7 +378,8 @@ session's Chat goes back to the conversation and focuses the card (desk.js
 goes to the session first). Opening a session closes its notifications.
 
 **Your agents first.** A permission (not a question, not a plan) is sent to one
-of the user's agents before the user is told (`permits_ask`, from the app's watch;
+of the user's agents, or to the chat that manages its project
+(`permit-managers.json` in the state folder: `{project: {id, name}}`), before the user is told (`permits_ask`, from the app's watch;
 `amarchy permission`). Its say is `permit.json` beside the chat's
 conversation (`{request_id, by, name, at, state, words}`; `state`: `looking`, then
 `passed` (left to the user, with its words) or `late` (it took longer than

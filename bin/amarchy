@@ -77,6 +77,10 @@ Sessions:
   amarchy permission <id> <request> change "<why>" -
                                         allow it with another command, from stdin: that one runs, and its
                                         Claude is told
+  amarchy permission manager [<project> <id>|off ["<name>"]]
+                                        the chat that manages a project for you: its chats' permissions go
+                                        to it first (name: what their cards call it); from a chat, only
+                                        your assistant sets it, when you say so
   amarchy permission agents [on|off]    whether your agents look at them first (on, the default), or each
                                         goes straight to you; only you change it
   amarchy list [--compact]              sessions as JSON, in list order (task, age, and agent: the name its
@@ -8348,7 +8352,8 @@ def mission_tell(s, closed=False):
 # A chat's Claude stops at a permission (an rm its safety check can't read,
 # say), and it used to wait for you, however plain the answer. One of your
 # agents looks first (permits_ask, from the app's watch): the one whose
-# mission the chat is, else your assistant, else another; never the chat
+# mission the chat is, else the chat that manages its project for you
+# (PERMIT_MANAGERS), else your assistant, else another; never the chat
 # itself, nor one that waits on you too. It gets the whole request and your
 # limits (PERMIT_LIMITS), and answers with `amarchy permission`: allow it,
 # change the command, don't allow it, or leave it to you with a line that says
@@ -8364,6 +8369,8 @@ def mission_tell(s, closed=False):
 # you, and could answer their own broker. Questions and plans are always yours.
 
 PERMITS_FILE = STATE / "permits"            # "off": every permission goes straight to you
+PERMIT_MANAGERS = STATE / "permit-managers.json"    # {project: {"id", "name"}}: the chat that answers its chats' permissions
+PERMIT_WHO = ("one of the user's agents", "who manages this project for the user")
 PERMIT_LOOK = int(os.environ.get("AMARCHY_PERMIT_LOOK") or 300)     # seconds an agent has, before it's yours
 PERMIT_QUESTIONS = ("AskUserQuestion", "ExitPlanMode")              # asked the same way, but never a permission
 PERMIT_SHOWN = 4000                         # characters of the request sent to the agent (amarchy permission <chat>: all of it)
@@ -8423,13 +8430,22 @@ def permit_row(s):
     return s
 
 
+def permit_managers():
+    """The chat that manages each project for you, and answers its chats'
+    permissions: {project: {"id", "name"}}, those still open."""
+    found = sync_json(PERMIT_MANAGERS, {})
+    return {repo: {"id": m["id"], "name": m.get("name") or m["id"], "role": "manager"} for repo, m in found.items()
+            if isinstance(m, dict) and isinstance(m.get("id"), str) and session(m["id"])} if isinstance(found, dict) else {}
+
+
 def permit_reviewer(s, ss, crew=None):
-    """The agent that looks at a chat's permission: the one whose mission it
-    is, else your assistant, else another of this machine's; None when there's
-    none, or each waits on you too."""
+    """Who looks at a chat's permission: the agent whose mission it is, else
+    the chat that manages its project, else your assistant, else another of
+    this machine's agents; None when there's none, or each waits on you too."""
     crew = team() if crew is None else crew
     owner, rows = mission_owner(s, crew), {x["id"]: x for x in ss}
-    for a in sorted(crew, key=lambda a: a["id"] != owner):
+    manager = None if is_agent(s, crew) else permit_managers().get(s["repo"])      # (an agent's own: only another agent's)
+    for a in sorted(([manager] if manager else []) + crew, key=lambda a: a["id"] != owner):
         row = rows.get(a["id"])
         if a["id"] != s["id"] and row and not row.get("setup") and not row.get("moving") \
                 and row.get("status") != "waiting" and not row.get("review"):
@@ -8552,7 +8568,7 @@ def permit_note(e):
 def permit_answer(s, p, who, verdict, why, command=""):
     """An agent's (who; None: you, from a terminal) answer to a permission,
     given to the chat's Claude and kept: None, else why not."""
-    name = f"{who['name']}, one of the user's agents" if who else ""
+    name = f"{who['name']}, {PERMIT_WHO[who['role'] == 'manager']}" if who else ""
     if verdict == "change" and harness(s) != "claude":
         # (Gemini and Codex run what they asked for, or nothing.)
         verdict, why = "deny", f"{why}\nRun this instead:\n{command}"
@@ -8591,6 +8607,38 @@ def permit_answer(s, p, who, verdict, why, command=""):
     return None
 
 
+def permit_manager_set(args, how, me, as_json):
+    """amarchy permission manager: the chat that answers a project's
+    permissions, shown, chosen (name: what its cards call it) or taken off."""
+    if not args:
+        found = permit_managers()
+        print(json.dumps({r: {"id": m["id"], "name": m["name"]} for r, m in found.items()}, indent=1, ensure_ascii=False) if as_json
+              else "\n".join(f"{r}  {m['id']}  {m['name']}" for r, m in sorted(found.items())) or "No project has one")
+        return 0
+    if len(args) < 2 or len(args) > 3 or args[1] == "off" and args[2:]:
+        print(how, file=sys.stderr)
+        return 1
+    mine = assistant()
+    if me and me != (mine or {}).get("id"):
+        return fail("Who manages a project is the user's to say: to their assistant, or from a terminal")
+    repo, sid = args[:2]
+    if repo not in repos():
+        return fail(f"no project {repo!r}")
+    found = sync_json(PERMIT_MANAGERS, {})
+    found = found if isinstance(found, dict) else {}
+    if sid == "off":
+        found.pop(repo, None)
+    else:
+        s = session(sid)
+        if not s:
+            return fail(f"no session {sid!r}")
+        name = " ".join((args[2] if args[2:] else s.get("title") or s["name"]).split())[:40]
+        found[repo] = {"id": sid, "name": name}
+    write_file(PERMIT_MANAGERS, json.dumps(found, indent=1, ensure_ascii=False) + "\n")
+    print(f"{repo}: its chats' permissions go to {found[repo]['name']} ({sid}) first" if repo in found else f"{repo}: nobody in particular")
+    return 0
+
+
 def cmd_permission(args):
     """amarchy permission: what your chats wait for a yes to, and the answer."""
     how = usage("permission")
@@ -8607,6 +8655,8 @@ def cmd_permission(args):
             write_file(PERMITS_FILE, args[1] + "\n")
         print("on" if permits_on() else "off")
         return 0
+    if args[:1] == ["manager"]:
+        return permit_manager_set(args[1:], how, me, as_json)
     if len(args) < 2:
         if args and not session(args[0]):
             return fail(f"no session {args[0]!r}")
@@ -8646,9 +8696,9 @@ def cmd_permission(args):
         return fail("Say why, in a line: the chat keeps it")
     who = None
     if me:
-        who = next((a for a in team() if a["id"] == me), None)
+        who = next((a for a in team() if a["id"] == me), None) or (None if is_agent(s) else next((m for r, m in permit_managers().items() if r == s["repo"] and m["id"] == me), None))
         if not who:
-            return fail("Only the user and their agents answer a permission: say what you need in your own chat")
+            return fail("Only the user, their agents and the chat that manages this project answer its permissions: say what you need in your own chat")
         if me == s["id"]:
             return fail("Your own permission is never yours to answer")
     if engine(s) != "chat":

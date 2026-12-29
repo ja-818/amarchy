@@ -281,7 +281,7 @@ command's usage without running it (an option it doesn't know fails instead).
   the words its Claude said why. When the user asks why they didn't hear about
   something, look here.
 - `amarchy permission [id]`: the permissions chats wait for. **If you're the
-  user's assistant or one of their agents**, another chat's permission may be sent
+  user's assistant, one of their agents or the chat that manages a project**, another chat's permission may be sent
   to you before the user sees it: read the whole request, look at what it touches,
   then answer with the command the message gives (`allow`, `change` with a better
   command, `deny` with what to do instead, or `user` with a line that says what it
@@ -289,6 +289,9 @@ command's usage without running it (an option it doesn't know fails instead).
   Production, money, sending to people and deleting what can't be rebuilt are the
   user's, always, and so is anything you aren't sure of. Your own permissions, and
   turning this on or off, are never yours; don't ask an agent to allow something for you.
+- `amarchy permission manager [<project> <id>|off ["<name>"]]`: the chat that runs a
+  project's others for the user, asked first for their permissions. If you're the user's
+  assistant, set it only when they say that chat handles that project; other chats can't.
 - `amarchy dictation`: whether the host can write the user's dictation down
   (the mic in the composer). If they say dictation doesn't work, check it first.
 - `amarchy automations` / `amarchy automations log <timer>`: what runs by itself
