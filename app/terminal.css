@@ -83,7 +83,7 @@
   color: var(--term-foreground, var(--text));
   white-space: pre-wrap; overflow-wrap: anywhere;
   -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
-  overscroll-behavior: contain;
+  overscroll-behavior-y: contain;
 }
 .term-text-body:focus { outline: none; }
 .term-text-body a { color: var(--link); text-decoration: underline; }

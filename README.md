@@ -188,6 +188,8 @@ other key only moves, or types.
 
 A chat opens in its box: `↑` goes up onto its messages, `↓` on the latest back down.
 
+Or swipe: two fingers on the trackpad (one on the phone), left to right, is back; right to left, into the chat you left.
+
 Every action is also a command: `amarchy help`. On Omarchy, **Super + Shift + R** brings
 amarchy to the front from anywhere (`amarchy key` picks another).
 

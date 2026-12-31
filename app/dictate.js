@@ -175,6 +175,7 @@ class Dictate {
     this.locked = false;      // tapped: listening until tapped again
     this.ends = null;         // what ends it then, in words: the mic, else the key that started it ("Ctrl")
     const el = opts.button;
+    el.uiSwipe = (dir, { finger }) => (finger ? false : undefined);      // held to talk: a finger that slides isn't a swipe
     el.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       if (this.locked) {      // tapped again: done

@@ -525,7 +525,8 @@ host's chats without anything else installed.
 - **Back** is **‹**, or `Ctrl+Alt+←` (or `H`) from anywhere: the board, where you were,
   the keys on the card you opened (what you were writing stays); so is sending
   it something, the next thing that's your move lit. `Ctrl+Alt+→` goes back
-  into it. The browser's Back is the board too, a reload stays on the chat, and
+  into it. So does a swipe: two fingers on the trackpad, left to right, is back, and
+  right to left into the chat you left ([Swiping](#swiping)). The browser's Back is the board too, a reload stays on the chat, and
   a link to a chat opens it. `Ctrl+Alt+↑` / `↓` (or `J` / `K`) go through the board's
   tabs, Agents, Projects and Todo (from a chat too), and `Ctrl+Alt+M` opens any chat by its name
   (not the chat before or after: the board's order changes as they work). Dictating, the
@@ -643,6 +644,29 @@ Four rules, the same in every layout:
 | `Ctrl` twice, or `Ctrl+Alt+D` | Dictate into the chat's box (or the new chat's): hold the second `Ctrl` (or `Ctrl+Alt+D`) while you speak, or tap it, and tap `Ctrl` again when you're done. Omarchy's own dictation (`Alt+Space`) types into it too. |
 | `Ctrl+Alt+/` | All the keys (`Ctrl+Alt+?` too). |
 | `Esc` | Stop Claude (on its question: no). On New chat: back to Agents, your words kept. |
+
+### Swiping
+
+Two fingers sideways on a trackpad, or one on a phone's screen, go through
+amarchy as they do through a browser or an iPhone's apps:
+
+- **Left to right is back**: from a chat (or an agent's board, or New chat) to
+  the board, where you were, what you were writing kept; from the phone's
+  terminal, its chat. What's open over the page goes first: a menu, a sheet.
+- **Right to left, on the board, is into the chat you left** (only that one: a
+  swipe never opens a chat you hadn't).
+- On a picture, the one before and the next; in the tour, its slides; on a
+  phone, a board's columns (before the first, back).
+
+An arrow comes in from the side as you go, and lights once it's far enough: a
+finger does it as it lifts (drag it back and it doesn't), a trackpad right
+then. What scrolls sideways (code, a wide table) scrolls first; a swipe up or
+down never goes back, nor does a mouse's wheel.
+
+Left to right is back however your trackpad scrolls: on Omarchy, whose default
+is the traditional way (`natural_scroll = false`), the desktop app asks
+Hyprland. A page in a browser can't know, so there it goes by the page, as the
+browser's own does: back is what moves the page to the right.
 
 With **Settings → Suggestions** on, once Claude has replied, what you'd likely
 answer shows in gray in the chat's empty box ("Yes, ship it"): `Tab` takes it,

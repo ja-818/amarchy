@@ -268,7 +268,7 @@ pub fn check(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let js = script(&read);
         let _ = w.eval(&js);
-        crate::platform::page_script(&w, js);
+        crate::platform::page_script(&w, js + &crate::touchpad::script());
     }
 }
 
@@ -286,11 +286,13 @@ pub fn follow(app: &AppHandle) {
             if let Some(stream) = hypr_socket(".socket2.sock").and_then(|p| UnixStream::connect(p).ok()) {
                 wait = 2;
                 check(&app); // (a change while it wasn't listening)
+                crate::touchpad::check(&app);
                 crate::frost::hypr_check();
                 for line in BufReader::new(stream).lines() {
                     let Ok(line) = line else { break };
                     if line.starts_with("configreloaded>>") {
                         check(&app);
+                        crate::touchpad::check(&app);
                         // (Its blur, or a rule's no_blur on this window, changed with it.)
                         crate::frost::hypr_check();
                     }

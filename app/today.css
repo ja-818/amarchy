@@ -48,7 +48,7 @@
 .board-filter[hidden] { display: none; }
 .board-head-in .board-search { flex: 1; min-width: 0; margin: 0 4px; }
 .board-gap { flex: 1; }
-.board-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; outline: none; }
+.board-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; outline: none; }
 .board-scroll .today { padding-top: 18px; padding-bottom: 48px; }
 .board-scroll .welcome { margin: 10vh auto 0; }
 /* New chat (tasks.js boardCompose): a screen of its own under the bar, in

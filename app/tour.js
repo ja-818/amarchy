@@ -522,7 +522,7 @@ function tourSlides() {
         feat(TOUR_KEYBOARD, 3, "Omarchy hands: welcome home.",
              "**Ctrl+Alt** and a key, from anywhere, as Super on Omarchy: **↵** a new chat, **←** / **→** (or **h** / **l**) back and in, **↑** / **↓** (or **j** / **k**) Agents, Projects or Todo, **M** the menu, **/** every key. **Ctrl** twice dictates. **Esc** stops Claude, as in Claude Code. **j** / **k** go card to card."),
         feat(TOUR_PHONE, 3, "Thumbs are keys too.",
-             "On the phone, hold a card for its menu, and swipe a sheet down to close it."),
+             "**Swipe right** to go back, left to go in again: a finger on the phone, two on a trackpad. Hold a card for its menu; swipe a sheet down to close it."),
       ],
     },
     {

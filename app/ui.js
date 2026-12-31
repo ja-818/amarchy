@@ -56,6 +56,8 @@
 // - uiPixels, uiPixmap: pixel art in the theme's own colors.
 // - uiBurst: confetti in the theme's hues (a mission complete, the tour's end).
 // - uiScrollRow: a row that scrolls sideways, square ‹ › beside it, the wheel too.
+// - uiSwipe: a swipe sideways, two fingers on a trackpad or one on a screen:
+//   back and on, on the page, a board's columns, pictures, slides.
 // - uiWhole: the desktop app's see-through window drawn whole again after a
 //   big change (a chat opened or closed, the other tab, a sheet): nothing
 //   old left on screen.
@@ -1473,22 +1475,14 @@ function uiKanban(columns, on, pick, { id = "", label = "Columns" } = {}) {
       h("div", { class: "ui-kanban-cards" }, ...[c.kids].flat().filter(Boolean)))));
   const box = h("div", { class: "ui-kanban", "data-kanban": id }, tabs, cols);
   // The swipe reads where it is from the page (drawn again, what's kept of
-  // it is still this board's).
-  let from = null;
-  cols.addEventListener("touchstart", (e) => {
-    const t = e.touches[0];
-    from = e.touches.length === 1 && !e.target.closest("textarea, input, .ui-scroll-row, .xpost-media, .ui-kanban-tabs")
-      ? { x: t.clientX, y: t.clientY } : null;
-  }, { passive: true });
-  cols.addEventListener("touchend", (e) => {
-    if (!from || getComputedStyle(tabs).display === "none") return;
-    const t = e.changedTouches[0], dx = t.clientX - from.x, dy = t.clientY - from.y;
-    from = null;
-    if (Math.abs(dx) < 60 || Math.abs(dx) < 2 * Math.abs(dy)) return;
+  // it is still this board's). Before the first column: the page's, back.
+  cols.uiSwipe = (dir, { finger, target }) => {
+    if (getComputedStyle(tabs).display === "none") return undefined;
+    if (finger && target.closest(".xpost-media")) return false;
     const all = [...cols.children], at = all.findIndex((c) => c.classList.contains("on"));
-    const next = all[at + (dx < 0 ? 1 : -1)];
-    if (next) pick(next.dataset.col);
-  }, { passive: true });
+    const next = all[at + (dir === "back" ? -1 : 1)];
+    return next ? () => pick(next.dataset.col) : dir === "back" ? undefined : false;
+  };
   return box;
 }
 
@@ -1587,14 +1581,7 @@ function uiPhoto(shots, at = 0) {
     show(i + (e.key === "ArrowRight" ? 1 : -1));
   }, true);
   // A swipe sideways: the next or the one before (down closes it: the sheet's).
-  let from = null;
-  stage.addEventListener("touchstart", (e) => { from = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true });
-  stage.addEventListener("touchend", (e) => {
-    if (!from || !many) return;
-    const t = e.changedTouches[0], dx = t.clientX - from.x, dy = t.clientY - from.y;
-    from = null;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) show(i + (dx < 0 ? 1 : -1));
-  }, { passive: true });
+  if (many) card.uiSwipe = (dir) => () => show(i + (dir === "back" ? -1 : 1));
   show(i);
   return back;
 }
@@ -1808,16 +1795,10 @@ function uiSlides(slides, { key = "slides", label = "Slides", start = 0, done = 
   };
   window.addEventListener("keydown", keys, true);
   // A swipe sideways: the next one, or the one before (down: the sheet's, it closes).
-  let from = null;
-  stage.addEventListener("touchstart", (e) => {
-    from = e.touches.length === 1 && !e.target.closest(".ui-slides-own-keys, .ui-scroll") ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
-  }, { passive: true });
-  stage.addEventListener("touchend", (e) => {
-    if (!from) return;
-    const t = e.changedTouches[0], dx = t.clientX - from.x, dy = t.clientY - from.y;
-    from = null;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) go(at + (dx < 0 ? 1 : -1));
-  }, { passive: true });
+  card.uiSwipe = (dir, { target }) => {
+    const to = at + (dir === "back" ? -1 : 1);
+    return !target.closest(".ui-slides-own-keys, .ui-scroll") && to >= 0 && to < slides.length && (() => go(to));
+  };
   // Gone (however it went): said, with where it was and whether it got to its end.
   new MutationObserver((_, obs) => {
     if (el.isConnected) return;
@@ -1874,6 +1855,230 @@ function uiWhole() {
   };
   step();
 }
+
+// ---- uiSwipe: a swipe sideways, two fingers on a trackpad or one on a screen
+//
+// Left to right is back (as a browser's, an iPhone's), right to left is on.
+// The same everywhere, for both: what's under it says what it does, from the
+// inside out: a row that scrolls that way takes it to scroll; an element's
+// own (el.uiSwipe(dir, {finger, target}): a picture's before and next, the
+// slides, a board's columns on a phone) gives what to do, false for nothing
+// at all, or undefined to leave it to what's around it; else the page's
+// (uiSwipe.page, desk.js: a step back, or into the chat you left). Nothing
+// that way: nothing moves.
+//
+// While it goes an arrow comes in from the side it goes to, as far as it's
+// got; there, its rule lights. A finger does it as it lifts (dragged back
+// first, it doesn't); a trackpad never says it was let go (its events only
+// stop, and on a Mac they glide on), so it does it the moment it's far
+// enough, and what's left of that swipe does nothing more.
+//
+// How far is in the fingers' own travel, not in pixels: the same one gives
+// 4 times the pixels in WebKitGTK (the desktop app) and 12 in Chromium on
+// Linux of what the trackpad said (test/swipe-trackpad.py measures it).
+// On an Omarchy desktop the desktop app says how its trackpad scrolls
+// (desktop/src/touchpad.rs: natural or not, how fast), so left to right
+// is back there whichever it is; in a browser the page only hears where it
+// scrolls, and back is where the content goes right, as that browser's own.
+const SWIPE_FAR = 110;          // a trackpad's travel that does it (about a centimeter)
+const SWIPE_SURE = 8;           // ...that says which way it goes
+const SWIPE_AGAIN = 24;         // ...sideways that makes a new swipe of one that scrolled
+const SWIPE_QUIET = 180;        // ms without a move: that swipe is over
+const SWIPE_ROW = 700;          // ms after a row scrolled that a swipe on it is still its own
+const SWIPE_FINGER = 72;        // px a finger goes that do it
+const SWIPE_FLICK = 0.3;        // px/ms: a quick one does it from half as far
+const SWIPE_HELD = 450;         // ms held still first: a press (a card's menu, words selected), not a swipe
+
+const uiSwipe = { page: null, el: null, dir: "", pad: null, row: null, finger: null };
+
+// A pixel of a wheel event, in the trackpad's own travel.
+const SWIPE_UNIT = (() => {
+  const ua = navigator.userAgent;
+  if (!/Linux/.test(ua) || /Android/.test(ua)) return 1;
+  return /Chrom(e|ium)\//.test(ua) ? 1 / 12 : 1 / 4;
+})();
+
+// What a swipe that way does from there, or null. by: where it scrolls (-1
+// left, 1 right).
+function uiSwipeStep(dir, by, target, finger) {
+  for (let el = target && target.nodeType === 1 ? target : target && target.parentElement; el; el = el.parentElement) {
+    const row = uiSwipeRow(el, by);
+    if (row) { uiSwipe.row = row; return null; }
+    if (finger && el.matches("input, textarea, select, video, audio, [contenteditable]")) return null;
+    if (!el.uiSwipe) continue;
+    const step = el.uiSwipe(dir, { finger, target });
+    if (step !== undefined) return step || null;
+  }
+  return uiSwipe.page ? uiSwipe.page(dir) : null;
+}
+
+// A row that scrolls sideways that way (moves), or just did (a table flicked
+// back to its start, and once more, isn't a step back); else null.
+function uiSwipeRow(el, by) {
+  const max = el.scrollWidth - el.clientWidth;
+  if (max <= 1 || !(el.matches("input") || /auto|scroll/.test(getComputedStyle(el).overflowX))) return null;
+  const moves = by < 0 ? el.scrollLeft > 1 : el.scrollLeft < max - 1;
+  const was = uiSwipe.row, now = performance.now();
+  return moves || (was && was.el === el && now - was.at < SWIPE_ROW) ? { el, moves, at: now } : null;
+}
+
+// Its arrow, p of the way (1: there).
+function uiSwipeShow(dir, p) {
+  if (!uiSwipe.el || uiSwipe.dir !== dir) {
+    if (uiSwipe.el) uiSwipe.el.remove();
+    uiSwipe.dir = dir;
+    uiSwipe.el = h("div", { class: `ui-swipe ${dir}`, "aria-hidden": "true" }, glyph(dir === "back" ? "back" : "next"));
+    document.body.append(uiSwipe.el);
+  }
+  uiSwipe.el.style.setProperty("--swipe-at", String(Math.max(0, Math.min(1, p))));
+  uiSwipe.el.classList.toggle("there", p >= 1);
+}
+
+// It goes: done, a moment lit; let go before, back out.
+function uiSwipeHide(done) {
+  const el = uiSwipe.el;
+  uiSwipe.el = null;
+  if (!el) return;
+  el.classList.add(done ? "done" : "leaving");
+  if (!done) el.style.setProperty("--swipe-at", "0");
+  setTimeout(() => el.remove(), 240);
+}
+
+// ---- the trackpad's
+
+// The fingers' way isn't the content's (scrolling the traditional way).
+function uiSwipeTurned(e) {
+  const pad = window.amarchyDesktopTouchpad;
+  if (pad) return pad.natural === false;
+  return /Mac/.test(navigator.platform || "") && e.webkitDirectionInvertedFromDevice === false;
+}
+
+function uiSwipeWheel(e) {
+  let g = uiSwipe.pad;
+  if (!g || e.timeStamp - g.last > SWIPE_QUIET) {
+    if (g) uiSwipePadEnd();
+    // A mouse's wheel pushed sideways starts at a whole notch; a trackpad's
+    // swipe starts small.
+    const notch = Math.abs(e.deltaX) >= 50 && !!e.wheelDeltaX && e.wheelDeltaX % 120 === 0;
+    g = uiSwipe.pad = { x: 0, y: 0, n: 0, state: notch ? "off" : "", step: null, dir: "", sign: 0, ours: false, row: null, vertical: false, run: 0, low: Infinity, at: 0, timer: 0 };
+  }
+  g.last = e.timeStamp;
+  clearTimeout(g.timer);
+  g.timer = setTimeout(uiSwipePadEnd, SWIPE_QUIET + 40);
+  if (g.row) g.row.at = performance.now();
+  // Shift and a wheel, a pinch, a wheel in lines: not a swipe.
+  if (e.ctrlKey || e.shiftKey || e.altKey || e.metaKey || e.deltaMode) { g.state = "off"; g.vertical = g.ours = false; uiSwipeHide(); return; }
+  const speed = (window.amarchyDesktopTouchpad && window.amarchyDesktopTouchpad.speed) || 1;
+  uiSwipePad(g, e, (e.deltaX * SWIPE_UNIT) / speed, (e.deltaY * SWIPE_UNIT) / speed);
+  // Ours: the browser does nothing with it, from its first event on.
+  if (g.ours && e.cancelable) e.preventDefault();
+}
+
+// Which way it goes, and what's there for it (null: nothing, or a row that
+// scrolls that way: that one isn't ours).
+function uiSwipeWay(g, e) {
+  const sign = Math.sign(g.x);
+  if (sign === g.sign) return;
+  g.sign = sign;
+  g.dir = (sign < 0) !== uiSwipeTurned(e) ? "back" : "on";
+  const had = uiSwipe.row;
+  g.step = uiSwipeStep(g.dir, sign, e.target, false);
+  g.row = uiSwipe.row !== had ? uiSwipe.row : null;      // the row's, for as long as it goes
+  g.ours = !(g.row && g.row.moves);
+}
+
+function uiSwipePad(g, e, dx, dy) {
+  if (g.state === "done" || g.state === "off") {
+    // Still gliding (a Mac's, a while after the fingers left), and swiped
+    // again: sideways after going down the page, or faster after slowing.
+    const side = Math.abs(dx) > 2 * Math.abs(dy);
+    g.run = side && (g.vertical || (g.state === "done" && e.timeStamp - g.at > 500 && (g.run || Math.abs(dx) > 3 * g.low + 6))) ? g.run + dx : 0;
+    if (side) g.low = Math.min(g.low, Math.abs(dx));
+    if (Math.abs(g.run) < SWIPE_AGAIN) return;
+    Object.assign(g, { x: g.run, y: 0, n: 3, state: "", sign: 0, run: 0, low: Infinity, vertical: false });
+  } else { g.x += dx; g.y += dy; g.n++; }
+  if (!g.state) {
+    if (Math.abs(g.x) > Math.abs(g.y)) uiSwipeWay(g, e); else g.ours = false;
+    if (Math.hypot(g.x, g.y) < SWIPE_SURE) return;
+    if (Math.abs(g.x) < 1.5 * Math.abs(g.y)) { g.state = "off"; g.vertical = true; g.ours = false; return; }
+    if (!g.step) { g.state = "off"; return; }
+    g.state = "on";
+  }
+  if (Math.abs(g.y) > Math.abs(g.x)) { g.state = "off"; g.vertical = true; g.ours = false; uiSwipeHide(); return; }
+  const p = (g.x * g.sign) / SWIPE_FAR;
+  uiSwipeShow(g.dir, p);
+  if (p < 1 || g.n < 3) return;
+  g.state = "done";
+  g.at = e.timeStamp;
+  uiSwipeHide(true);
+  g.step();
+}
+
+// No more of it: over, and not far enough, nothing done.
+function uiSwipePadEnd() {
+  const g = uiSwipe.pad;
+  uiSwipe.pad = null;
+  if (!g) return;
+  clearTimeout(g.timer);
+  if (g.state === "on") uiSwipeHide();
+}
+
+// ---- a finger's
+
+function uiSwipeDown(e) {
+  if (uiSwipe.finger && uiSwipe.finger.step) uiSwipeHide();
+  uiSwipe.finger = null;
+  if (e.touches.length !== 1) return;
+  const t = e.touches[0];
+  // In a Safari tab, a swipe from the edge is Safari's own Back.
+  const edge = !standalone && /iP(hone|ad|od)/.test(navigator.userAgent) && (t.clientX < 30 || t.clientX > innerWidth - 30);
+  const words = getSelection();
+  if (edge || (words && !words.isCollapsed)) return;
+  uiSwipe.finger = { x: t.clientX, y: t.clientY, at: e.timeStamp, target: e.target, step: null, dir: "", dx: 0, trail: [] };
+}
+
+function uiSwipeMove(e, t = e.touches.length === 1 ? e.touches[0] : null) {
+  const f = uiSwipe.finger;
+  if (!f || e.timeStamp < f.at) return;      // (Chrome can bring the last swipe's moves after the next one began)
+  if (!t) { if (f.step) uiSwipeHide(); uiSwipe.finger = null; return; }      // a second finger: a pinch
+  const dx = t.clientX - f.x, dy = t.clientY - f.y;
+  if (!f.step) {
+    if (Math.hypot(dx, dy) < 10) return;
+    f.dir = dx > 0 ? "back" : "on";
+    if (Math.abs(dx) > 1.5 * Math.abs(dy) && e.timeStamp - f.at < SWIPE_HELD) f.step = uiSwipeStep(f.dir, dx > 0 ? -1 : 1, f.target, true);
+    if (!f.step) { uiSwipe.finger = null; return; }
+  }
+  f.dx = dx;
+  f.trail.push([e.timeStamp, dx]);
+  uiSwipeShow(f.dir, (dx * (f.dir === "back" ? 1 : -1)) / SWIPE_FINGER);
+}
+
+function uiSwipeUp(e) {
+  uiSwipeMove(e, e.changedTouches[0]);      // (where it lifted: Chrome may have kept the last moves back)
+  const f = uiSwipe.finger;
+  uiSwipe.finger = null;
+  if (!f || !f.step) return;
+  const by = f.dir === "back" ? 1 : -1, far = f.dx * by;
+  // How fast it was going as it lifted: over its last tenth of a second.
+  const then = f.trail.filter(([at]) => e.timeStamp - at > 100).pop() || [f.at, 0];
+  const speed = ((f.dx - then[1]) * by) / Math.max(1, e.timeStamp - then[0]);
+  const did = far >= SWIPE_FINGER ? speed > -SWIPE_FLICK : far >= SWIPE_FINGER / 2 && speed > SWIPE_FLICK;
+  uiSwipeHide(did);
+  if (did) f.step();
+}
+
+// A browser has a Back of its own on this swipe, and it would go back too
+// (out of amarchy, or two steps). Two things keep it out, and a real
+// Chromium needs both (test/swipe-trackpad.py): the page's
+// overscroll-behavior: none (app.css; on its own, it still took some), and
+// a swipe that's ours is ours from its first event (preventDefault). It asks
+// with that one alone: a scroll down the page waits for its first, no other.
+// The desktop app's window has no Back of its own: nothing waits there.
+addEventListener("wheel", uiSwipeWheel, { capture: true, passive: !!window.amarchyDesktop });
+// (Heard before what's under it, and never in its way.)
+for (const [ev, on] of [["touchstart", uiSwipeDown], ["touchmove", (e) => uiSwipeMove(e)], ["touchend", uiSwipeUp],
+                        ["touchcancel", () => { if (uiSwipe.finger && uiSwipe.finger.step) uiSwipeHide(); uiSwipe.finger = null; }]])
+  addEventListener(ev, on, { capture: true, passive: true });
 
 // ---- uiFrost: what the desktop blurs behind the desktop app's window
 //

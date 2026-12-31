@@ -3240,6 +3240,7 @@ function routeNow() {
   if (m) boardsUI.route = here();      // (a chat opened from a board: back from it, the board)
   const id = m ? routeKey(m[1]) : null;      // <this machine>:<id> is <id>; a moved chat, where it is
   if (id !== app.fromToday) app.fromToday = null;      // only the chat Today opened goes back there on send
+  if (!id && !archId && (app.session || app.archive)) board.left = (app.session || app.archive).id;      // a swipe goes back into it (desk.js uiSwipe.page)
   if (app.session && app.session.id !== id) {
     letGoOf(app.session.el);
     app.session.close();

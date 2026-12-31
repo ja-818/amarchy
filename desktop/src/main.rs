@@ -16,6 +16,7 @@ mod platform;
 mod sound;
 mod tailnet;
 mod target;
+mod touchpad;
 mod tray;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -477,6 +478,7 @@ fn init_script(glass: Option<&glass::Glass>, gpu: bool) -> String {
     }
     if let Some(g) = glass {
         js.push_str(&glass::script(g));
+        js.push_str(&touchpad::script());
     }
     js
 }
@@ -1076,9 +1078,10 @@ fn page_loaded(app: &AppHandle, url: &Url) {
         return;
     }
     keep_background(app);
-    // Omarchy's window mode read again (a switch whose reload it missed).
+    // Omarchy's window mode, and its trackpad's, read again (a switch whose reload it missed).
     if platform::omarchy() {
         glass::check(app);
+        touchpad::check(app);
     }
     if app.state::<Shell>().said.lock().unwrap().is_some() {
         say(app);
@@ -1244,6 +1247,8 @@ fn test_hooks(app: AppHandle) {
                         let alpha = g.alpha.map(|a| (f64::from(a) * 1000.0).round() / 1000.0);
                         serde_json::json!({ "mode": g.mode.name(), "alpha": alpha, "from": g.from })
                     }
+                    // How the trackpad scrolls, as its page is told (touchpad.rs).
+                    ("touchpad", _) => serde_json::json!(touchpad::now().map(|t| serde_json::json!({ "natural": t.natural, "speed": t.speed }))),
                     // What the window asks the desktop to blur, in its surface (frost.rs).
                     ("frost", _) => {
                         // (Kept on the window's thread: asked there.)

@@ -699,7 +699,8 @@ class FakeHypr:
     """Hyprland's event socket, made up ($XDG_RUNTIME_DIR/hypr/<its
     signature>/.socket2.sock): the window listens on it for Hyprland's
     reloads (glass.rs); say() says what Hyprland says, to every one
-    listening."""
+    listening. And what it's asked (.socket.sock): options, by their names,
+    in its own words (j/getoption)."""
 
     def __init__(self, run_dir, sig="test"):
         self.path = Path(run_dir, "hypr", sig, ".socket2.sock")
@@ -709,7 +710,27 @@ class FakeHypr:
         self.sock.bind(str(self.path))
         self.sock.listen(4)
         self.conns = []
+        self.options = {}
+        self.asked = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.path.with_name(".socket.sock").unlink(missing_ok=True)
+        self.asked.bind(str(self.path.with_name(".socket.sock")))
+        self.asked.listen(8)
         threading.Thread(target=self._accept, daemon=True).start()
+        threading.Thread(target=self._answer, daemon=True).start()
+
+    def _answer(self):
+        while True:
+            try:
+                c, _ = self.asked.accept()
+                what = c.recv(4096).decode()
+                name = what.partition("j/getoption ")[2]
+                v = self.options.get(name)
+                kind = "bool" if isinstance(v, bool) else "float"
+                c.sendall((json.dumps({"option": name, kind: v, "set": True}) if v is not None else "no such option").encode())
+                c.close()
+            except OSError:
+                if self.asked.fileno() < 0:
+                    return
 
     def _accept(self):
         while True:
@@ -733,7 +754,9 @@ class FakeHypr:
         for c in self.conns:
             c.close()
         self.sock.close()
+        self.asked.close()
         self.path.unlink(missing_ok=True)
+        self.path.with_name(".socket.sock").unlink(missing_ok=True)
 
 
 def omarchy_glass(remote):
@@ -770,6 +793,9 @@ def omarchy_glass(remote):
     (toggles / "window-glassy.lua").write_text('require("default.hypr.glass")()\no.window("org\\\\.gnome\\\\.Nautilus", { opacity = "0.75 0.75" })\n')
     run = Path(tempfile.mkdtemp(prefix="rt-"))
     hypr = FakeHypr(run)
+    # (Its trackpad as Omarchy's default: the traditional way, slowed.)
+    hypr.options = {"input:touchpad:natural_scroll": False, "input:touchpad:scroll_factor": 0.4}
+    pad = "JSON.stringify(window.amarchyDesktopTouchpad || null)"
     told = ("[document.documentElement.dataset.omarchyWindows || '', document.documentElement.style.getPropertyValue('--omarchy-glass'), "
             "getComputedStyle(document.documentElement).getPropertyValue('--term-alpha').trim(), (window.amarchyDesktopGlass || {}).mode || '']")
     logf = home / ".local/state/amarchy/desktop/desktop.log"
@@ -786,6 +812,12 @@ def omarchy_glass(remote):
             check("Omarchy's windows are glassy: its panes 35% see-through (as Glassy's alacritty.toml), their text solid" in logf.read_text(),
                   "its log says so")
             check(hypr.listened(), "it listens to Hyprland's events")
+            # How the trackpad scrolls (touchpad.rs), for a swipe (app/ui.js uiSwipe); switched, the page knows at once.
+            got = w.js(pad)
+            check(got == '{"natural":false,"speed":0.4}', f"the page told how the trackpad scrolls: the traditional way, at 0.4 ({got})")
+            hypr.options["input:touchpad:natural_scroll"] = True
+            hypr.say("configreloaded>>")
+            check(bool(w.wait(f"({pad}) === '{{\"natural\":true,\"speed\":0.4}}'", timeout=10)), f"switched to natural: the page at once ({w.js(pad)})")
             w.js("openLook(); 1")
             said = w.wait("(document.querySelector('.sheet .look-glass') || {}).textContent || ''")
             check(said == "In this window, none: it looks as your terminals do (Omarchy's Glassy Windows: Appearance › Windows › Window Opacity).",
@@ -819,6 +851,7 @@ def omarchy_glass(remote):
             got = w.js(told)
             check(got == ["opaque", "1", "1", "opaque"] and logf.read_text().count("Omarchy's windows are") == lines,
                   f"a page loaded after: Opaque from its start, not told again ({got})")
+            check(w.js(pad) == '{"natural":true,"speed":0.4}', f"and how the trackpad scrolls ({w.js(pad)})")
 
             # Glassy as Omarchy has it now: every window faded by its rule, the terminals solid.
             (toggles / "window-opaque.lua").unlink()

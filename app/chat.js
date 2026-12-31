@@ -1187,6 +1187,7 @@ function chartView(a) {
     plot.addEventListener("pointermove", at);
     plot.addEventListener("pointerdown", at);
     plot.addEventListener("pointerleave", off);
+    plot.uiSwipe = (dir, { finger }) => (finger ? false : undefined);      // a finger along it reads its days
     const yAxis = h("div", { class: "chart-y" }, ...ticks.map((t) => { const l = h("span", {}, chartNumber(t, unit)); l.style.top = `${y(t)}%`; return l; }));
     const marks = pts.length > 4 ? [0, Math.floor((pts.length - 1) / 2), pts.length - 1] : pts.map((_, i) => i);
     const xAxis = h("div", { class: "chart-x" }, ...marks.map((i) => {

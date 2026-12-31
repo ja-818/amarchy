@@ -22,6 +22,7 @@ const BOARD_TABS = ["agents", "projects", "todo"];      // the home's tabs, Tab 
 const board = {
   el: null, box: null, head: null, slot: null, scroll: null,
   composing: false,  // the New chat screen up (#/new) in the home's place
+  left: null,        // the chat you left last: a swipe on goes back into it (desk.js uiSwipe.page)
   waitFor: null,     // a chat its address asks for that the list hasn't yet: opened once it has
   tab: "agents",     // the tab you were on (boardBuild)
   query: "",         // what the search box has: the board shows what it finds instead of the home

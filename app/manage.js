@@ -487,6 +487,7 @@ async function pictureSheet(s) {
   const setZoom = (v) => { z = Math.min(Math.max(v, 1), 5); zoom.value = String(z); draw(); };
   zoom.addEventListener("input", () => setZoom(parseFloat(zoom.value)));
   frame.addEventListener("wheel", (e) => { e.preventDefault(); setZoom(z * Math.exp(-e.deltaY / 400)); }, { passive: false });
+  frame.uiSwipe = () => false;      // two fingers zoom, one moves the picture: never a swipe
   const pointers = new Map();
   let pinch = null;
   frame.addEventListener("pointerdown", (e) => { frame.setPointerCapture(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]); pinch = null; });

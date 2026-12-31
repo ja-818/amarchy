@@ -717,6 +717,7 @@ function show(id) {
   if (changed && id && !desk.current && !wasArch) board.from = board.scroll.scrollTop;      // where the board was
   if (changed && desk.chat) letGoOf(desk.chat.el);
   if (changed) leftNow();
+  if (changed && !id) board.left = desk.current || wasArch;      // a swipe goes back into it (uiSwipe.page)
   if (desk.current !== id) desk.agentSide = null;     // an agent's chat opens as the chat alone
   desk.current = id;
   desk.archived = null;
@@ -1683,15 +1684,43 @@ function openChat() {
 // terminal: its chat first, as its ‹ does); a board open: where you opened
 // it from; New chat: the board again (what you wrote stays, for the next).
 function keysBack() {
-  if (app.desk && (desk.current || desk.archived)) return boardBack();
-  if (!app.desk && app.archive) return go("#/");
-  if (!app.desk && app.session) {
-    if (app.session.mode !== "chat") { app.session.setMode("chat"); return app.session.chat.takeKeys(); }
-    return go("#/");
-  }
-  if (boardsUI.open) return boardsClose();
-  if (board.composing) return leaveNewChat();
+  const to = backStep();
+  if (to) to();
 }
+
+// A step back from where you are: what takes it, or null (the home: there's none).
+function backStep() {
+  if (app.desk && (desk.current || desk.archived)) return () => boardBack();
+  if (!app.desk && app.archive) return () => go("#/");
+  if (!app.desk && app.session) {
+    const s = app.session;
+    if (s.mode !== "chat") return () => { s.setMode("chat"); s.chat.takeKeys(); };
+    return () => go("#/");
+  }
+  if (boardsUI.open) return () => boardsClose();
+  if (board.composing) return () => leaveNewChat();
+  return null;
+}
+
+// A swipe sideways on the page (ui.js uiSwipe), as those keys: left to right,
+// a step back (what's open over the page first: a dropdown, a menu, a
+// sheet); right to left, on the home, into the chat you left (not the card
+// lit, as Ctrl+Alt+→: a swipe that opened one you'd never opened would mark
+// it seen).
+uiSwipe.page = (dir) => {
+  const back = dir === "back";
+  if (document.querySelector(".mission")) return null;
+  if (uiState.dropdown) return back ? () => uiDropdownClose() : null;
+  const pick = document.querySelector(".picker-back");
+  if (pick) return back ? () => pick.back() : null;
+  if (document.querySelector(".sheet-back")) return back ? () => closeSheet() : null;
+  if (back) return backStep();
+  const id = board.left;
+  if (!id || openId() || board.composing) return null;
+  if (row(id)) return () => boardOpen(id);
+  const kept = typeof archiveFind === "function" ? archiveFind(id) : null;
+  return kept ? () => archiveOpen(kept) : null;
+};
 
 // Ctrl+Alt+→ (L): into the chat lit on the board (back from a chat, the one you
 // left: it's lit), as Enter on its card.
@@ -1927,6 +1956,8 @@ function picker(opts) {
     back.remove();
     deskRefocus();
   };
+  // A step back in it: the group it came from, else closed.
+  back.back = () => { if (stack.length) enter(stack.pop()); else close(); };
   const enter = (o) => {
     level = o;
     titleEl.textContent = o.title || "";
@@ -1975,8 +2006,7 @@ function picker(opts) {
     } else if (e.key === "ArrowRight" && items[at] && items[at].group && !input.value) { e.preventDefault(); pick(items[at]); }
     else if ((e.key === "ArrowLeft" && !input.value) || e.key === "Escape") {
       e.preventDefault();
-      if (stack.length) enter(stack.pop());
-      else close();
+      back.back();
     }
   });
   document.querySelectorAll(".picker-back").forEach((p) => p.close());
@@ -2181,6 +2211,7 @@ function showKeys() {
     h("div", { class: "keys-table" }, ...keys.map(([k, what]) => h("div", { class: "keys-row" }, h("kbd", {}, k), h("span", {}, what))))];
   sheet(sheetHead("Keys", "Ctrl+Alt does, Esc stops"),
     ...part("Anywhere, even typing", [["Ctrl+Alt+← / →", "Back to the board / into the chat lit"],
+      ["Two fingers sideways", "Left to right: back. Right to left: into the chat you left"],
       ["Ctrl+Alt+↑ / ↓", "The home's tab before / after: Agents, Projects, Todo"], ["Ctrl+Alt+H / L", "← / →, as vim's"], ["Ctrl+Alt+J / K", "↑ / ↓, as vim's"], ["Ctrl+Alt+↵", "New chat"], ["Ctrl+Alt+M", "The menu: everything else, any chat by name"],
       ["Ctrl+Alt+W", "Complete the chat's mission, with Undo"], ["Ctrl+Alt+T", "Its terminal; again, back to the chat"],
       ["Ctrl+Alt+O", "Open its preview"], ["Ctrl twice  or  Ctrl+Alt+D", "Dictate: hold the second, or tap it and Ctrl again"], ["Ctrl+Alt+/", "These keys"]]),

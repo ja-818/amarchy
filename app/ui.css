@@ -161,6 +161,13 @@
   --tile-bg: var(--box-bg);
   --tile-border: var(--border-faint);
   --tile-on: var(--success);
+  /* A swipe's arrow (uiSwipe). */
+  --swipe-size: 48px;
+  --swipe-in: 16px;           /* from the window's edge, once it's there */
+  --swipe-bg: var(--surface);
+  --swipe-border: var(--border);
+  --swipe-there-border: var(--lit-on-border);
+  --swipe-radius: var(--button-radius);
   --shot-radius: var(--radius-item);
   --shot-border: var(--border-faint);
   --shot-label-bg: rgba(0, 0, 0, 0.62);
@@ -593,7 +600,7 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
 .ui-tabs { flex: none; display: flex; gap: 2px; }
 .ui-tabs .control { font-size: var(--body); padding: 0 12px; }
 /* One of many (a new chat's projects): one row, scrolling sideways. */
-.ui-tabs.scroll { flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+.ui-tabs.scroll { flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .ui-tabs.scroll::-webkit-scrollbar { display: none; }
 .tab-count { min-width: 20px; padding: 1px 6px; border-radius: 10px; background: var(--tab-count-bg); color: var(--tab-count-text);
              font-size: var(--caption); line-height: 18px; text-align: center; }
@@ -1011,7 +1018,7 @@ a.tbtn .glyph svg { width: 12px; height: 12px; }
 .ui-slides-seg.past i { background: color-mix(in srgb, var(--accent) 50%, var(--box-on)); }
 .ui-slides-seg.on i { background: var(--accent); }
 .ui-slides-seg:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; border-radius: 2px; }
-.ui-slides-stage { position: relative; flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
+.ui-slides-stage { position: relative; flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain;
                    -webkit-overflow-scrolling: touch; padding: 4px 20px 20px; display: flex; flex-direction: column; }
 .ui-slide { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 560px; margin: auto; }
 .ui-slide-art { display: flex; align-items: flex-end; justify-content: center; flex-wrap: wrap; gap: 12px 18px;
@@ -1061,7 +1068,7 @@ body.desk .ui-slides-stage { padding: 8px 40px 28px; }
 .ui-scroll-go:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
 /* In a slide: a row that scrolls sideways (the themes), keys as keycaps, a pill that says where you are. */
-.ui-slide-row { display: flex; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-inline: 3px;
+.ui-slide-row { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: 3px;
                 padding: 4px 3px 8px; margin: 0 -3px; scrollbar-width: thin; }
 .ui-slide-row > * { flex: 0 0 128px; scroll-snap-align: start; }
 .ui-slides-stage .ui-scroll { margin-inline: -12px; }
@@ -1079,11 +1086,26 @@ body.desk .ui-slides-stage .ui-scroll { margin-inline: calc(-1 * (var(--control-
 }
 @keyframes ui-keycap { 0% { transform: translateY(4px); border-bottom-width: 2px; color: var(--text); } 25% { transform: none; border-bottom-width: 6px; } }
 
+/* ---- a swipe sideways (uiSwipe): its arrow, in from the side it goes to as
+   far as the swipe has got (--swipe-at, 0 to 1); there, its rule lit. */
+.ui-swipe {
+  position: fixed; z-index: 30; top: 50%; pointer-events: none; box-sizing: border-box;
+  width: var(--swipe-size); height: var(--swipe-size); display: grid; place-items: center; font-size: var(--icon-large);
+  color: var(--text); background: var(--swipe-bg); border: 1px solid var(--swipe-border); border-radius: var(--swipe-radius);
+  opacity: calc(0.35 + 0.65 * var(--swipe-at, 0));
+}
+.ui-swipe.back { left: 0; transform: translate(calc(-100% + var(--swipe-at, 0) * (100% + var(--swipe-in))), -50%); }
+.ui-swipe.on { right: 0; transform: translate(calc(100% - var(--swipe-at, 0) * (100% + var(--swipe-in))), -50%); }
+.ui-swipe.there { border-color: var(--swipe-there-border); box-shadow: inset 0 0 0 1px var(--swipe-there-border); }
+.ui-swipe.leaving { transition: transform 0.18s ease-in, opacity 0.18s ease-in; opacity: 0; }
+.ui-swipe.done { transition: opacity 0.2s ease-in; opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .ui-swipe.leaving, .ui-swipe.done { transition: none; } }
+
 /* ---- a dropdown (uiDropdown): under the button that opened it, a few rows
    to pick, each its icon, its name and under it what a tap does. */
 .ui-dropdown {
   position: fixed; z-index: 15; box-sizing: border-box;
-  max-width: min(360px, calc(100vw - 16px)); max-height: min(60vh, 420px); overflow-y: auto; overscroll-behavior: contain;
+  max-width: min(360px, calc(100vw - 16px)); max-height: min(60vh, 420px); overflow-y: auto; overscroll-behavior-y: contain;
   display: flex; flex-direction: column; gap: 2px; padding: 6px;
   border: var(--dropdown-border-width) solid transparent; border-radius: var(--dropdown-radius);
   background: linear-gradient(var(--dropdown-bg), var(--dropdown-bg)) padding-box, var(--dropdown-border) border-box;
@@ -1167,7 +1189,7 @@ body.desk .ui-slides-stage .ui-scroll { margin-inline: calc(-1 * (var(--control-
 .ui-kanban { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .ui-kanban-tabs { position: sticky; top: 0; z-index: 3; align-self: stretch; padding: 4px 0; background: var(--pane-bg); }
 .ui-kanban-cols { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(var(--kanban-col-min), 1fr);
-                  gap: var(--kanban-gap); align-items: start; overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: 6px; }
+                  gap: var(--kanban-gap); align-items: start; overflow-x: auto; padding-bottom: 6px; }
 .ui-kanban-col { display: flex; flex-direction: column; gap: var(--card-gap); min-width: 0; padding: 8px;
                  background: var(--kanban-col-bg); border: 1px solid var(--kanban-col-border); border-radius: var(--kanban-col-radius); }
 .ui-kanban-head { margin: 0; display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 4px;
