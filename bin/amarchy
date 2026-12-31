@@ -6888,13 +6888,9 @@ def archive_transcript(sid):
     if not f:
         return {"item": item, "items": [], "start": 0}
     try:
-        with open(f, "rb") as fh:
-            end = fh.seek(0, 2)
-            last = turn_start(fh, end)
-            start = turn_start(fh, line_start(fh, end - APP_CHUNK))
-            if start >= last > 0 and end - last < APP_CHUNK:
-                start = turn_start(fh, last)
-        items = app_items(read_records(f, start, end), rec, turns_hidden(rec))
+        hidden = turns_hidden(rec)
+        records, start = conversation_page(f, hidden)
+        items = app_items(records, rec, hidden)
     except OSError:
         items, start = [], 0
     return {"item": item, "items": items, "start": start}
@@ -6909,9 +6905,9 @@ def archive_earlier(sid, before):
     if not f:
         return [], 0
     try:
-        with open(f, "rb") as fh:
-            start = turn_start(fh, line_start(fh, before - APP_CHUNK))
-        return app_items(read_records(f, start, before), rec, turns_hidden(rec)), start
+        hidden = turns_hidden(rec)
+        records, start = conversation_page(f, hidden, before)
+        return app_items(records, rec, hidden), start
     except OSError:
         return [], 0
 
@@ -9060,7 +9056,6 @@ def step_input(given):
     return out
 
 
-PAST_QUIET = (2_000_000, 16_000_000, 1 << 62)      # how far back to look for a chat's last words when its end is all quiet turns
 UNREAD_MAX = 99         # messages counted unread, at most (the badge says 99 past it)
 
 
@@ -9137,68 +9132,66 @@ def last_words(s, limit=240, deep=False):
                 words = {**cached[1], "step": step}
                 _said[key] = (stamp, words, cached[2] + done_nl, step_id)
                 return words
-    words, step_id = none, None
-    # The last 64 KB has it nearly always; a long tool result can push it
-    # further back, and quiet turns piled up behind it further still.
-    for tail in (64_000, 400_000, *PAST_QUIET):
-        said, said_at, stamps, after_you, step, step_id, done, looking, counting, fixed = "", 0, [], 0, None, None, set(), True, True, False
-        wrote = False       # words of Claude's after this point, before your next message
-        for r in reversed(conversation_records(f, tail=tail)):
-            if not isinstance(r, dict) or r.get("isSidechain") or record_hidden(r, hidden):
-                continue
-            message = r.get("message") if isinstance(r.get("message"), dict) else {}
-            content = message.get("content")
-            if r.get("type") == "user":
-                if isinstance(content, list):
-                    done.update(b.get("tool_use_id") for b in content if isinstance(b, dict) and b.get("type") == "tool_result")
-                # A message of yours (or sent in your name): what came before it, you'd read.
-                mine = human_record(r)
-                if counting and mine:
-                    counting = False
-                # A reply sent back to be written again (reply_fix): the words
-                # just before it were replaced by the ones written after it
-                # (none, and they stay: app_items).
-                fixed = fix_feedback(r) and wrote
-                wrote = wrote and not mine
-                continue
-            if r.get("type") != "assistant":
-                continue
-            if looking and isinstance(content, list):
-                uses = [b for b in content if isinstance(b, dict) and b.get("type") == "tool_use"]
-                if uses:
-                    looking = False
-                    if uses[-1].get("id") not in done:
-                        step = {"tool": uses[-1].get("name") or "", "input": step_input(uses[-1].get("input"))}
-                        step_id = uses[-1].get("id")
-            texts = [b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text"] \
-                if isinstance(content, list) else [content] if isinstance(content, str) else []
-            texts = [t for t in (without_goal(t).strip() for t in texts) if t]      # (its goal: Today's, not words)
-            if deep:
-                texts = [m for t in texts for m in chat_messages(t)]       # several messages, a bubble each
-            if not texts or fixed:
-                continue
-            wrote = True
-            if len(stamps) < UNREAD_MAX:
-                n = min(len(texts), UNREAD_MAX - len(stamps))
-                stamps[:0] = [gh_time(r.get("timestamp") or "") or 0] * n
-                if counting:
-                    after_you += n
-            if said:
-                continue
-            text = texts[-1] if deep else " ".join(texts)       # (your team's: its last message)
-            text = re.sub(r"(?m)^ {0,3}```.*$", "", text)       # a block's fences: its words stay
-            text = plain_links(text)
-            # Markdown's marks and list bullets out: words, in a line.
-            # (Only emphasis marks: TEST_KEY keeps its underscore.)
-            text = re.sub(r"(?m)^\s*(?:[-*+•]|\d+[.)]|#+|>)\s+", "", text)
-            text = re.sub(r"\*\*|__|`|(?<!\w)[*_](?=\S)|(?<=\S)[*_](?!\w)", "", text)
-            text = " ".join(text.split())
-            if text:
-                said = text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
-                said_at = gh_time(r.get("timestamp") or "")
-        words = {"said": said, "said_at": said_at, "stamps": stamps, "after_you": after_you, "step": step}
-        if size <= tail or (said and (tail >= 400_000 or not (deep and counting and len(stamps) < UNREAD_MAX))):
+    # The last 64 KB of what's shown has it nearly always; a long tool result
+    # can push it further back (quiet turns piled up behind it don't count).
+    said, said_at, stamps, after_you, step, step_id, done, looking, counting, fixed = "", 0, [], 0, None, None, set(), True, True, False
+    wrote = False       # words of Claude's after this point, before your next message
+    for r, _, shown, _ in records_back(f, hidden):
+        if said and (shown > 2_000_000 or (shown > 64_000 and not (deep and counting and len(stamps) < UNREAD_MAX))):
             break
+        if r.get("isSidechain"):
+            continue
+        message = r.get("message") if isinstance(r.get("message"), dict) else {}
+        content = message.get("content")
+        if r.get("type") == "user":
+            if isinstance(content, list):
+                done.update(b.get("tool_use_id") for b in content if isinstance(b, dict) and b.get("type") == "tool_result")
+            # A message of yours (or sent in your name): what came before it, you'd read.
+            mine = human_record(r)
+            if counting and mine:
+                counting = False
+            # A reply sent back to be written again (reply_fix): the words
+            # just before it were replaced by the ones written after it
+            # (none, and they stay: app_items).
+            fixed = fix_feedback(r) and wrote
+            wrote = wrote and not mine
+            continue
+        if r.get("type") != "assistant":
+            continue
+        if looking and isinstance(content, list):
+            uses = [b for b in content if isinstance(b, dict) and b.get("type") == "tool_use"]
+            if uses:
+                looking = False
+                if uses[-1].get("id") not in done:
+                    step = {"tool": uses[-1].get("name") or "", "input": step_input(uses[-1].get("input"))}
+                    step_id = uses[-1].get("id")
+        texts = [b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text"] \
+            if isinstance(content, list) else [content] if isinstance(content, str) else []
+        texts = [t for t in (without_goal(t).strip() for t in texts) if t]      # (its goal: Today's, not words)
+        if deep:
+            texts = [m for t in texts for m in chat_messages(t)]       # several messages, a bubble each
+        if not texts or fixed:
+            continue
+        wrote = True
+        if len(stamps) < UNREAD_MAX:
+            n = min(len(texts), UNREAD_MAX - len(stamps))
+            stamps[:0] = [gh_time(r.get("timestamp") or "") or 0] * n
+            if counting:
+                after_you += n
+        if said:
+            continue
+        text = texts[-1] if deep else " ".join(texts)       # (your team's: its last message)
+        text = re.sub(r"(?m)^ {0,3}```.*$", "", text)       # a block's fences: its words stay
+        text = plain_links(text)
+        # Markdown's marks and list bullets out: words, in a line.
+        # (Only emphasis marks: TEST_KEY keeps its underscore.)
+        text = re.sub(r"(?m)^\s*(?:[-*+•]|\d+[.)]|#+|>)\s+", "", text)
+        text = re.sub(r"\*\*|__|`|(?<!\w)[*_](?=\S)|(?<=\S)[*_](?!\w)", "", text)
+        text = " ".join(text.split())
+        if text:
+            said = text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
+            said_at = gh_time(r.get("timestamp") or "")
+    words = {"said": said, "said_at": said_at, "stamps": stamps, "after_you": after_you, "step": step}
     _said[key] = (stamp, words, size, step_id)
     if len(_said) > 500:        # sessions long closed
         _said.clear()
@@ -10389,6 +10382,7 @@ APP_CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self'; sc
            "connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; "
            "base-uri 'none'; form-action 'none'")
 APP_CHUNK = 400_000             # bytes of a transcript read at a time (the latest first, earlier on request)
+APP_BEHIND = 2_000_000          # bytes an open chat may be behind before it's drawn again from its latest page
 APP_KEYS = {"Enter", "Escape", "Up", "Down", "Left", "Right", "Tab", "BTab", "Space", "BSpace",
             *"0123456789"}
 APP_SEEN = 15                   # seconds a session you're looking at on the phone counts as seen
@@ -13208,8 +13202,15 @@ def _is_api_req_line(line):
     return b'"type":"api-request' in head or b'"type": "api-request' in head
 
 
-def read_records(f, start, end):
-    """The records of a transcript between two offsets (at line starts)."""
+def _is_sent_line(line):
+    """Whether a line may be a message sent to it (not a step's result)."""
+    return _is_user_line(line) and b'"tool_result"' not in line
+
+
+def read_records(f, start, end, hidden=None):
+    """The records of a transcript between two offsets (at line starts).
+    hidden (turns_hidden's): without what isn't shown, but the messages in it
+    (app_items matches who sent each)."""
     with open(f, "rb") as fh:
         fh.seek(start)
         data = fh.read(max(end - start, 0))
@@ -13217,6 +13218,8 @@ def read_records(f, start, end):
     for line in data.splitlines():
         if _is_api_req_line(line) or not line.strip():
             continue        # copies of what went to the API: big, and nothing to show
+        if hidden and line_hidden(line, hidden) and not _is_sent_line(line):
+            continue
         try:
             out.append(json.loads(line))
         except ValueError:
@@ -13286,7 +13289,221 @@ def turn_start(fh, pos, back=1, limit=16_000_000):
     return 0 if floor == 0 else pos
 
 
-_CONV_CACHE = {}        # (path, ino, size, mtime_ns, sig, chunk) -> (start, offset, items, carry)
+# ---- a conversation read from its end, past what isn't shown
+#
+# A conversation's file grows to hundreds of megabytes, and what's at its end
+# may be hidden (turns_hidden): a turn another chat started an hour ago, held
+# until it ends, is tens of megabytes; quiet turns pile up all night. What
+# looks for the latest of what's shown (the list's words, its goal, the first
+# page of a chat) reads back from the end a line at a time, parses only what's
+# shown, and goes over a long hidden turn in one jump.
+
+RECORD_STAMP = re.compile(rb'"timestamp": ?"(\d{4}-\d\d-\d\dT[0-9:.]+(?:Z|[+-]\d\d:\d\d)?)"')
+RECORDS_ASTRAY = 600        # seconds a record's time may be off its place in the file (Claude Code writes a
+                            # message with the time it began, after what came meanwhile: 75 at most, seen)
+
+
+def line_times(line):
+    """The times written in a line of a conversation, unparsed: its record's
+    (record_at), and any inside it."""
+    if b'"timestamp"' not in line:
+        return []
+    out = []
+    for at in RECORD_STAMP.findall(line):
+        try:
+            out.append(datetime.datetime.fromisoformat(at.decode().replace("Z", "+00:00")).timestamp())
+        except ValueError:
+            pass
+    return out
+
+
+def line_hidden(line, hidden):
+    """record_hidden for a line that isn't parsed: ((since, until), at) of the
+    hidden turn it's in, or None (shown, or it takes parsing to know)."""
+    if not hidden[0] and hidden[1] is None:
+        return None
+    found = None
+    for at in line_times(line):
+        span = hidden_span(at, hidden)
+        if not span:
+            return None
+        found = (span, at)
+    return found
+
+
+def lines_back(fh, end, span=65_536):
+    """The lines before end (a line's start, or the file's end), the last one
+    first: (its start, the line)."""
+    while end > 0:
+        lo = line_start(fh, end - span)
+        if lo >= end:
+            span *= 4       # (a line longer than that: a picture's)
+            continue
+        fh.seek(lo)
+        data = fh.read(end - lo)
+        cut = len(data)
+        while cut > 0:
+            at = data.rfind(b"\n", 0, cut - 1) + 1
+            yield lo + at, data[at:cut]
+            cut = at
+        end, span = lo, min(span * 4, 4_000_000)
+
+
+def time_from(fh, when, end):
+    """The start of a line before end from which all was written at `when` or
+    later (give or take RECORDS_ASTRAY), about the first; end if none is.
+    Looked for by halves: a few lines read, not what's between."""
+    def first(pos, stop):
+        pos = line_start(fh, pos)
+        fh.seek(pos)
+        while pos < stop:
+            line = fh.readline()
+            if not line:
+                break
+            times = line_times(line)
+            if times:
+                return pos, min(times)
+            pos += len(line)
+        return None
+    lo, hi, step = 0, end, 1_000_000
+    while hi > 0:
+        probe = max(hi - step, 0)
+        got = first(probe, hi)
+        if got and got[1] < when:
+            lo = got[0]
+            break
+        if got:
+            hi = got[0]
+        if probe == 0:
+            return hi
+        step *= 2
+    while hi - lo > 262_144:
+        got = first((lo + hi) // 2, hi)
+        if not got:
+            break
+        if got[1] < when:
+            lo = got[0]
+        else:
+            hi = got[0]
+    return hi
+
+
+def held_from(fh, hold, end):
+    """Where the turn held under way (turns_hidden) starts in the file: the
+    first record written since; end if there's none yet."""
+    at = found = time_from(fh, hold + RECORDS_ASTRAY, end)
+    for start, line in lines_back(fh, at):
+        times = line_times(line)
+        if times and times[0] >= hold:
+            found = start
+        elif times and max(times) < hold - RECORDS_ASTRAY:
+            break
+    return found
+
+
+def lines_end(fh, size):
+    """Where a file's last whole line ends (one still being written waits)."""
+    span = 65_536
+    while size > 0:
+        lo = max(size - span, 0)
+        fh.seek(lo)
+        cut = fh.read(size - lo).rfind(b"\n")
+        if cut >= 0 or lo == 0:
+            return lo + cut + 1
+        span *= 4
+    return 0
+
+
+def records_back(f, hidden=None, end=None, sent=False, want=None):
+    """A conversation's records from its end (or before the offset end), the
+    last one first, without what isn't shown (hidden: turns_hidden's): (the
+    record, its line's start, the bytes read of what's shown, the bytes
+    passed over). sent: with the messages of the hidden turns too (app_items
+    matches who sent each, so the same words later aren't taken for them).
+    want(line): whether a line shown is worth parsing (it counts all the same)."""
+    hidden = hidden if hidden and (hidden[0] or hidden[1] is not None) else None
+    try:
+        fh = open(f, "rb")
+    except OSError:
+        return
+    with fh:
+        size = fh.seek(0, 2)
+        pos = size if end is None else min(end, size)
+        shown, passed, jumped = 0, 0, None
+        while pos > 0:
+            before, pos = pos, 0
+            for at, line in lines_back(fh, before):
+                if not line.strip() or _is_api_req_line(line):
+                    continue
+                inside = line_hidden(line, hidden) if hidden else None
+                if inside:
+                    passed += len(line)
+                    span, when = inside
+                    if sent and _is_sent_line(line):
+                        pass
+                    elif span != jumped and span[0] + RECORDS_ASTRAY <= when <= span[1] - RECORDS_ASTRAY:
+                        jumped, pos = span, time_from(fh, span[0] + RECORDS_ASTRAY, at)
+                        passed += at - pos
+                        break
+                    else:
+                        continue
+                elif want and not want(line):
+                    shown += len(line)
+                    continue
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue        # (still being written)
+                if not isinstance(r, dict):
+                    continue
+                if not inside:
+                    if record_hidden(r, hidden):
+                        passed += len(line)
+                        continue
+                    shown += len(line)
+                yield r, at, shown, passed
+
+
+PAGE_ITEMS = 24             # messages and steps a page of a conversation has at least, when there are that many
+PAGE_DEEP = 8_000_000       # bytes of what's shown read for them, at most
+
+
+def record_shows(r):
+    """How much of a conversation a record puts in view: its messages and steps."""
+    if r.get("isSidechain") or r.get("isMeta"):
+        return 0
+    if r.get("type") == "user":
+        return int(human_record(r))
+    content = (r.get("message") or {}).get("content") if isinstance(r.get("message"), dict) else None
+    if r.get("type") != "assistant" or not isinstance(content, list):
+        return int(r.get("type") == "assistant" and bool(content))
+    return sum(1 for b in content if isinstance(b, dict) and (b.get("type") == "tool_use" or (b.get("type") == "text" and (b.get("text") or "").strip())))
+
+
+def conversation_page(f, hidden, end=None):
+    """A page of a conversation, before end (None: its latest): (its records,
+    where it starts). APP_CHUNK of what's shown, from the start of the turn
+    that's in, with PAGE_ITEMS at least: what isn't shown (hidden) doesn't
+    count, so a chat whose end is all hidden opens on what came before it,
+    and "Show earlier messages" always has some, until the start (0)."""
+    back, items, cut = [], 0, 0
+    for r, at, shown, _ in records_back(f, hidden, end, sent=True):
+        back.append(r)
+        if record_hidden(r, hidden):
+            continue
+        items += record_shows(r)
+        if shown >= PAGE_DEEP or (shown >= APP_CHUNK and items >= PAGE_ITEMS):
+            cut = at
+            break
+    records = back[::-1]
+    if cut <= 0 or human_record(records[0]):
+        return records, cut
+    with open(f, "rb") as fh:
+        start = turn_start(fh, cut)
+    return read_records(f, start, cut, hidden) + records, start
+
+
+_CONV_CACHE = {}        # (path, ino, end, mtime_ns, sig, chunk) -> (start, offset, items, carry)
 _CONV_LOCK = threading.Lock()
 _CONV_CACHE_MAX = 32
 
@@ -13308,6 +13525,7 @@ class AppConversation:
         self.want_after = after if isinstance(after, int) and after > 0 else None
         self.want_sig = sig if isinstance(sig, str) and sig else None
         self.carry = {}         # app_items': what a reply sent back is, from one read to the next
+        self.held = None        # the turn held under way it stopped at (turn_hold): nothing more until that ends
 
     def poll(self):
         """(items, mode): what's new. mode is True (reset from scratch),
@@ -13329,17 +13547,24 @@ class AppConversation:
                 return [], True
             hidden = turns_hidden(self.s)
             sig = conv_sig(f, st_stat, hidden)
-            self.sig = sig
+            self.sig, self.held = sig, hidden[1]
+            try:
+                with open(f, "rb") as fh:
+                    # Its end, for you: where the turn held under way starts, if there's one.
+                    end = lines_end(fh, st_stat.st_size) if self.held is None else held_from(fh, self.held, st_stat.st_size)
+            except OSError:
+                self.start = self.offset = 0
+                return [], True
             # Fast delta resume: client already has up to want_after on the exact same transcript & hidden state.
-            if want_after is not None and want_sig == sig and want_after <= st_stat.st_size and st_stat.st_size - want_after <= APP_CHUNK:
-                if want_after == st_stat.st_size:
+            if want_after is not None and want_sig == sig and want_after <= end and end - want_after <= APP_CHUNK:
+                if want_after == end:
                     self.start = 0
-                    self.offset = st_stat.st_size
+                    self.offset = end
                     return [], "same"
                 try:
                     with open(f, "rb") as fh:
                         fh.seek(want_after)
-                        probe = fh.read(st_stat.st_size - want_after)
+                        probe = fh.read(end - want_after)
                 except OSError:
                     probe = None
                 # If a reply-rewrite feedback sits across the seam, fall back to reset so sentback/withdrawn stays exact.
@@ -13350,7 +13575,8 @@ class AppConversation:
                     if not items and self.offset == want_after:
                         return [], "same"
                     return items, False
-            ck = (str(f), st_stat.st_ino, st_stat.st_size, st_stat.st_mtime_ns, sig, APP_CHUNK)
+            # (What's before a held turn stays as it is, however much that one writes.)
+            ck = (str(f), st_stat.st_ino, end, st_stat.st_mtime_ns if self.held is None else None, sig, APP_CHUNK)
             with _CONV_LOCK:
                 hit = _CONV_CACHE.get(ck)
             if hit is not None:
@@ -13358,24 +13584,20 @@ class AppConversation:
                 self.carry = {"tail": list(carry.get("tail") or []), "back": list(carry.get("back") or []),
                               "tools": dict(carry.get("tools") or {})}
                 return items, True
-            with open(f, "rb") as fh:
-                end = fh.seek(0, 2)
-                # Whole turns: from the start of the one the chunk begins in, and
-                # at least the turn before the last (its headline shows while the next goes).
-                last = turn_start(fh, end)
-                self.start = turn_start(fh, line_start(fh, end - APP_CHUNK))
-                if self.start >= last > 0 and end - last < APP_CHUNK:
-                    self.start = turn_start(fh, last)
-            self.offset = self.start
-            items = self.read()
-            if self.offset == end:
-                carry_copy = {"tail": list(self.carry.get("tail") or []), "back": list(self.carry.get("back") or []),
-                              "tools": dict(self.carry.get("tools") or {})}
-                with _CONV_LOCK:
-                    _CONV_CACHE.pop(ck, None)
-                    _CONV_CACHE[ck] = (self.start, self.offset, items, carry_copy)
-                    while len(_CONV_CACHE) > _CONV_CACHE_MAX:
-                        _CONV_CACHE.pop(next(iter(_CONV_CACHE)))
+            try:
+                records, self.start = conversation_page(f, hidden, end)
+            except OSError:
+                self.start = self.offset = 0
+                return [], True
+            self.offset = end
+            items = app_items(records, self.s, hidden, self.carry)
+            carry_copy = {"tail": list(self.carry.get("tail") or []), "back": list(self.carry.get("back") or []),
+                          "tools": dict(self.carry.get("tools") or {})}
+            with _CONV_LOCK:
+                _CONV_CACHE.pop(ck, None)
+                _CONV_CACHE[ck] = (self.start, self.offset, items, carry_copy)
+                while len(_CONV_CACHE) > _CONV_CACHE_MAX:
+                    _CONV_CACHE.pop(next(iter(_CONV_CACHE)))
             return items, True
         if not f:
             return [], False
@@ -13384,10 +13606,17 @@ class AppConversation:
             if st_stat.st_size < self.offset:
                 self.file = None
                 return self.poll()
-            if st_stat.st_size == self.offset and conv_sig(f, st_stat, turns_hidden(self.s)) == self.sig:
+            hidden = turns_hidden(self.s)
+            if self.held is not None and self.held == hidden[1]:
+                return [], False        # held still: what it writes (megabytes, in an hour) isn't read again each time
+            if st_stat.st_size == self.offset and conv_sig(f, st_stat, hidden) == self.sig:
                 return [], False
         except OSError:
             return [], False
+        self.held = None
+        if st_stat.st_size - self.offset > APP_BEHIND:
+            self.file = None            # a long turn held until now: its latest page, as a chat you open
+            return self.poll()
         return self.read(), False
 
     def read(self):
@@ -13411,6 +13640,7 @@ class AppConversation:
                 # The turn held under way (turn_hold): read again next time,
                 # shown once it ends (unless it ended quiet).
                 if hidden[1] is not None and isinstance(r, dict) and record_at(r) >= hidden[1]:
+                    self.held = hidden[1]
                     done = pos
                     break
                 if r is not None:
@@ -13639,9 +13869,9 @@ def app_earlier(s, before):
     f = transcript(s)
     if not f or before <= 0:
         return [], 0
-    with open(f, "rb") as fh:
-        start = turn_start(fh, line_start(fh, before - APP_CHUNK))
-    return app_items(read_records(f, start, before), s, turns_hidden(s)), start
+    hidden = turns_hidden(s)
+    records, start = conversation_page(f, hidden, before)
+    return app_items(records, s, hidden), start
 
 
 EXITED = "Claude Code exited. Press Enter"
@@ -16806,51 +17036,48 @@ def chat_reply(s):
     before = cached[2] if cached and cached[1] <= st.st_size else None
     deep_done = bool(cached and len(cached) == 4 and cached[1] <= st.st_size and cached[3])
     out = {**empty, "at": st.st_mtime}
-    answered, reply_seen = False, False
-    tails = (max(200_000, st.st_size - cached[1] + 8192),) if deep_done else (200_000, 2_000_000)
-    enough = tails[-1]
-    # Quiet turns pile up behind the last reply you saw (a timer's checks, all
-    # night): past them all, for what it asks you still stands.
-    for tail in (*tails, *(t for t in PAST_QUIET if t > enough)):
-        out.update(goal="", state="", goal_at=0, asks=[], links=[], you_at=0)
-        answered, reply_seen, moved = False, False, None
-        for r in reversed(conversation_records(f, tail=tail)):
-            if not isinstance(r, dict) or r.get("isSidechain"):
-                continue
-            said = r.get("type") in ("user", "assistant")
-            if record_hidden(r, hidden):
-                if said and moved is None:
-                    moved = False       # its last words are a hidden turn's
-                continue
-            if said and moved is False and record_at(r):
-                moved = record_at(r)        # what moved it last, of what's shown
-                out["at"] = min(st.st_mtime, moved)
-            if human_turn(r):
-                out["you_at"] = out["you_at"] or timestamp(r)
-                answered = answered or not reply_seen
-                if out["goal"]:
-                    break
-                continue
-            if r.get("type") != "assistant":
-                continue
-            content = (r.get("message") or {}).get("content") if isinstance(r.get("message"), dict) else None
-            text = "\n".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text") \
-                if isinstance(content, list) else content if isinstance(content, str) else ""
-            if not text.strip():
-                continue
-            if not reply_seen and without_goal(text).strip():       # (only its goal block: added to the reply before it, reply_fix)
-                reply_seen = True
-                out["links"] = reply_links(text)       # where to see what it made: Review
-                if not answered:
-                    out["asks"] = reply_choices(text)
-            goal = reply_goal(text) if not out["goal"] else None
-            if goal:
-                out.update(goal=goal["goal"], state=goal["state"], goal_at=timestamp(r) or 0)
-                if out["you_at"]:
-                    break
-        if st.st_size <= tail or ((reply_seen or answered) and (tail >= enough or (
-                (out["goal"] or (before and before["goal"])) and (out["you_at"] or (before and before["you_at"]))))):
+    answered, reply_seen, moved = False, False, False
+    # How much of what's shown is read, from its end: until your last message
+    # and the goal are found, and no further than this once a reply is (or
+    # yours). Quiet turns pile up behind the last reply you saw (a timer's
+    # checks, all night) and don't count: for what it asks you still stands.
+    # Once a reply is found, only messages of yours and goals are parsed: when
+    # you last wrote is megabytes back in a chat at work for hours.
+    near, enough = (max(200_000, st.st_size - cached[1] + 8192),) * 2 if deep_done else (200_000, 32_000_000)
+    for r, _, shown, passed in records_back(f, hidden, want=lambda line: not reply_seen or b"goal" in line or _is_sent_line(line)):
+        if (reply_seen or answered) and (shown > enough or (shown > near and (
+                out["goal"] or (before and before["goal"])) and (out["you_at"] or (before and before["you_at"])))):
             break
+        if r.get("isSidechain"):
+            continue
+        if not moved and r.get("type") in ("user", "assistant"):
+            if not passed:
+                moved = True
+            elif record_at(r):          # its last words are a hidden turn's: what moved it last, of what's shown
+                out["at"], moved = min(st.st_mtime, record_at(r)), True
+        if human_turn(r):
+            out["you_at"] = out["you_at"] or timestamp(r)
+            answered = answered or not reply_seen
+            if out["goal"]:
+                break
+            continue
+        if r.get("type") != "assistant":
+            continue
+        content = (r.get("message") or {}).get("content") if isinstance(r.get("message"), dict) else None
+        text = "\n".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text") \
+            if isinstance(content, list) else content if isinstance(content, str) else ""
+        if not text.strip():
+            continue
+        if not reply_seen and without_goal(text).strip():       # (only its goal block: added to the reply before it, reply_fix)
+            reply_seen = True
+            out["links"] = reply_links(text)       # where to see what it made: Review
+            if not answered:
+                out["asks"] = reply_choices(text)
+        goal = reply_goal(text) if not out["goal"] else None
+        if goal:
+            out.update(goal=goal["goal"], state=goal["state"], goal_at=timestamp(r) or 0)
+            if out["you_at"]:
+                break
     if not out["goal"] and before and before["goal"]:
         out.update(goal=before["goal"], state=before["state"], goal_at=before["goal_at"])
     if not out["you_at"] and before:
@@ -28354,18 +28581,20 @@ def record_at(r):
 def record_hidden(r, hidden):
     """Whether a conversation record belongs to a turn that isn't shown
     (turns_hidden): a quiet one, or the one held under way."""
-    if not hidden:
-        return False
-    spans, hold = hidden
-    if not spans and hold is None:
+    if not hidden or (not hidden[0] and hidden[1] is None):
         return False
     t = record_at(r)
-    if not t:
-        return False
+    return bool(t and hidden_span(t, hidden))
+
+
+def hidden_span(t, hidden):
+    """The turn that isn't shown (turns_hidden) a time is in: (since, until),
+    until infinity for the one held under way; or None."""
+    spans, hold = hidden
     if hold is not None and t >= hold:
-        return True
+        return hold, float("inf")
     i = bisect.bisect_right(spans, (t, float("inf"))) - 1
-    return i >= 0 and spans[i][0] <= t <= spans[i][1]
+    return spans[i] if i >= 0 and spans[i][0] <= t <= spans[i][1] else None
 
 
 def quiet_stop(s, event):

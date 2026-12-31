@@ -1903,8 +1903,8 @@ sections, the steps, the buttons).
   found nothing), its Claude ends the turn with `NO_REPLY`, and that whole run is gone
   from what you see, as if it never ran: no message, no notification, nothing unread,
   its row and Today as they were. While a run like that works, the chat stays as it
-  was (no typing…); if it ends with something to say, it all shows at once, with what
-  woke it. A run you started, or one that asks you something, always shows: `NO_REPLY`
+  was (no typing…), and opens on what you and it said before, however long that run
+  is; if it ends with something to say, it all shows at once, with what woke it. A run you started, or one that asks you something, always shows: `NO_REPLY`
   to it is sent back to be answered. Its Claude still has the run in its
   conversation (ask it what it skipped), and `amarchy quiet <id>` lists them, with the
   few words it said why. Working chats do the same. (OpenClaw's idea.)
